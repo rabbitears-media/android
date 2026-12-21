@@ -2,9 +2,10 @@
   {
     "date": "2026-12-21",
     "changes": [
-      "TV: the Play key plays any focused tile whose menu offers Play, from the start or where you left off, and tunes in to a station tile.",
+      "TV: Select opens the focused tile or row; the Play key plays or resumes it, in a playlist plays on from that row, and tunes in to a station.",
       "TV: Play/Pause on a station shows its controls, with Pause dimmed.",
-      "Tabs stay as you left them: switching back no longer reloads or resets one."
+      "Tabs, and the page you played from, stay as you left them; on TV, focus returns to what you played.",
+      "Kids have Preferences: Browsing, Playback, What’s new and Troubleshooting."
     ]
   },
   {
