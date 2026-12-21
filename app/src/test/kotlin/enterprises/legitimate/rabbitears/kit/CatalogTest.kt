@@ -166,6 +166,72 @@ class CatalogTest {
     }
 
     @Test
+    fun playIsTheEpisodeAfterTheLatestWatchedThoughThatOneWasWatchedBefore() {
+        fun target(scope: String, vararg watched: Pair<Long, String>) =
+            catalog(
+                    *watched
+                        .map { (id, at) -> Json.watch(id, watched = true, played = at) }
+                        .toTypedArray(),
+                )
+                .resumeTarget(scope)
+                ?.id
+        val rewatchedFirst =
+            arrayOf(
+                102L to "2025-05-01T00:00:00Z",
+                201L to "2025-05-02T00:00:00Z",
+                101L to "2025-05-03T00:00:00Z",
+            )
+        assertEquals("102", target("10", *rewatchedFirst))
+        assertEquals("102", target("11", *rewatchedFirst))
+        assertEquals(
+            "the latest is the last: the first unwatched",
+            "102",
+            target("10", 101L to "2025-05-01T00:00:00Z", 202L to "2025-05-02T00:00:00Z"),
+        )
+        val all = listOf(101L, 102L, 201L, 202L)
+        assertEquals(
+            "all watched, the latest not the last: the one after it",
+            "201",
+            target(
+                "10",
+                *all.map { it to if (it == 102L) "2025-06-01T00:00:00Z" else Json.T }
+                    .toTypedArray(),
+            ),
+        )
+        assertEquals(
+            "all watched, the latest the last: the first",
+            "101",
+            target(
+                "10",
+                *all.map { it to if (it == 202L) "2025-06-01T00:00:00Z" else Json.T }
+                    .toTypedArray(),
+            ),
+        )
+    }
+
+    @Test
+    fun episodesWithoutASeasonAreSpecials() {
+        val show =
+            listOf(
+                    Json.item("50", "show", "Show"),
+                    Json.item("51", "season", "Season 1", parent = 50, season = 1),
+                    Json.item("501", "episode", parent = 51, season = 1, episode = 1),
+                    Json.item("502", "episode", parent = 50, episode = 1),
+                )
+                .map(::item)
+        assertEquals(
+            "501",
+            Catalog(show, listOf(watch(Json.watch(502, position = 60_000)))).resumeTarget("50")?.id,
+        )
+        assertEquals(
+            "502",
+            Catalog(show.filter { it.id != "501" && it.id != "51" }, emptyList())
+                .resumeTarget("50")
+                ?.id,
+        )
+    }
+
+    @Test
     fun startPlaysAMovieOrEpisodeFromItsResumePointAndAShowOrSeasonFromItsTarget() {
         val c = catalog(Json.watch(1, position = 600_000), Json.watch(102, position = 60_000))
         assertEquals(Start("1", 600_000), c.start(c.item("1")!!))
@@ -614,12 +680,16 @@ class CatalogTest {
                 Json.watch(101, watched = true),
                 Json.watch(102, watched = true),
                 Json.watch(201, watched = true),
-                Json.watch(202, watched = true),
+                Json.watch(202, watched = true, played = "2025-05-01T00:00:00Z"),
             ),
         )
         assertEquals(
             "Play S1E1",
-            label("11", Json.watch(101, watched = true), Json.watch(102, watched = true)),
+            label(
+                "11",
+                Json.watch(101, watched = true),
+                Json.watch(102, watched = true, played = "2025-05-01T00:00:00Z"),
+            ),
         )
     }
 

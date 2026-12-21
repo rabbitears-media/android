@@ -162,20 +162,21 @@ class Catalog(
         return maxOf(0, duration - watch[id]!!.positionMs)
     }
 
-    /** The episode Play or Resume starts for a show or season. */
+    /**
+     * The episode Play or Resume starts for a show or season, specials (season 0 or none) only when
+     * there is nothing else: the one in progress played last, else the one right after the last
+     * watched, watched or not, else the first unwatched, else the first.
+     */
     fun resumeTarget(id: String): Item? {
         val all = episodes(id)
-        val episodes = all.filter { it.seasonNumber != 0 }.ifEmpty { all }
+        val episodes = all.filter { (it.seasonNumber ?: 0) != 0 }.ifEmpty { all }
         latestPlayed(episodes.filter { isInProgress(it.id) })?.let {
             return it
         }
         latestPlayed(episodes.filter { isWatched(it.id) })?.let { latest ->
-            episodes
-                .drop(episodes.indexOf(latest) + 1)
-                .firstOrNull { !isWatched(it.id) }
-                ?.let {
-                    return it
-                }
+            episodes.getOrNull(episodes.indexOf(latest) + 1)?.let {
+                return it
+            }
         }
         return episodes.firstOrNull { !isWatched(it.id) } ?: episodes.firstOrNull()
     }

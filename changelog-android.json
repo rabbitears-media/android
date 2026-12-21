@@ -2,11 +2,12 @@
   {
     "date": "2026-12-21",
     "changes": [
-      "TV: Select opens the focused tile or row; the Play key plays or resumes it, in a playlist or collection plays on from that row, and tunes in to a station.",
-      "TV: Play/Pause on a station shows its controls, with Pause dimmed.",
-      "Tabs, and the page you played from, stay as you left them; on TV, focus returns to what you played.",
-      "Kids have Preferences: Browsing, Playback, What’s new and Troubleshooting.",
-      "Channels play their newest video; artists, oldest album first; Search plays items alone."
+      "TV: Select opens a tile or row; Play plays or resumes it, plays on in a playlist or collection, tunes in stations.",
+      "TV: Play/Pause on stations shows controls, Pause dimmed.",
+      "Tabs and the page you played from keep their place; TV refocuses what you played.",
+      "Kids get Preferences: Browsing, Playback, What’s new, Troubleshooting.",
+      "Channels play newest first; artists, oldest album first; Search plays items alone.",
+      "Show and season Play starts at the episode after your last watched, seen or not."
     ]
   },
   {
