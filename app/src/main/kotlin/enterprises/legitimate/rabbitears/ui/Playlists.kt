@@ -111,9 +111,12 @@ fun PlaylistTile(p: Playlist, modifier: Modifier = Modifier) {
     var held by remember { mutableStateOf(false) }
     val opener = rememberTvOpener()
     val open = { nav.open(Route.Playlist(p.id)) }
+    val scope = rememberCoroutineScope()
+    val play: () -> Unit = { scope.launch { playPlaylist(nav, p, Container.OfPlaylist(p.id)) } }
     Box(modifier) {
         Column(
             Modifier.tvOpener(opener)
+                .tvPlayKey(opener?.opening(play) ?: play)
                 .tvLift(LocalTv.current)
                 .pick(null, p.id, { held = true }, open = opener?.opening(open) ?: open),
         ) {

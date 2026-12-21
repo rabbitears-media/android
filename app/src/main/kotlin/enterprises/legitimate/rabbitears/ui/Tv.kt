@@ -166,10 +166,11 @@ fun Modifier.tvFieldExits(): Modifier {
 /**
  * The remote's Play and Play/Pause keys run [action] on the control that has focus, which takes the
  * key from the media session. [action] runs as the key is let go, so the screen it opens hears none
- * of the press, and only for a press that began here.
+ * of the press, and only for a press that began here. Off a television it does nothing.
  */
 @Composable
 fun Modifier.tvPlayKey(action: () -> Unit): Modifier {
+    if (!LocalTv.current) return this
     val pressed = remember { BooleanArray(1) }
     return onKeyEvent {
         val key = RemoteKey.of(it.nativeKeyEvent.keyCode)

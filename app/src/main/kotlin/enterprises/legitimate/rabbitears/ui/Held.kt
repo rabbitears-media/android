@@ -81,7 +81,7 @@ fun Held.progress(): Double? =
         is Held.Artist -> null
     }
 
-/** Its menu's Play or Resume; null for what cannot play now, and for music. */
+/** Its menu's Play or Resume; null for what cannot play now. */
 @Composable
 fun Held.play(): (() -> Unit)? {
     val nav = LocalNav.current
@@ -95,9 +95,9 @@ fun Held.play(): (() -> Unit)? {
             video
                 .takeIf { nav.canPlay(it.id) }
                 ?.let { { nav.play(it.id, it.positionMs, title = it.title) } }
-        is Held.Song,
-        is Held.Album,
-        is Held.Artist -> null
+        is Held.Song -> if (nav.canPlay(id)) ({ playSong(nav, song) }) else null
+        is Held.Album -> if (nav.canPlay(id)) ({ playAlbum(nav, album, false) }) else null
+        is Held.Artist -> if (nav.canPlay(id)) ({ playArtist(nav, id, name) }) else null
     }
 }
 
@@ -107,8 +107,8 @@ fun Held.play(): (() -> Unit)? {
  * page. [content] takes the gesture to put on its root; [open] is its tap. [details], for a tile
  * whose tap plays, adds Go to details. On a television the gesture lifts it when focused, as a list
  * [row] or a tile, a long press of the remote's center opens the menu, and the one that opened a
- * screen takes focus again as Back shows its tab. The remote's Play key runs [playKey], or for one
- * in progress its menu's Resume, whatever its tap does.
+ * screen takes focus again as Back shows its tab. The remote's Play key runs [playKey], else its
+ * menu's Play or Resume, whatever its tap does.
  */
 @Composable
 fun Hold(
@@ -128,10 +128,7 @@ fun Hold(
     val opener = rememberTvOpener()
     var focused by remember { mutableStateOf(false) }
     val opens = opener?.opening(open) ?: open
-    val plays =
-        (playKey ?: held.play().takeIf { held.progress() != null })?.let {
-            opener?.opening(it) ?: it
-        }
+    val plays = (playKey ?: held.play())?.let { opener?.opening(it) ?: it }
     val gesture =
         if (!tv) Modifier
         else
@@ -236,42 +233,38 @@ private fun DetailsEntry(details: (() -> Unit)?, dismiss: () -> Unit) {
 
 @Composable
 private fun MusicHold(
+    held: Held,
     subject: Subject,
-    id: String,
     spec: MenuSpec,
     selection: Selection?,
     shown: Boolean,
     close: () -> Unit,
-    play: () -> Unit,
 ) {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
+    val play = held.play()
     SubjectMenu(shown, close, spec) { dismiss ->
         HoldTop(
             subject,
             resuming = false,
             watched = false,
-            starred = id in nav.favorites,
+            starred = held.id in nav.favorites,
             close = dismiss,
-            play = play,
+            play = play ?: {},
             mark = {},
-            star = starToggle(nav, scope, id),
-            select = beginSelect(selection, id),
-            enabled = nav.canPlay(id),
+            star = starToggle(nav, scope, held.id),
+            select = beginSelect(selection, held.id),
+            enabled = play != null,
         )
     }
 }
 
 @Composable
-private fun SongHold(held: Held.Song, selection: Selection?, shown: Boolean, close: () -> Unit) {
-    val nav = LocalNav.current
-    val spec = songMenu(held.song)
-    MusicHold(Subject.Song, held.id, spec, selection, shown, close) { playSong(nav, held.song) }
-}
+private fun SongHold(held: Held.Song, selection: Selection?, shown: Boolean, close: () -> Unit) =
+    MusicHold(held, Subject.Song, songMenu(held.song), selection, shown, close)
 
 @Composable
 private fun AlbumHold(held: Held.Album, selection: Selection?, shown: Boolean, close: () -> Unit) {
-    val nav = LocalNav.current
     val album = held.album
     val spec =
         musicMenu(
@@ -280,9 +273,7 @@ private fun AlbumHold(held: Held.Album, selection: Selection?, shown: Boolean, c
             album.title,
             listOf(GoTo(MenuId.GoToArtist, album.artistId)),
         )
-    MusicHold(Subject.Album, held.id, spec, selection, shown, close) {
-        playAlbum(nav, album, false)
-    }
+    MusicHold(held, Subject.Album, spec, selection, shown, close)
 }
 
 @Composable
@@ -291,13 +282,15 @@ private fun ArtistHold(
     selection: Selection?,
     shown: Boolean,
     close: () -> Unit,
-) {
-    val nav = LocalNav.current
-    val spec = musicMenu(Subject.Artist, held.id, held.name)
-    MusicHold(Subject.Artist, held.id, spec, selection, shown, close) {
-        playArtist(nav, held.id, held.name)
-    }
-}
+) =
+    MusicHold(
+        held,
+        Subject.Artist,
+        musicMenu(Subject.Artist, held.id, held.name),
+        selection,
+        shown,
+        close,
+    )
 
 /** Plays one song, on the music player's scope: a start outlives this screen. */
 internal fun playSong(nav: Navigator, song: MusicSong) {

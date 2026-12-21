@@ -50,9 +50,12 @@ fun CollectionTile(c: Collection, modifier: Modifier = Modifier) {
     val container = remember(c.id) { Container.OfCollection(c.id) }
     val opener = rememberTvOpener()
     val open = { nav.open(Route.Collection(c.id)) }
+    val scope = rememberCoroutineScope()
+    val play: () -> Unit = { scope.launch { playContainer(nav, container, c.name) } }
     Box(modifier) {
         Column(
             Modifier.tvOpener(opener)
+                .tvPlayKey(opener?.opening(play) ?: play)
                 .tvLift(LocalTv.current)
                 .pick(null, c.id, { held = true }, open = opener?.opening(open) ?: open),
         ) {

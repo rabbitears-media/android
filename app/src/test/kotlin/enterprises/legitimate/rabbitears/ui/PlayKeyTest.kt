@@ -14,6 +14,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import enterprises.legitimate.rabbitears.api.models.Item
+import enterprises.legitimate.rabbitears.api.models.ItemKind
 import enterprises.legitimate.rabbitears.api.models.YouTubeVideo
 import enterprises.legitimate.rabbitears.kit.ActionQueue
 import enterprises.legitimate.rabbitears.kit.AppModel
@@ -94,19 +96,55 @@ class PlayKeyTest {
         assertEquals(listOf(1, 2), pressEachPlayKey("Artist") { runs })
     }
 
+    private fun item(id: String, kind: ItemKind) =
+        Item(
+            id = id,
+            libraryId = "library",
+            kind = kind,
+            parsedTitle = id,
+            addedAt = OffsetDateTime.parse("2026-11-20T00:00:00Z"),
+            createdAt = OffsetDateTime.parse("2026-11-20T00:00:00Z"),
+            modifiedAt = OffsetDateTime.parse("2026-11-20T00:00:00Z"),
+        )
+
     @Test
-    fun aPlayKeyLeavesATileNotInProgressWhoseTapOpensDetails() {
-        var runs = 0
-        tv {
+    fun aPlayKeyPlaysATileWithNoProgressFromTheStartWhoseCenterOpensDetails() {
+        var details = 0
+        val nav = tv {
             WideTile(
-                Held.Artist("artist", "Artist"),
+                Held.Title(item("Arrival", ItemKind.movie)),
                 null,
-                "Artist",
+                "Arrival",
                 null,
-                { runs++ },
+                { details++ },
             )
         }
-        assertEquals(listOf(0, 0), pressEachPlayKey("Artist") { runs })
+        val tile = rule.onNode(hasClickAction() and hasText("Arrival"))
+        tile.requestFocus()
+        tile.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        assertEquals(1, details)
+        assertEquals(emptyList<Route>(), nav.stack.toList())
+        assertEquals(listOf(1, 1), pressEachPlayKey("Arrival") { details })
+        val start = Route.Player("Arrival", 0)
+        assertEquals(listOf(start, start), nav.stack.toList())
+    }
+
+    @Test
+    fun aPlayKeyLeavesATileWhoseMenuHasNoPlay() {
+        var details = 0
+        // A show with no episodes the catalog knows has nothing to play.
+        val nav = tv {
+            WideTile(
+                Held.Title(item("Severance", ItemKind.show)),
+                null,
+                "Severance",
+                null,
+                { details++ },
+            )
+        }
+        assertEquals(listOf(0, 0), pressEachPlayKey("Severance") { details })
+        assertEquals(emptyList<Route>(), nav.stack.toList())
     }
 
     @Test
