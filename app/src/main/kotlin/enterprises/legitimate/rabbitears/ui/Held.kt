@@ -2,6 +2,8 @@ package enterprises.legitimate.rabbitears.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,20 +83,31 @@ fun Held.progress(): Double? =
         is Held.Artist -> null
     }
 
+/** Whether a Play here plays its item alone, with nothing after it: true in Search's results. */
+val LocalPlaysAlone = compositionLocalOf { false }
+
+/** [content] whose Play plays each item alone. */
+@Composable
+fun PlaysAlone(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalPlaysAlone provides true, content = content)
+
 /** Its menu's Play or Resume; null for what cannot play now. */
 @Composable
 fun Held.play(): (() -> Unit)? {
     val nav = LocalNav.current
+    val alone = LocalPlaysAlone.current
     return when (this) {
         is Held.Title ->
             nav.catalog.catalog
                 .let { it.start(it.item(id) ?: item) }
                 ?.takeIf { nav.canPlay(it.itemId) }
-                ?.let { { nav.play(it.itemId, it.positionMs, editionId = it.editionId) } }
+                ?.let {
+                    { nav.play(it.itemId, it.positionMs, editionId = it.editionId, alone = alone) }
+                }
         is Held.Video ->
             video
                 .takeIf { nav.canPlay(it.id) }
-                ?.let { { nav.play(it.id, it.positionMs, title = it.title) } }
+                ?.let { { nav.play(it.id, it.positionMs, title = it.title, alone = alone) } }
         is Held.Song -> if (nav.canPlay(id)) ({ playSong(nav, song) }) else null
         is Held.Album -> if (nav.canPlay(id)) ({ playAlbum(nav, album, false) }) else null
         is Held.Artist -> if (nav.canPlay(id)) ({ playArtist(nav, id, name) }) else null

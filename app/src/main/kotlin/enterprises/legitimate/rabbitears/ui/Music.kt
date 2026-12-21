@@ -308,7 +308,7 @@ fun AlbumTile(
 
 /** A song in a list; the one playing is goldenrod. A long press opens its menu. */
 @Composable
-private fun SongRow(
+internal fun SongRow(
     song: MusicSong,
     number: Int?,
     current: Boolean,
@@ -316,7 +316,7 @@ private fun SongRow(
     selection: Selection? = null,
     onClick: () -> Unit,
 ) {
-    Hold(Held.Song(song), selection, onClick, row = true) { gesture ->
+    Hold(Held.Song(song), selection, onClick, row = true, playKey = onClick) { gesture ->
         val tv = LocalTv.current
         // A television's focused row fills light under dark text, where the accent is too faint.
         val lit = LocalRowLit.current

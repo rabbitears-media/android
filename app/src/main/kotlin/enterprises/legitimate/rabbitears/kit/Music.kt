@@ -256,13 +256,24 @@ class MusicModel(
         }
 
     /** Every song an artist plays, album by album, for Play and Shuffle on Artist. */
+    /**
+     * The artist's songs as their Play plays them: their albums oldest to newest, the undated last,
+     * each in disc and track order; songs on others' albums after them.
+     */
     suspend fun songsBy(artistId: String): List<MusicSong> = read { db, me ->
+        val albums =
+            MusicRows.albums(db, me, Filter(artistId = artistId, limit = Filter.ALL))
+                .first
+                .sortedWith(compareBy({ it.year == null }, { it.year }))
+                .mapIndexed { index, album -> album.id to index }
+                .toMap()
         MusicRows.songs(
                 db,
                 me,
                 Filter(artistId = artistId, songSort = MusicSongSort.album, limit = Filter.ALL),
             )
             .first
+            .sortedBy { albums[it.albumId] ?: albums.size }
     }
         .orEmpty()
 

@@ -200,6 +200,22 @@ fun YouTubeVideo.watching(state: WatchState?): YouTubeVideo =
 fun YouTubeVideo.resumeProgress(): Double? =
     durationMs?.takeIf { it > 0 && positionMs > 0 }?.let { minOf(1.0, positionMs.toDouble() / it) }
 
+/**
+ * The video a channel's Play or Resume plays, whatever order [videos] are in: the newest in
+ * progress, else the newest. Newest is the server's: by publish date, the undated last, then the
+ * later added.
+ */
+fun channelTarget(videos: List<YouTubeVideo>): YouTubeVideo? {
+    val newest =
+        videos.sortedWith(
+            compareBy<YouTubeVideo> { it.publishedOn == null }
+                .thenByDescending { it.publishedOn }
+                .thenByDescending { it.addedAt }
+                .thenByDescending { it.id },
+        )
+    return newest.firstOrNull { it.positionMs > 0 && !it.watched } ?: newest.firstOrNull()
+}
+
 fun List<YouTubeVideo>.status() =
     watchStatus(size, count { it.watched }, count { !it.watched && it.positionMs > 0 })
 

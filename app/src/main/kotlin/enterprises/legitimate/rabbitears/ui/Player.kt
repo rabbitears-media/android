@@ -147,6 +147,7 @@ import enterprises.legitimate.rabbitears.kit.Format
 import enterprises.legitimate.rabbitears.kit.Handoff
 import enterprises.legitimate.rabbitears.kit.POSITION_POLL_MS
 import enterprises.legitimate.rabbitears.kit.PlayerModel
+import enterprises.legitimate.rabbitears.kit.PlaylistRun
 import enterprises.legitimate.rabbitears.kit.QualityChoice
 import enterprises.legitimate.rabbitears.kit.QualityOption
 import enterprises.legitimate.rabbitears.kit.ScrubStart
@@ -245,6 +246,18 @@ internal enum class Sheet {
 /** A new route builds a new session. */
 @Composable fun Player(route: Route.Player) = key(route) { PlayerScreen(route) }
 
+/**
+ * What the player's Next plays, with the run it plays in: [route]'s next playlist row, else,
+ * outside a playlist, the show's next episode; nothing for what plays alone.
+ */
+internal fun Catalog.nextFor(route: Route.Player): Pair<String, PlaylistRun?>? {
+    if (route.alone) return null
+    route.run?.let { run ->
+        return run.next()?.let { it.itemId to it }
+    }
+    return nextEpisode(route.itemId)?.let { it.id to null }
+}
+
 @Composable
 private fun PlayerScreen(route: Route.Player) {
     val nav = LocalNav.current
@@ -288,11 +301,9 @@ private fun PlayerScreen(route: Route.Player) {
         produceState(emptyList<Edition>(), route.itemId) {
             value = nav.catalog.editions(route.itemId)
         }
-    // A playlist's next row stands in for the show's next episode.
-    val upcoming = route.run?.next()
-    val next =
-        remember(catalog) { if (route.run == null) catalog.nextEpisode(route.itemId)?.id else null }
-    val nextId = upcoming?.itemId ?: next
+    val following = remember(catalog) { catalog.nextFor(route) }
+    val nextId = following?.first
+    val upcoming = following?.second
     // In a Watch together, play, pause and seek go through it, which then moves this player.
     val together = nav.together(route.itemId)
     val synced = together?.inSync == true
@@ -421,10 +432,13 @@ private fun PlayerScreen(route: Route.Player) {
         nav.back()
         nav.play(next.itemId, title = next.title, run = next.run, editionId = next.editionId)
     }
-    // At the end Up next offers what follows; with nothing next it closes, and in a Watch together
-    // it leaves and closes: every member's player reaches the end by itself.
+    // At the end Up next offers what follows; with nothing next, or for what plays alone, it
+    // closes,
+    // and in a Watch together it leaves and closes: every member's player reaches the end by
+    // itself.
     output.onEnded = {
         if (synced) leave(ScopeLeaveWatchTogether.self)
+        else if (route.alone) nav.back()
         else
             scope.launch {
                 val next =
@@ -542,7 +556,7 @@ private fun PlayerScreen(route: Route.Player) {
                 next =
                     when {
                         upcoming != null -> "Next"
-                        next != null -> "Next episode"
+                        nextId != null -> "Next episode"
                         else -> null
                     },
                 skipForward = skipForward,
@@ -613,7 +627,7 @@ private fun PlayerScreen(route: Route.Player) {
                 next =
                     when {
                         upcoming != null -> "Next"
-                        next != null -> "Next episode"
+                        nextId != null -> "Next episode"
                         else -> null
                     },
                 onNext = { playNext() },

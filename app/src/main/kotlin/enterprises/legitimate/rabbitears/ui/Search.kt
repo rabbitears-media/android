@@ -55,8 +55,11 @@ import enterprises.legitimate.rabbitears.ui.theme.Palette
 import enterprises.legitimate.rabbitears.ui.theme.PillShape
 import kotlinx.coroutines.launch
 
+/** Search, where a result plays alone, never going on to what would follow it elsewhere. */
+@Composable fun Search() = PlaysAlone { SearchScreen() }
+
 @Composable
-fun Search() {
+private fun SearchScreen() {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
@@ -170,7 +173,7 @@ fun Search() {
                     it.id,
                     it.title,
                     isDownloaded(it.id),
-                    playKey = { scope.launch { playChannel(nav, it.id) } },
+                    playKey = { scope.launch { playChannel(nav, it.id, alone = true) } },
                 ) {
                     nav.open(Route.Channel(it.id))
                 }

@@ -44,7 +44,7 @@ sealed interface Route {
      * [audioTrackId] is the details screen's pick. [title] names a video, which the catalog does
      * not hold. [run] is the playlist or Shuffle being played, which goes on to its next row and
      * names each row's edition. [editionId] is the edition picked in details; none plays the
-     * default.
+     * default. [alone] plays it with nothing after it, as Search does.
      */
     data class Player(
         val itemId: String,
@@ -53,6 +53,7 @@ sealed interface Route {
         val title: String? = null,
         val run: PlaylistRun? = null,
         val editionId: String? = null,
+        val alone: Boolean = false,
     ) : Route
 
     data class Person(val id: String) : Route
@@ -299,7 +300,8 @@ class Navigator(
         title: String? = null,
         run: PlaylistRun? = null,
         editionId: String? = null,
-    ) = open(Route.Player(itemId, startMs, audioTrackId, title, run, editionId))
+        alone: Boolean = false,
+    ) = open(Route.Player(itemId, startMs, audioTrackId, title, run, editionId, alone))
 
     suspend fun switchProfile() = app.switchProfile()
 }

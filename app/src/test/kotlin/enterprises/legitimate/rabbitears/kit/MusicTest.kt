@@ -591,7 +591,7 @@ class MusicModelTest {
     }
 
     @Test
-    fun songsSortByTitleAndAnArtistsSongsGoAlbumByAlbum() = runBlocking {
+    fun songsSortByTitleAndAnArtistsSongsGoAlbumByAlbumOldestFirst() = runBlocking {
         val model = model(library())
         model.loadSongs()
         val songs = model.songs!!
@@ -602,7 +602,11 @@ class MusicModelTest {
         assertEquals(7, model.songTotal)
         model.loadSongs(genreId = uid(6))
         assertEquals("by their album's genre", ids(1, 3, 2), model.songs!!.map { it.id })
-        assertEquals(ids(1, 3, 2, 4, 7), model.songsBy(uid(40)).map { it.id })
+        assertEquals(
+            "albums oldest to newest, the undated last, each in disc and track order",
+            ids(4, 1, 3, 2, 7),
+            model.songsBy(uid(40)).map { it.id },
+        )
         assertEquals(ids(2), model.songsBy(uid(42)).map { it.id })
         assertTrue(server.calls.isEmpty())
     }

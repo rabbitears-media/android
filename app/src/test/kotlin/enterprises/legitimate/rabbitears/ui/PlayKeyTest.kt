@@ -19,6 +19,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import enterprises.legitimate.rabbitears.api.models.Item
 import enterprises.legitimate.rabbitears.api.models.ItemKind
+import enterprises.legitimate.rabbitears.api.models.MusicSong
 import enterprises.legitimate.rabbitears.api.models.Station
 import enterprises.legitimate.rabbitears.api.models.YouTubeVideo
 import enterprises.legitimate.rabbitears.kit.ActionQueue
@@ -275,5 +276,52 @@ class PlayKeyTest {
         var opens = 0
         tv { Round(null, "person", "Person", false) { opens++ } }
         assertEquals(listOf(0, 0), pressEachPlayKey("Person") { opens })
+    }
+
+    @Test
+    fun aPlayKeyOnASongRowPlaysOnAsItsCenterDoesNotTheSongAlone() {
+        var plays = 0
+        val song =
+            MusicSong(
+                id = "song",
+                libraryId = "library",
+                albumId = "album",
+                albumTitle = "In Rainbows",
+                albumArtistId = "artist",
+                artistId = "artist",
+                artistName = "Radiohead",
+                title = "Nude",
+                lossless = false,
+            )
+        tv { SongRow(song, 3, false) { plays++ } }
+        assertEquals(listOf(1, 2), pressEachPlayKey("Nude") { plays })
+        pressCenter("Nude")
+        assertEquals(3, plays)
+    }
+
+    @Test
+    fun aPlayKeyInSearchPlaysTheTileAloneAndElsewhereLetsItGoOn() {
+        val video =
+            YouTubeVideo(
+                id = "video",
+                libraryId = "library",
+                channelId = "channel",
+                channelTitle = "Workbench Weekly",
+                title = "The dishwasher video",
+                watched = false,
+                positionMs = 60_000,
+                addedAt = OffsetDateTime.parse("2026-11-20T00:00:00Z"),
+            )
+        val nav = tv {
+            PlaysAlone {
+                WideTile(Held.Video(video), null, video.title, null, {})
+                WideTile(Held.Title(item("Arrival", ItemKind.movie)), null, "Arrival", null, {})
+            }
+        }
+        pressEachPlayKey(video.title) { 0 }
+        pressEachPlayKey("Arrival") { 0 }
+        val alone = Route.Player("video", 60_000, title = video.title, alone = true)
+        val arrival = Route.Player("Arrival", 0, alone = true)
+        assertEquals(listOf(alone, alone, arrival, arrival), nav.stack.toList())
     }
 }

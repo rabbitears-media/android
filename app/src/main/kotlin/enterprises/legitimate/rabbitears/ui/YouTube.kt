@@ -68,6 +68,7 @@ import enterprises.legitimate.rabbitears.kit.Subline
 import enterprises.legitimate.rabbitears.kit.VideoSort
 import enterprises.legitimate.rabbitears.kit.caption
 import enterprises.legitimate.rabbitears.kit.channelParts
+import enterprises.legitimate.rabbitears.kit.channelTarget
 import enterprises.legitimate.rabbitears.kit.formatLine
 import enterprises.legitimate.rabbitears.kit.resumeProgress
 import enterprises.legitimate.rabbitears.kit.status
@@ -315,7 +316,10 @@ fun YouTubeSearch() {
         }
         nav.youtube.error?.let { row { Text(it, color = Palette.accent) } }
         if (found?.isEmpty() == true) row { Text("No videos yet.", color = Palette.dim) }
-        items(found.orEmpty(), key = { it.id }) { VideoTile(it, channel = true) { revision++ } }
+        // A result plays alone, never going on to the channel's next video.
+        items(found.orEmpty(), key = { it.id }) {
+            PlaysAlone { VideoTile(it, channel = true) { revision++ } }
+        }
         row { Box(Modifier.height(80.dp)) }
     }
 }
@@ -356,14 +360,13 @@ private fun VideoTile(
     }
 }
 
-/** The video a channel's Play or Resume plays: its first in progress, else its first. */
-private fun channelTarget(videos: List<YouTubeVideo>): YouTubeVideo? =
-    videos.firstOrNull { it.positionMs > 0 && !it.watched } ?: videos.firstOrNull()
-
-/** A channel's Play or Resume, as its page has them; nothing for a channel it cannot read. */
-internal suspend fun playChannel(nav: Navigator, id: String) {
+/**
+ * A channel's Play or Resume, as its page has them, with nothing after it when [alone]; nothing for
+ * a channel it cannot read.
+ */
+internal suspend fun playChannel(nav: Navigator, id: String, alone: Boolean = false) {
     val video = nav.youtube.channel(id)?.videos?.let(::channelTarget) ?: return
-    nav.play(video.id, video.positionMs, title = video.title)
+    nav.play(video.id, video.positionMs, title = video.title, alone = alone)
 }
 
 @Composable
