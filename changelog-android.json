@@ -1,5 +1,13 @@
 [
   {
+    "date": "2026-12-21",
+    "changes": [
+      "TV: the Play key plays any focused tile whose menu offers Play, from the start or where you left off, and tunes in to a station tile.",
+      "TV: Play/Pause on a station shows its controls, with Pause dimmed.",
+      "Tabs stay as you left them: switching back no longer reloads or resets one."
+    ]
+  },
+  {
     "date": "2026-12-20",
     "changes": [
       "TV: the remote's Play key starts the focused Play, Resume, Play together, Tune in, Play now or Up next tile, and resumes a focused tile in progress."
