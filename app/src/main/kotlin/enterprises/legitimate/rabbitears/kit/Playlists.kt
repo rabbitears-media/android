@@ -80,6 +80,45 @@ data class PlaylistRun(
     }
 }
 
+/**
+ * Where [rows], a playlist's play order, start for its [entry]: at the episode or movie a title's
+ * own Play or Resume would play, else at the entry's first row in progress, else at its first row;
+ * null when no row is the entry's.
+ */
+fun Catalog.entryStart(
+    rows: List<PlaylistPlayOrderItem>,
+    entry: PlaylistEntry,
+): IndexedValue<Start>? {
+    val own = rows.withIndex().filter { it.value.entryId == entry.id }
+    if (own.isEmpty()) return null
+    val title = (entry.itemId?.let(::item) ?: entry.item)?.takeIf { entry.kind in TITLES }
+    val start = title?.let(::start)
+    val at = own.firstOrNull { it.value.itemId == start?.itemId }
+    if (start != null && at != null) return IndexedValue(at.index, start)
+    return own.firstNotNullOfOrNull { (index, row) ->
+        resumeAt(row)?.let { IndexedValue(index, it) }
+    } ?: own.first().let { IndexedValue(it.index, Start(it.value.itemId, 0, it.value.editionId)) }
+}
+
+private val TITLES =
+    setOf(
+        PlaylistEntryKind.movie,
+        PlaylistEntryKind.show,
+        PlaylistEntryKind.season,
+        PlaylistEntryKind.episode,
+    )
+
+/** Where [row] resumes; null for a row not in progress. */
+private fun Catalog.resumeAt(row: PlaylistPlayOrderItem): Start? {
+    val video = row.video
+    if (video != null)
+        return Start(row.itemId, video.positionMs, row.editionId).takeIf {
+            !video.watched && video.positionMs > 0
+        }
+    val watch = watchState(row.itemId)?.takeIf { isInProgress(row.itemId) } ?: return null
+    return Start(row.itemId, watch.positionMs, watch.editionId ?: row.editionId)
+}
+
 /** The entry's name: a season is named with its show, which alone does not say which. */
 val PlaylistEntry.title: String
     get() =

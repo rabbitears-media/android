@@ -716,7 +716,7 @@ fun TitleTile(
  * A 16:9 tile: a movie's or show's backdrop, an episode's still, a video's thumbnail. A long press
  * opens [held]'s menu. A tile with [plays], the words a screen reader says of its tap, shows a play
  * arrow over the art and plays on [onClick], and the remote's Play key; [details] is then in the
- * menu.
+ * menu. On a television only the Play key plays it: Select opens [details], and no arrow shows.
  */
 @Composable
 fun WideTile(
@@ -731,13 +731,14 @@ fun WideTile(
     plays: String? = null,
     details: (() -> Unit)? = null,
 ) {
+    val opens = details?.takeIf { plays != null && LocalTv.current }
     Hold(
         held,
         null,
-        onClick,
+        opens ?: onClick,
         modifier,
-        details,
-        plays,
+        details.takeIf { opens == null },
+        plays.takeIf { opens == null },
         playKey = onClick.takeIf { plays != null },
     ) { gesture ->
         Column(gesture.dimmedOffline(held.id)) {
@@ -747,7 +748,7 @@ fun WideTile(
                 Modifier.fillMaxWidth().aspectRatio(Aspect.WIDE).clip(MaterialTheme.shapes.small),
                 kind,
             ) {
-                if (plays != null) PlayMark()
+                if (plays != null && opens == null) PlayMark()
                 held.status()?.let { StatusDot(it) }
                 progress?.let { TileBar(it) }
                 StatusBadges(

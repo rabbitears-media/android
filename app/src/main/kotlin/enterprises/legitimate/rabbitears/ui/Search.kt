@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +58,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun Search() {
     val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<SearchResult?>(null) }
     val focus = remember { FocusRequester() }
@@ -136,7 +138,14 @@ fun Search() {
         item { Strip("Albums", found.albums) { AlbumTile(it, Modifier.width(poster)) } }
         item {
             Strip("Artists", found.artists) {
-                Round(it.posterUrl, it.id, it.name, isDownloaded(it.id)) {
+                Round(
+                    it.posterUrl,
+                    it.id,
+                    it.name,
+                    isDownloaded(it.id),
+                    playKey =
+                        if (nav.canPlay(it.id)) ({ playArtist(nav, it.id, it.name) }) else null,
+                ) {
                     nav.open(Route.Artist(it.id))
                 }
             }
@@ -156,7 +165,13 @@ fun Search() {
         }
         item {
             Strip("Channels", found.channels) {
-                Round(it.posterUrl, it.id, it.title, isDownloaded(it.id)) {
+                Round(
+                    it.posterUrl,
+                    it.id,
+                    it.title,
+                    isDownloaded(it.id),
+                    playKey = { scope.launch { playChannel(nav, it.id) } },
+                ) {
                     nav.open(Route.Channel(it.id))
                 }
             }
@@ -184,11 +199,14 @@ internal fun Round(
     name: String,
     downloaded: Boolean,
     kind: PlaceholderKind? = null,
+    playKey: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val tv = LocalTv.current
     Column(
         Modifier.width(96.dp)
-            .tvLift(LocalTv.current)
+            .then(if (tv && playKey != null) Modifier.tvPlayKey(playKey) else Modifier)
+            .tvLift(tv)
             .clickable(null, tvIndication(LocalTv.current), onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),

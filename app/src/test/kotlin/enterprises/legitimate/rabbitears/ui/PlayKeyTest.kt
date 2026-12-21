@@ -201,4 +201,79 @@ class PlayKeyTest {
         tv { TvStationPause() }
         rule.onNodeWithContentDescription("Pause").assertIsDisplayed().assertIsNotEnabled()
     }
+
+    private fun pressCenter(label: String) {
+        val control = rule.onNode(hasClickAction() and hasText(label))
+        control.requestFocus()
+        control.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun centerOnATileWhoseTapPlaysOpensItsDetailsAndOnlyThePlayKeyPlays() {
+        var plays = 0
+        var details = 0
+        tv {
+            WideTile(
+                Held.Artist("artist", "Artist"),
+                null,
+                "Artist",
+                null,
+                { plays++ },
+                plays = "Play",
+                details = { details++ },
+            )
+        }
+        pressCenter("Artist")
+        assertEquals(1, details)
+        assertEquals(0, plays)
+        assertEquals(listOf(1, 2), pressEachPlayKey("Artist") { plays })
+        assertEquals(1, details)
+    }
+
+    @Test
+    fun aPlayKeyOnAPlaylistsTitleRowRunsTheRowsPlayKeyInPlaceOfTheTitlesPlay() {
+        var opens = 0
+        var plays = 0
+        val nav = tv {
+            MediaRow(
+                "Arrival",
+                "Movie",
+                { opens++ },
+                {},
+                held = Held.Title(item("Arrival", ItemKind.movie)),
+                playKey = { plays++ },
+            )
+        }
+        assertEquals(listOf(1, 2), pressEachPlayKey("Arrival") { plays })
+        assertEquals("the title alone never plays", emptyList<Route>(), nav.stack.toList())
+        pressCenter("Arrival")
+        assertEquals(1, opens)
+        assertEquals(2, plays)
+    }
+
+    @Test
+    fun aPlayKeyOnAPlaylistsSongRowRunsTheRowsPlayKey() {
+        var plays = 0
+        tv { MediaRow("Blackbird", "The Beatles", { plays++ }, {}, playKey = { plays += 10 }) }
+        assertEquals(listOf(10, 20), pressEachPlayKey("Blackbird") { plays })
+    }
+
+    @Test
+    fun aPlayKeyOnARoundRunsItsPlayKeyAndCenterOpensIt() {
+        var opens = 0
+        var plays = 0
+        tv { Round(null, "artist", "Artist", false, playKey = { plays++ }) { opens++ } }
+        assertEquals(listOf(1, 2), pressEachPlayKey("Artist") { plays })
+        pressCenter("Artist")
+        assertEquals(1, opens)
+        assertEquals(2, plays)
+    }
+
+    @Test
+    fun aPlayKeyLeavesARoundWithNothingToPlay() {
+        var opens = 0
+        tv { Round(null, "person", "Person", false) { opens++ } }
+        assertEquals(listOf(0, 0), pressEachPlayKey("Person") { opens })
+    }
 }

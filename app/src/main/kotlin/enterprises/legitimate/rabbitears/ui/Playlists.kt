@@ -78,6 +78,7 @@ import enterprises.legitimate.rabbitears.kit.artId
 import enterprises.legitimate.rabbitears.kit.artUrl
 import enterprises.legitimate.rabbitears.kit.caption
 import enterprises.legitimate.rabbitears.kit.editsRules
+import enterprises.legitimate.rabbitears.kit.entryStart
 import enterprises.legitimate.rabbitears.kit.isCurrentEntry
 import enterprises.legitimate.rabbitears.kit.isEditable
 import enterprises.legitimate.rabbitears.kit.isOwned
@@ -613,6 +614,7 @@ fun PlaylistScreen(id: String) {
                     nav,
                     entries,
                     { play(it.id, false) },
+                    { entry -> scope.launch { playEntry(nav, playlist, entry) } },
                     "Nothing in this playlist yet.",
                     editable = editable,
                     place = place,
@@ -626,6 +628,7 @@ fun LazyListScope.entryRows(
     nav: Navigator,
     entries: List<PlaylistEntry>?,
     onSong: (PlaylistEntry) -> Unit,
+    onPlay: (PlaylistEntry) -> Unit,
     empty: String,
     editable: Boolean = true,
     place: Place? = null,
@@ -661,6 +664,7 @@ fun LazyListScope.entryRows(
                     onRemoved()
                 }
             },
+            onPlay = { onPlay(entry) },
         )
         if (index == entries.orEmpty().lastIndex) Box(Modifier.height(16.dp))
     }
@@ -699,6 +703,23 @@ private suspend fun playFrom(
     }
 }
 
+/**
+ * The Play key on a row of [playlist]: the playlist from [entry] on, resuming it if it has
+ * progress.
+ */
+private suspend fun playEntry(nav: Navigator, playlist: Playlist, entry: PlaylistEntry) {
+    if (playlist.kind == LibraryKind.music) return playFrom(nav, playlist, entry.id, false)
+    val rows = nav.playlists.playOrder(playlist.id)?.takeIf { it.isNotEmpty() } ?: return
+    val (index, start) = nav.catalog.catalog.entryStart(rows, entry) ?: return
+    nav.play(
+        start.itemId,
+        start.positionMs,
+        title = rows[index].video?.title,
+        run = PlaylistRun(playlist.id, rows, index, name = playlist.name),
+        editionId = start.editionId ?: rows[index].editionId,
+    )
+}
+
 private val TITLE_ENTRIES =
     setOf(
         PlaylistEntryKind.movie,
@@ -714,6 +735,7 @@ private fun EntryRow(
     current: Boolean,
     onOpen: () -> Unit,
     onRemove: () -> Unit,
+    onPlay: () -> Unit,
 ) {
     val catalog = LocalNav.current.catalog.catalog
     val item = entry.itemId?.takeIf { entry.kind in TITLE_ENTRIES }?.let(catalog::item)
@@ -733,6 +755,7 @@ private fun EntryRow(
             ),
         onRemove = onRemove,
         current = current,
+        playKey = onPlay,
         held =
             item?.let {
                 Held.Title(
@@ -894,6 +917,8 @@ fun MediaRow(
     held: Held? = null,
     /** The row a container's place is at, marked as the current episode of a season is. */
     current: Boolean = false,
+    /** On a television, what the remote's Play key does in place of [held]'s Play or Resume. */
+    playKey: (() -> Unit)? = null,
 ) {
     // A television lifts the row whole, so its lift is not clipped.
     val tv = LocalTv.current
@@ -934,11 +959,12 @@ fun MediaRow(
                 removeLabel?.let { IconAction(R.drawable.ic_close, it, onRemove) }
             }
         }
-    if (held != null) return Hold(held, null, onOpen, row = true, content = row)
+    if (held != null) return Hold(held, null, onOpen, row = true, playKey = playKey, content = row)
     var focused by remember { mutableStateOf(false) }
     LitContent(tv && focused) {
         row(
-            Modifier.onFocusChanged { focused = it.isFocused }
+            Modifier.then(if (tv && playKey != null) Modifier.tvPlayKey(playKey) else Modifier)
+                .onFocusChanged { focused = it.isFocused }
                 .tvLift(tv, row = true)
                 .clickable(null, tvIndication(tv), onClick = onOpen),
         )

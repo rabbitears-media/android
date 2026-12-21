@@ -99,6 +99,7 @@ private fun LazyGridScope.row(content: @Composable () -> Unit) =
 fun YouTubeTab() {
     val nav = LocalNav.current
     val model = nav.youtube
+    val scope = rememberCoroutineScope()
     var view by rememberSaveable { mutableStateOf(YouTubeView.Videos) }
     var sort by rememberStored("youtube.videoSort", VideoSort.Newest)
     var channelSort by rememberStored("youtube.channelSort", ChannelSort.Title)
@@ -239,8 +240,11 @@ fun YouTubeTab() {
                     if (channels?.isEmpty() == true && filtered)
                         row { Text("You’re all caught up.", color = Palette.dim) }
                     items(channels.orEmpty(), key = { it.id }) { channel ->
+                        val tv = LocalTv.current
+                        val play: () -> Unit = { scope.launch { playChannel(nav, channel.id) } }
                         Column(
-                            Modifier.tvLift(LocalTv.current)
+                            Modifier.then(if (tv) Modifier.tvPlayKey(play) else Modifier)
+                                .tvLift(tv)
                                 .pick(selection, channel.id) { nav.open(Route.Channel(channel.id)) }
                                 .dimmedOffline(channel.id),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -352,6 +356,16 @@ private fun VideoTile(
     }
 }
 
+/** The video a channel's Play or Resume plays: its first in progress, else its first. */
+private fun channelTarget(videos: List<YouTubeVideo>): YouTubeVideo? =
+    videos.firstOrNull { it.positionMs > 0 && !it.watched } ?: videos.firstOrNull()
+
+/** A channel's Play or Resume, as its page has them; nothing for a channel it cannot read. */
+internal suspend fun playChannel(nav: Navigator, id: String) {
+    val video = nav.youtube.channel(id)?.videos?.let(::channelTarget) ?: return
+    nav.play(video.id, video.positionMs, title = video.title)
+}
+
 @Composable
 fun ChannelScreen(id: String) {
     val nav = LocalNav.current
@@ -392,9 +406,7 @@ fun ChannelScreen(id: String) {
                 }
             }
             row {
-                val target =
-                    d.videos.firstOrNull { it.positionMs > 0 && !it.watched }
-                        ?: d.videos.firstOrNull()
+                val target = channelTarget(d.videos)
                 val resuming = target?.positionMs?.let { it > 0 } == true
                 val shuffled =
                     d.videos
