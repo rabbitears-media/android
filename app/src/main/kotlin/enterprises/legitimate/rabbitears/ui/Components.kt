@@ -844,11 +844,10 @@ fun ProfileButton(named: Boolean = false) {
                 open = false
                 scope.launch { nav.switchProfile() }
             }
-            if (!nav.app.isKid)
-                MenuAction("Preferences") {
-                    open = false
-                    nav.open(Route.Preferences())
-                }
+            MenuAction("Preferences") {
+                open = false
+                nav.open(Route.Preferences())
+            }
             MenuAction("Sign out") {
                 open = false
                 scope.launch { nav.app.signOut() }

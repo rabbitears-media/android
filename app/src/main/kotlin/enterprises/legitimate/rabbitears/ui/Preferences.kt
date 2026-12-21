@@ -85,12 +85,13 @@ enum class PreferenceSection(val title: String) {
 
     companion object {
         /**
-         * A kid sets only their own playback; Downloads shows where the device keeps them. A
-         * television has its own This device page, and neither Downloads, Friends nor Account.
+         * A kid sets only their own browsing and playback; Downloads shows where the device keeps
+         * them. A television has its own This device page, and neither Downloads, Friends nor
+         * Account.
          */
         fun shown(downloads: Boolean, kid: Boolean, tv: Boolean = false) =
             when {
-                kid -> listOf(Playback)
+                kid -> listOf(Browsing, Playback)
                 tv -> listOf(Browsing, Playback, ThisTv, Household)
                 else -> entries.filter { (it != Downloads || downloads) && it != ThisTv }
             }
@@ -114,14 +115,10 @@ enum class AccountRow(val title: String) {
     }
 }
 
-/** The rows after the sections, in the order the list shows them; a kid has none. */
+/** The rows after the sections, in the order the list shows them. */
 enum class FooterRow(val title: String) {
     WhatsNew("What’s new"),
-    Troubleshooting("Troubleshooting");
-
-    companion object {
-        fun shown(kid: Boolean) = if (kid) emptyList() else entries
-    }
+    Troubleshooting("Troubleshooting"),
 }
 
 /** A profile that never chose has Autoplay on and each skip at the server's default, 10. */
@@ -129,10 +126,13 @@ internal fun playbackSummary(autoplay: Boolean?, forward: SkipSeconds?, back: Sk
     "Autoplay ${if (autoplay != false) "on" else "off"} · " +
         "${Format.skip(forward)} s ahead, ${Format.skip(back)} s back"
 
-/** [homeRows] counts the rows shown. */
-internal fun browsingSummary(hidden: Boolean, homeRows: Int) =
-    "${if (hidden) "Kids’ content hidden" else "Kids’ content shown"} · " +
-        Format.plural(homeRows, "Home row")
+/** [homeRows] counts the rows shown; [hidden] is null for a kid, who has no Hide kids' content. */
+internal fun browsingSummary(hidden: Boolean?, homeRows: Int) =
+    listOfNotNull(
+            hidden?.let { if (it) "Kids’ content hidden" else "Kids’ content shown" },
+            Format.plural(homeRows, "Home row"),
+        )
+        .joinToString(" · ")
 
 /** The list of sections, or one section's page. */
 @Composable
@@ -207,7 +207,7 @@ private fun Sections() {
                         LinkRow(
                             s.title,
                             browsingSummary(
-                                profile.hideKidsContent == true,
+                                (profile.hideKidsContent == true).takeUnless { app.isKid },
                                 rows.rows.count {
                                     it.enabled &&
                                         it.kind != HomeRowSetting.Kind.unknown_default_open_api
@@ -262,26 +262,22 @@ private fun Sections() {
                 }
             }
         }
-        FooterRow.shown(app.isKid)
-            .takeIf { it.isNotEmpty() }
-            ?.let { rows ->
-                Column {
-                    rows.forEach { row ->
-                        when (row) {
-                            FooterRow.WhatsNew ->
-                                LinkRow(
-                                    row.title,
-                                    null,
-                                    { Text(BuildConfig.VERSION_NAME, color = Palette.secondary) },
-                                ) {
-                                    nav.open(Route.WhatsNew)
-                                }
-                            FooterRow.Troubleshooting ->
-                                LinkRow(row.title, null) { nav.open(Route.Troubleshooting) }
+        Column {
+            FooterRow.entries.forEach { row ->
+                when (row) {
+                    FooterRow.WhatsNew ->
+                        LinkRow(
+                            row.title,
+                            null,
+                            { Text(BuildConfig.VERSION_NAME, color = Palette.secondary) },
+                        ) {
+                            nav.open(Route.WhatsNew)
                         }
-                    }
+                    FooterRow.Troubleshooting ->
+                        LinkRow(row.title, null) { nav.open(Route.Troubleshooting) }
                 }
             }
+        }
     }
 }
 

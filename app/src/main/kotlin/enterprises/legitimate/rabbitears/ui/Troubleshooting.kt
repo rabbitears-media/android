@@ -120,11 +120,13 @@ fun TroubleshootingPage() {
                 )
             }
             message?.let { Text(it, color = Palette.secondary) }
-            HorizontalDivider(color = Palette.divider)
-            Heading("Danger")
+            val clearings = Clearing.shown(nav.downloads != null, app.isKid)
+            if (clearings.isNotEmpty()) {
+                HorizontalDivider(color = Palette.divider)
+                Heading("Danger")
+            }
             Column {
-                Clearing.entries.forEach { clearing ->
-                    if (clearing == Clearing.All && nav.downloads == null) return@forEach
+                clearings.forEach { clearing ->
                     val offline = clearing.needsServer && app.offline
                     LinkRow(
                         clearing.rowTitle,

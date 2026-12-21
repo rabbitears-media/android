@@ -29,13 +29,13 @@ class PreferencesTest {
     }
 
     @Test
-    fun aTelevisionHasTheReducedSetAndAKidThereHasPlaybackAlone() {
+    fun aTelevisionHasTheReducedSetAndAKidThereHasBrowsingAndPlayback() {
         assertEquals(
             listOf(Browsing, Playback, ThisTv, Household),
             PreferenceSection.shown(downloads = true, kid = false, tv = true),
         )
         assertEquals(
-            listOf(Playback),
+            listOf(Browsing, Playback),
             PreferenceSection.shown(downloads = true, kid = true, tv = true),
         )
     }
@@ -47,19 +47,21 @@ class PreferencesTest {
     }
 
     @Test
-    fun whatsNewIsFollowedByTroubleshootingAndAKidSeesNeither() {
-        assertEquals(
-            listOf(FooterRow.WhatsNew, FooterRow.Troubleshooting),
-            FooterRow.shown(kid = false),
-        )
-        assertEquals(emptyList<FooterRow>(), FooterRow.shown(kid = true))
+    fun whatsNewIsFollowedByTroubleshootingForAdultsAndKidsAlike() {
+        assertEquals(listOf(FooterRow.WhatsNew, FooterRow.Troubleshooting), FooterRow.entries)
         assertEquals("Troubleshooting", FooterRow.Troubleshooting.title)
     }
 
     @Test
-    fun aKidSeesPlaybackAlone() {
-        assertEquals(listOf(Playback), PreferenceSection.shown(downloads = true, kid = true))
-        assertEquals(listOf(Playback), PreferenceSection.shown(downloads = false, kid = true))
+    fun aKidSeesBrowsingAndPlaybackAlone() {
+        assertEquals(
+            listOf(Browsing, Playback),
+            PreferenceSection.shown(downloads = true, kid = true),
+        )
+        assertEquals(
+            listOf(Browsing, Playback),
+            PreferenceSection.shown(downloads = false, kid = true),
+        )
     }
 
     @Test
@@ -130,6 +132,12 @@ class PreferencesTest {
             "Kids’ content shown · 1 Home row",
             browsingSummary(hidden = false, homeRows = 1),
         )
+    }
+
+    /** A kid has no Hide kids' content, so the summary counts Home rows alone. */
+    @Test
+    fun aKidsBrowsingSummarizesHomeRowsAlone() {
+        assertEquals("4 Home rows", browsingSummary(hidden = null, homeRows = 4))
     }
 
     @Test

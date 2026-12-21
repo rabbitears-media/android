@@ -13,6 +13,12 @@ enum class Clearing(val button: String) {
     All("Clear all"),
     Reset("Reset");
 
+    companion object {
+        /** A kid clears nothing; Clear all is only where the device keeps downloads. */
+        fun shown(downloads: Boolean, kid: Boolean) =
+            if (kid) emptyList() else entries.filter { it != All || downloads }
+    }
+
     /** Cached data is loaded again from the server, so only a reset works without one. */
     val needsServer: Boolean
         get() = this != Reset

@@ -23,6 +23,17 @@ class TroubleshootingTest {
     private val sizes = Sizes(library = 12_000_000, artwork = 3_400_000, downloads = 5_600_000_000)
 
     @Test
+    fun aKidHasNoClearsAndAnAdultHasClearAllOnlyWhereTheDeviceKeepsDownloads() {
+        assertEquals(Clearing.entries, Clearing.shown(downloads = true, kid = false))
+        assertEquals(
+            listOf(Clearing.Cache, Clearing.Reset),
+            Clearing.shown(downloads = false, kid = false),
+        )
+        assertEquals(emptyList<Clearing>(), Clearing.shown(downloads = true, kid = true))
+        assertEquals(emptyList<Clearing>(), Clearing.shown(downloads = false, kid = true))
+    }
+
+    @Test
     fun theConfirmationsNameWhatEachRemovalTakes() {
         assertEquals("Clear cached data?", Clearing.Cache.title("phone"))
         assertEquals("Clear all local data?", Clearing.All.title("phone"))
