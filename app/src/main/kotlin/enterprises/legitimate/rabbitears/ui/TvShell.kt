@@ -49,7 +49,13 @@ import kotlinx.coroutines.delay
  * Up from the content reaches the tab in view.
  */
 @Composable
-fun TvShell(nav: Navigator, tabs: List<Tab>, route: Route?, tabStates: SaveableStateHolder) {
+fun TvShell(
+    nav: Navigator,
+    tabs: List<Tab>,
+    route: Route?,
+    tabStates: SaveableStateHolder,
+    covered: Boolean,
+) {
     val tab = nav.tab
     val focus = remember { Tab.entries.associateWith { FocusRequester() } }
     var onBar by remember { mutableStateOf(false) }
@@ -126,6 +132,7 @@ fun TvShell(nav: Navigator, tabs: List<Tab>, route: Route?, tabStates: SaveableS
             },
             0.dp,
             true,
+            covered,
             tabStates,
         )
     }

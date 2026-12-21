@@ -101,6 +101,24 @@ class NavigatorTest {
     }
 
     @Test
+    fun aPlayerShowsOverTheScreenBeneathItAndAScreenOverAPlayerTakesItsPlace() {
+        val player = Route.Player("101")
+        val details = Route.Details("1")
+        assertNull(listOf<Route>().beneathPlayer())
+        assertNull(listOf(player).beneathPlayer())
+        assertEquals(details, listOf(details, player).beneathPlayer())
+        assertEquals(details, listOf(details, Route.NowPlaying(), player).beneathPlayer())
+        assertEquals(
+            Route.Artist("7"),
+            listOf(Route.NowPlaying(), Route.Artist("7")).beneathPlayer(),
+        )
+        assertEquals(
+            listOf(true, true, false),
+            listOf(player, Route.NowPlaying(), details).map { it.isPlayer },
+        )
+    }
+
+    @Test
     fun theShownTabLivesInTheStateItIsGivenSoANewNavigatorOpensOnIt() {
         val saved = mutableStateOf(Tab.Home)
         Navigator(app, catalog("1"), tab = saved).select(Tab.Music)

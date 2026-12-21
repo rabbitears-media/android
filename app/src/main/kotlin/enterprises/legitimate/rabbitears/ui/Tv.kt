@@ -23,7 +23,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusRequesterModifierNode
 import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.focus.requestFocus
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
@@ -40,9 +42,11 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
@@ -50,6 +54,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import enterprises.legitimate.rabbitears.ui.theme.Palette
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.launch
 
 /** Whether a configuration's [uiMode] is a television's; it never changes while the app runs. */
@@ -108,7 +113,7 @@ private const val LIT_DETAIL_ALPHA = 0.7f
  * draws above its neighbors, and when [fills] puts a light [shape] behind itself. Place it before
  * the clickable or focusable it follows. The light fill wants dark content; [FocusLift] sets it.
  * Content not opaque across [shape], as a tile's text under its art, takes no [shadow], which would
- * show through it.
+ * show through it. Within [Covered] content, the one last focused takes focus back as it shows.
  */
 fun Modifier.focusLift(
     scale: Float = Tv.LIFT,
@@ -268,12 +273,33 @@ private data class FocusLiftElement(
     }
 }
 
+/** The lifted control last focused within [Covered] content, which takes focus back as it shows. */
+class FocusMemory {
+    private var last: WeakReference<FocusRequesterModifierNode>? = null
+
+    internal fun focused(node: FocusRequesterModifierNode) {
+        last = WeakReference(node)
+    }
+
+    /** Whether the control, still on screen, took focus. */
+    fun restore(): Boolean = last?.get()?.takeIf { it.node.isAttached }?.requestFocus() == true
+}
+
+/** Where a [focusLift] control records taking focus; none outside [Covered] content. */
+val LocalFocusMemory = staticCompositionLocalOf<FocusMemory?> { null }
+
 private class FocusLiftNode(
     var scale: Float,
     var shape: Shape,
     var fills: Boolean,
     var shadow: Boolean,
-) : Modifier.Node(), FocusEventModifierNode, LayoutModifierNode, DrawModifierNode {
+) :
+    Modifier.Node(),
+    FocusEventModifierNode,
+    FocusRequesterModifierNode,
+    CompositionLocalConsumerModifierNode,
+    LayoutModifierNode,
+    DrawModifierNode {
     private val lift = Animatable(0f)
     private var focused by mutableStateOf(false)
     private var layer: GraphicsLayer? = null
@@ -290,6 +316,7 @@ private class FocusLiftNode(
     override fun onFocusEvent(focusState: FocusState) {
         if (focusState.isFocused == focused) return
         focused = focusState.isFocused
+        if (focused) currentValueOf(LocalFocusMemory)?.focused(this)
         val target = if (focused) 1f else 0f
         coroutineScope.launch { lift.animateTo(target, tween(Tv.FOCUS_MS, easing = EaseOut)) }
     }

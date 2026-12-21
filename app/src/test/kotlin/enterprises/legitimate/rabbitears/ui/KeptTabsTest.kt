@@ -117,6 +117,16 @@ class KeptTabsTest {
     }
 
     @Test
+    fun aHiddenTabHearsNoBackThoughTheTabInViewHasNoHandler() {
+        val backs = mutableMapOf<Tab, Int>()
+        kept { tab -> if (tab == Tab.Home) BackHandler { backs.merge(tab, 1, Int::plus) } }
+        show(Tab.Movies)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals(emptyMap<Tab, Int>(), backs)
+    }
+
+    @Test
     fun focusNeverMovesIntoAHiddenTab() {
         var move: ((FocusDirection) -> Boolean)? = null
         val focused = mutableSetOf<Tab>()

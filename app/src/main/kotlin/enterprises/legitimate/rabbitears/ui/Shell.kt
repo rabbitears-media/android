@@ -74,6 +74,7 @@ import enterprises.legitimate.rabbitears.kit.DeepLink
 import enterprises.legitimate.rabbitears.kit.LaunchPace
 import enterprises.legitimate.rabbitears.kit.LaunchStage
 import enterprises.legitimate.rabbitears.kit.LibrarySection
+import enterprises.legitimate.rabbitears.kit.MusicPlayer
 import enterprises.legitimate.rabbitears.kit.OfflineLibrary
 import enterprises.legitimate.rabbitears.kit.ServerEndpoint
 import enterprises.legitimate.rabbitears.kit.SyncSession
@@ -380,12 +381,10 @@ fun Shell(nav: Navigator) {
     val shown = nav.app.librarySections
     val tv = LocalTv.current
     val tabs = Tab.shown(shown, tv)
-    // Above the player's early return, so a tab's places outlast playing from it.
     val tabStates = rememberSaveableStateHolder()
     // A tab whose library the server lacks goes away, and its screens with it.
     val staying = LibrarySection.stay(tab.section, shown)
     LaunchedEffect(shown) { if (tab.section != staying) nav.home() }
-    val select = nav::select
     BackHandler(nav.stack.isNotEmpty()) { nav.back() }
     val route = nav.stack.lastOrNull()
     LaunchedEffect(route) { nav.shown(route) }
@@ -398,11 +397,30 @@ fun Shell(nav: Navigator) {
             containerColor = Palette.raised,
         )
     }
-    // The player and Now playing take the whole window, over the bar or rail.
-    if (route is Route.Player) return Player(route)
-    if (route is Route.NowPlaying) return NowPlaying(route)
-    if (route is Route.Tune) return StationPlayer(route)
-    if (tv) return TvShell(nav, tabs, route, tabStates)
+    // A player takes the whole window, over the bar or rail and the tabs and screen it was opened
+    // from, which stay as they were beneath it.
+    val player = route?.takeIf { it.isPlayer }
+    Box {
+        Covered(player != null) {
+            val under = nav.stack.beneathPlayer()
+            if (tv) TvShell(nav, tabs, under, tabStates, player != null)
+            else PhoneShell(nav, tabs, under, player != null)
+        }
+        when (player) {
+            is Route.Player -> Player(player)
+            is Route.NowPlaying -> NowPlaying(player)
+            is Route.Tune -> StationPlayer(player)
+            else -> {}
+        }
+    }
+}
+
+/** A phone's or tablet's tabs, or [route] in their place, in the bottom bar or the rail. */
+@Composable
+private fun PhoneShell(nav: Navigator, tabs: List<Tab>, route: Route?, covered: Boolean) {
+    val tab = nav.tab
+    val music = nav.music
+    val select = nav::select
     // The expanded Music tab shows the now-playing pane in place of the bar, but not for a station.
     val pane =
         tab == Tab.Music &&
@@ -417,21 +435,44 @@ fun Shell(nav: Navigator) {
         val below =
             if (banner == null) Modifier
             else Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-        if (LocalWidth.current.bottomBar) {
-            Column(Modifier.weight(1f).then(below)) {
-                Destination(tab, tabs, route, Modifier.weight(1f), 16.dp, true)
-                if (bar) music?.let { MiniPlayer(it) }
-                BottomBar(tabs, tab, select)
-            }
-        } else {
-            Row(Modifier.weight(1f).then(below)) {
-                Rail(tabs, tab, select)
-                VerticalDivider(color = Palette.divider)
-                Column(Modifier.weight(1f)) {
-                    Destination(tab, tabs, route, Modifier.weight(1f), 24.dp, !bar)
-                    if (bar) music?.let { NowPlayingBar(it) }
-                }
-            }
+        Frame(tabs, tab, select, music?.takeIf { bar }, Modifier.weight(1f).then(below)) {
+            modifier,
+            gutter,
+            bottom ->
+            Destination(tab, tabs, route, modifier, gutter, bottom, covered)
+        }
+    }
+}
+
+/**
+ * The bottom bar or the rail around [destination], which is given its modifier, its gutter and
+ * whether it pads for the system bars below it; [music]'s bar shows when given. One tree holds
+ * either, so [destination] keeps its state as a change of width swaps them, as turning a phone for
+ * the player does.
+ */
+@Composable
+internal fun Frame(
+    tabs: List<Tab>,
+    tab: Tab,
+    select: (Tab) -> Unit,
+    music: MusicPlayer?,
+    modifier: Modifier = Modifier,
+    destination: @Composable (modifier: Modifier, gutter: Dp, bottom: Boolean) -> Unit,
+) {
+    val bottomBar = LocalWidth.current.bottomBar
+    Row(modifier) {
+        if (!bottomBar) {
+            Rail(tabs, tab, select)
+            VerticalDivider(color = Palette.divider)
+        }
+        Column(Modifier.weight(1f)) {
+            destination(
+                Modifier.weight(1f),
+                if (bottomBar) 16.dp else 24.dp,
+                bottomBar || music == null,
+            )
+            music?.let { if (bottomBar) MiniPlayer(it) else NowPlayingBar(it) }
+            if (bottomBar) BottomBar(tabs, tab, select)
         }
     }
 }
@@ -515,6 +556,7 @@ internal fun Destination(
     modifier: Modifier,
     gutter: Dp,
     bottom: Boolean,
+    covered: Boolean,
     tabStates: SaveableStateHolder? = null,
 ) {
     // The bottom bar, the rail or the now-playing bar already pads for the system bars on its
@@ -534,7 +576,7 @@ internal fun Destination(
         val unavailable = LocalNav.current.catalog.unavailable
         // A profile's tabs are its own; another's are built afresh.
         key(LocalNav.current) {
-            KeptTabs(tab, route == null && !unavailable, tabs) {
+            KeptTabs(tab, route == null && !unavailable && !covered, tabs) {
                 if (tabStates != null) TvTab(tabStates, it) { TabContent(it) } else TabContent(it)
             }
         }

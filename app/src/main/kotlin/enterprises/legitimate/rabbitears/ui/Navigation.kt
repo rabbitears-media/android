@@ -103,6 +103,13 @@ sealed interface Route {
     data class Video(val id: String) : Route
 }
 
+/** The video player, Now playing and the station player, which show over the tabs. */
+val Route.isPlayer: Boolean
+    get() = this is Route.Player || this is Route.NowPlaying || this is Route.Tune
+
+/** The screen shown under a player, or in its place: the top one not a player; null for a tab. */
+fun List<Route>.beneathPlayer(): Route? = lastOrNull { !it.isPlayer }
+
 /**
  * Whether a television never shows [this]: the screens of editing stations, friends, the account,
  * linking a TV and what a device keeps. A phone's Preferences pages are among them.

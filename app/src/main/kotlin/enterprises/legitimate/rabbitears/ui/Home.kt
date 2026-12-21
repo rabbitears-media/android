@@ -21,7 +21,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +59,7 @@ import java.time.LocalDate
 import java.time.ZonedDateTime
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -259,10 +262,11 @@ fun Home() {
  * Asks the server for Home when it appears, the app returns to the foreground, the device's
  * calendar date turns, the profile's Hide kids' content changes, and the live counts of what its
  * rows hold move; for the watch rows alone on a watch change, at once for an item Home shows and at
- * most once a minute for any other, which may join Continue watching or Next up.
+ * most once a minute for any other, which may join Continue watching or Next up. Out of view, as
+ * under the player whose progress moves those counts, it asks once it shows again.
  */
 @Composable
-private fun HomeLoad(nav: Navigator) {
+internal fun HomeLoad(nav: Navigator) {
     var today by remember { mutableStateOf(LocalDate.now()) }
     var starts by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
@@ -287,7 +291,11 @@ private fun HomeLoad(nav: Navigator) {
                 nav.catalog.hideKidsContent,
             ),
         )
-    LaunchedEffect(cause) { nav.home.refresh(cause) }
+    val inView by rememberUpdatedState(LocalTabShown.current)
+    LaunchedEffect(cause) {
+        snapshotFlow { inView }.first { it }
+        nav.home.refresh(cause)
+    }
     LaunchedEffect(today) {
         val midnight = today.plusDays(1).atStartOfDay(ZonedDateTime.now().zone)
         delay(maxOf(1_000L, Duration.between(ZonedDateTime.now(), midnight).toMillis()))

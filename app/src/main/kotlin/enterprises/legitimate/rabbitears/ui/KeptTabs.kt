@@ -8,16 +8,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 
 /** False within a kept tab while another tab or a screen is in its place. */
 val LocalTabShown = compositionLocalOf { true }
@@ -40,11 +44,38 @@ fun KeptTabs(current: Tab, shown: Boolean, tabs: List<Tab>, content: @Composable
     kept.forEach { tab -> key(tab) { Kept(tab == showing) { content(tab) } } }
 }
 
+/**
+ * [content] kept while [covered], as the tabs and the screen they show are while a player is over
+ * them: out of view as a kept tab is, and back in view, the lifted control last focused in it takes
+ * focus again.
+ */
 @Composable
-private fun Kept(inView: Boolean, content: @Composable () -> Unit) {
+fun Covered(covered: Boolean, content: @Composable () -> Unit) {
+    val memory = remember { FocusMemory() }
+    // A frame first, so the control is laid out and focusable again.
+    LaunchedEffect(covered) {
+        if (covered) return@LaunchedEffect
+        withFrameNanos {}
+        memory.restore()
+    }
+    OutOfView(!covered) {
+        CompositionLocalProvider(LocalFocusMemory provides memory, content = content)
+    }
+}
+
+@Composable
+private fun Kept(inView: Boolean, content: @Composable () -> Unit) =
+    OutOfView(inView) { CompositionLocalProvider(LocalTabShown provides inView, content = content) }
+
+/**
+ * [content] out of view unless [inView]: neither laid out, drawn, read by a screen reader nor
+ * reached by focus or Back, its state kept.
+ */
+@Composable
+private fun OutOfView(inView: Boolean, content: @Composable () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val outer = LocalOnBackPressedDispatcherOwner.current
-    // Back reaches only the tab in view; a kept tab's handlers wait on a dispatcher nothing calls.
+    // Back reaches only what is in view; the rest's handlers wait on a dispatcher nothing calls.
     val unheard = remember {
         object : OnBackPressedDispatcherOwner {
             override val onBackPressedDispatcher = OnBackPressedDispatcher()
@@ -60,9 +91,12 @@ private fun Kept(inView: Boolean, content: @Composable () -> Unit) {
                 .layout { _, _ -> layout(0, 0) {} },
     ) {
         // One provider either way, so the content keeps its state as it comes and goes from view.
+        // Back handlers listen on the navigation event dispatcher, one of its own here, which is
+        // off while out of view.
         CompositionLocalProvider(
-            LocalTabShown provides inView,
             LocalOnBackPressedDispatcherOwner provides (outer?.takeIf { inView } ?: unheard),
+            LocalNavigationEventDispatcherOwner provides
+                rememberNavigationEventDispatcherOwner(enabled = inView),
             content = content,
         )
     }
