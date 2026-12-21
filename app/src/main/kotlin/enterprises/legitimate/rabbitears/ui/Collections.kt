@@ -37,6 +37,7 @@ import enterprises.legitimate.rabbitears.kit.Container
 import enterprises.legitimate.rabbitears.kit.PlaceholderKind
 import enterprises.legitimate.rabbitears.kit.Subject
 import enterprises.legitimate.rabbitears.kit.caption
+import enterprises.legitimate.rabbitears.kit.collectionFrom
 import enterprises.legitimate.rabbitears.kit.collectionRows
 import enterprises.legitimate.rabbitears.kit.isCurrentRow
 import enterprises.legitimate.rabbitears.kit.playSpan
@@ -199,6 +200,16 @@ fun CollectionScreen(id: String) {
                     downloaded = isDownloaded(movie.id),
                     current = isCurrentRow(place, index),
                     held = Held.Title(movie),
+                    playKey = {
+                        val (run, start) =
+                            nav.catalog.catalog.collectionFrom(id, collection.name, rows, index)
+                        nav.play(
+                            start.itemId,
+                            start.positionMs,
+                            run = run,
+                            editionId = start.editionId ?: run.editionId,
+                        )
+                    },
                 )
             }
             item { Box(Modifier.height(16.dp)) }

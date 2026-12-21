@@ -100,6 +100,21 @@ fun Catalog.entryStart(
     } ?: own.first().let { IndexedValue(it.index, Start(it.value.itemId, 0, it.value.editionId)) }
 }
 
+/**
+ * The Play key on row [index] of collection [id]'s [rows]: the collection from that row on, its
+ * movie resumed where it is in progress.
+ */
+fun Catalog.collectionFrom(
+    id: String,
+    name: String,
+    rows: List<PlaylistPlayOrderItem>,
+    index: Int,
+): Pair<PlaylistRun, Start> {
+    val row = rows[index]
+    val start = (item(row.itemId) ?: row.item)?.let(::start) ?: Start(row.itemId, 0)
+    return PlaylistRun(null, rows, index, collectionId = id, name = name) to start
+}
+
 private val TITLES =
     setOf(
         PlaylistEntryKind.movie,

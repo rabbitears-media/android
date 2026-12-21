@@ -131,6 +131,27 @@ class EntryStartTest {
     }
 
     @Test
+    fun aCollectionsRowRunsTheCollectionFromItsRowResumingItsMovieInProgress() {
+        val movies = collectionRows(listOf(items[0], items[1]))
+        val (run, start) = catalog().collectionFrom("c", "Sci-fi", movies, 1)
+        assertEquals(PlaylistRun(null, movies, 1, collectionId = "c", name = "Sci-fi"), run)
+        assertEquals(Start("2", 0), start)
+        assertEquals(
+            Start("2", 120_000),
+            catalog(Json.watch(2, position = 120_000))
+                .collectionFrom("c", "Sci-fi", movies, 1)
+                .second,
+        )
+        assertEquals(
+            "a movie's progress leaves another row's start alone",
+            Start("1", 0),
+            catalog(Json.watch(2, position = 120_000))
+                .collectionFrom("c", "Sci-fi", movies, 0)
+                .second,
+        )
+    }
+
+    @Test
     fun anEntryWithNoRowsHasNoStart() {
         assertNull(catalog().entryStart(rows, entry("99", PlaylistEntryKind.movie, "1")))
     }
