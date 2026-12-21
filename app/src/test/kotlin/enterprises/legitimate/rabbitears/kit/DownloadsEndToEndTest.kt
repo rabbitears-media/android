@@ -13,6 +13,7 @@ import enterprises.legitimate.rabbitears.api.models.Platform
 import enterprises.legitimate.rabbitears.api.models.SetupRequest
 import enterprises.legitimate.rabbitears.api.models.SignInRequest
 import enterprises.legitimate.rabbitears.api.models.UnlockRequest
+import enterprises.legitimate.rabbitears.api.models.Verdict
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.file.Files
@@ -190,7 +191,13 @@ class DownloadsEndToEndTest {
         assertTrue(songs.all { it.state == TitleState.WaitingForWifi && it.claim != null })
         suspend fun claims() = api.call { downloads.listDownloads(profileId = profile) }.items
         suspend fun converting() = claims().any { it.status != ConversionStatus.ready }
-        assertTrue("some songs need converting", converting())
+        // The verdict, unlike the status, does not change as the server works, which may finish a
+        // conversion before this reads it.
+        assertEquals(
+            "the FLAC and MP3 songs need converting",
+            mapOf(Verdict.audio_transcode to 2, Verdict.direct_play to 1),
+            claims().groupingBy { it.verdict }.eachCount(),
+        )
         var tries = 0
         while (converting() && tries++ < CONVERT_TRIES) delay(1_000)
         assertEquals(
