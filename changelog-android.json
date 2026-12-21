@@ -2,7 +2,7 @@
   {
     "date": "2026-12-20",
     "changes": [
-      "TV: the remote's Play key starts the focused Play, Resume, Play together, Up next tile or Play now."
+      "TV: the remote's Play key starts the focused Play, Resume, Play together, Tune in, Play now or Up next tile, and resumes a focused tile in progress."
     ]
   },
   {
