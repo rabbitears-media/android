@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-20",
+    "changes": [
+      "TV: the remote's Play key starts the focused Play, Resume, Play together, Up next tile or Play now."
+    ]
+  },
+  {
     "date": "2026-12-18",
     "changes": [
       "Library filters no longer offer In progress.",
