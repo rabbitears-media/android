@@ -395,7 +395,9 @@ fun rememberTvOpener(): TvOpener? {
     val back = LocalTvReturn.current ?: return null
     val place = currentCompositeKeyHash
     val opener = remember(back, place) { TvOpener(FocusRequester(), back, place) }
-    LaunchedEffect(opener) { if (back.claims(place)) opener.focus.requestFocus() }
+    // A kept tab claims it as it comes back into view, not as it is built.
+    val shown = LocalTabShown.current
+    LaunchedEffect(opener, shown) { if (shown && back.claims(place)) opener.focus.requestFocus() }
     return opener
 }
 
@@ -407,11 +409,12 @@ fun rememberTvOpener(): TvOpener? {
 fun TvTab(states: SaveableStateHolder, tab: Tab, content: @Composable () -> Unit) {
     states.SaveableStateProvider(tab.name) {
         val back = rememberSaveable(saver = TvReturn.Saver) { TvReturn() }
+        val shown = LocalTabShown.current
         // The opener lays out in the first frame back, or it is gone; a tile scrolled to later
         // must not take focus. A tab still shown after its opener was set opened no screen (a song
         // plays where it is), so that opener must not take focus when the bar next shows the tab.
-        LaunchedEffect(back.opener) {
-            if (back.opener == null) return@LaunchedEffect
+        LaunchedEffect(back.opener, shown) {
+            if (back.opener == null || !shown) return@LaunchedEffect
             repeat(2) { withFrameNanos {} }
             back.forget()
         }

@@ -1,0 +1,69 @@
+package enterprises.legitimate.rabbitears.ui
+
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.compose.LocalLifecycleOwner
+
+/** False within a kept tab while another tab or a screen is in its place. */
+val LocalTabShown = compositionLocalOf { true }
+
+/**
+ * Each of [tabs] is built the first time it is [current] and [shown], then kept, as a phone's tab
+ * view keeps its tabs: its state and what it loaded outlive another tab or a screen in its place. A
+ * kept tab out of view is neither laid out, drawn, read by a screen reader nor reached by focus or
+ * Back; one no longer in [tabs] goes.
+ */
+@Composable
+fun KeptTabs(current: Tab, shown: Boolean, tabs: List<Tab>, content: @Composable (Tab) -> Unit) {
+    val built = remember { mutableStateListOf<Tab>() }
+    val showing = current.takeIf { shown && it in tabs }
+    val kept = built.filter { it in tabs } + listOfNotNull(showing?.takeIf { it !in built })
+    SideEffect {
+        built.retainAll(tabs)
+        if (showing != null && showing !in built) built += showing
+    }
+    kept.forEach { tab -> key(tab) { Kept(tab == showing) { content(tab) } } }
+}
+
+@Composable
+private fun Kept(inView: Boolean, content: @Composable () -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val outer = LocalOnBackPressedDispatcherOwner.current
+    // Back reaches only the tab in view; a kept tab's handlers wait on a dispatcher nothing calls.
+    val unheard = remember {
+        object : OnBackPressedDispatcherOwner {
+            override val onBackPressedDispatcher = OnBackPressedDispatcher()
+            override val lifecycle = lifecycle
+        }
+    }
+    Box(
+        if (inView) Modifier.fillMaxSize()
+        else
+            Modifier.clearAndSetSemantics {}
+                .focusProperties { canFocus = false }
+                .focusGroup()
+                .layout { _, _ -> layout(0, 0) {} },
+    ) {
+        // One provider either way, so the content keeps its state as it comes and goes from view.
+        CompositionLocalProvider(
+            LocalTabShown provides inView,
+            LocalOnBackPressedDispatcherOwner provides (outer?.takeIf { inView } ?: unheard),
+            content = content,
+        )
+    }
+}

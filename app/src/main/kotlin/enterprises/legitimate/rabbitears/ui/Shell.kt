@@ -419,7 +419,7 @@ fun Shell(nav: Navigator) {
             else Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
         if (LocalWidth.current.bottomBar) {
             Column(Modifier.weight(1f).then(below)) {
-                Destination(tab, route, Modifier.weight(1f), 16.dp, true)
+                Destination(tab, tabs, route, Modifier.weight(1f), 16.dp, true)
                 if (bar) music?.let { MiniPlayer(it) }
                 BottomBar(tabs, tab, select)
             }
@@ -428,7 +428,7 @@ fun Shell(nav: Navigator) {
                 Rail(tabs, tab, select)
                 VerticalDivider(color = Palette.divider)
                 Column(Modifier.weight(1f)) {
-                    Destination(tab, route, Modifier.weight(1f), 24.dp, !bar)
+                    Destination(tab, tabs, route, Modifier.weight(1f), 24.dp, !bar)
                     if (bar) music?.let { NowPlayingBar(it) }
                 }
             }
@@ -510,6 +510,7 @@ private fun TabLabel(tab: Tab, selected: Boolean) {
 @Composable
 internal fun Destination(
     tab: Tab,
+    tabs: List<Tab>,
     route: Route?,
     modifier: Modifier,
     gutter: Dp,
@@ -530,6 +531,13 @@ internal fun Destination(
             .padding(horizontal = gutter)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(sides)),
     ) {
+        val unavailable = LocalNav.current.catalog.unavailable
+        // A profile's tabs are its own; another's are built afresh.
+        key(LocalNav.current) {
+            KeptTabs(tab, route == null && !unavailable, tabs) {
+                if (tabStates != null) TvTab(tabStates, it) { TabContent(it) } else TabContent(it)
+            }
+        }
         when (route) {
             is Route.Details -> key(route.id) { Details(route.id) }
             Route.Search -> Search()
@@ -551,10 +559,7 @@ internal fun Destination(
             Route.LinkTV -> LinkTV()
             Route.WhatsNew -> WhatsNew()
             Route.Troubleshooting -> TroubleshootingPage()
-            else ->
-                if (LocalNav.current.catalog.unavailable) LibraryUnavailable()
-                else if (tabStates != null) TvTab(tabStates, tab) { TabContent(tab) }
-                else TabContent(tab)
+            else -> if (unavailable) LibraryUnavailable()
         }
     }
 }

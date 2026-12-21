@@ -119,6 +119,7 @@ fun TvShell(nav: Navigator, tabs: List<Tab>, route: Route?, tabStates: SaveableS
         }
         Destination(
             tab,
+            tabs,
             route,
             Modifier.weight(1f).focusRequester(screen).onFocusChanged {
                 screenFocused = it.hasFocus
