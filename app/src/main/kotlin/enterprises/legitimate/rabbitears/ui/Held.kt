@@ -81,14 +81,34 @@ fun Held.progress(): Double? =
         is Held.Artist -> null
     }
 
+/** Its menu's Play or Resume; null for what cannot play now, and for music. */
+@Composable
+fun Held.play(): (() -> Unit)? {
+    val nav = LocalNav.current
+    return when (this) {
+        is Held.Title ->
+            nav.catalog.catalog
+                .let { it.start(it.item(id) ?: item) }
+                ?.takeIf { nav.canPlay(it.itemId) }
+                ?.let { { nav.play(it.itemId, it.positionMs, editionId = it.editionId) } }
+        is Held.Video ->
+            video
+                .takeIf { nav.canPlay(it.id) }
+                ?.let { { nav.play(it.id, it.positionMs, title = it.title) } }
+        is Held.Song,
+        is Held.Album,
+        is Held.Artist -> null
+    }
+}
+
 /**
  * A tile or row's long press opens the menu of what [held] offers, anchored to it: Select where the
  * screen has a [selection], Play or Resume, Mark as watched and Favorite, then the More of its
  * page. [content] takes the gesture to put on its root; [open] is its tap. [details], for a tile
  * whose tap plays, adds Go to details. On a television the gesture lifts it when focused, as a list
  * [row] or a tile, a long press of the remote's center opens the menu, and the one that opened a
- * screen takes focus again as Back shows its tab; a [playKey] one, whose tap plays, also takes the
- * remote's Play key.
+ * screen takes focus again as Back shows its tab. The remote's Play key runs [playKey], or for one
+ * in progress its menu's Resume, whatever its tap does.
  */
 @Composable
 fun Hold(
@@ -99,7 +119,7 @@ fun Hold(
     details: (() -> Unit)? = null,
     openLabel: String? = null,
     row: Boolean = false,
-    playKey: Boolean = false,
+    playKey: (() -> Unit)? = null,
     content: @Composable (gesture: Modifier) -> Unit,
 ) {
     var shown by remember { mutableStateOf(false) }
@@ -108,11 +128,15 @@ fun Hold(
     val opener = rememberTvOpener()
     var focused by remember { mutableStateOf(false) }
     val opens = opener?.opening(open) ?: open
+    val plays =
+        (playKey ?: held.play().takeIf { held.progress() != null })?.let {
+            opener?.opening(it) ?: it
+        }
     val gesture =
         if (!tv) Modifier
         else
             Modifier.tvOpener(opener)
-                .then(if (playKey) Modifier.tvPlayKey(opens) else Modifier)
+                .then(if (plays != null) Modifier.tvPlayKey(plays) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .tvLift(true, row)
     Box(modifier) {
@@ -143,6 +167,7 @@ private fun TitleHold(
     val item = c.item(held.id) ?: held.item
     val subject = Subject.of(item.kind) ?: return
     val start = c.start(item)
+    val play = held.play()
     val spec = itemMenu(item, extras = held.local?.let { local -> { dismiss -> local(dismiss) } })
     SubjectMenu(shown, close, spec) { dismiss ->
         HoldTop(
@@ -151,11 +176,11 @@ private fun TitleHold(
             watched = c.status(item) == WatchStatus.Watched,
             starred = item.id in nav.favorites,
             close = dismiss,
-            play = { start?.let { nav.play(it.itemId, it.positionMs, editionId = it.editionId) } },
+            play = play ?: {},
             mark = { scope.launch { nav.catalog.setWatched(it, item) } },
             star = starToggle(nav, scope, item.id),
             select = beginSelect(selection, held.id),
-            enabled = start?.let { nav.canPlay(it.itemId) } ?: false,
+            enabled = play != null,
         )
         DetailsEntry(details, dismiss)
     }
@@ -172,6 +197,7 @@ private fun VideoHold(
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     val video = held.video
+    val play = held.play()
     val spec = videoMenu(video, held.changed)
     SubjectMenu(shown, close, spec) { dismiss ->
         HoldTop(
@@ -180,11 +206,11 @@ private fun VideoHold(
             watched = video.watched,
             starred = video.id in nav.favorites,
             close = dismiss,
-            play = { nav.play(video.id, video.positionMs, title = video.title) },
+            play = play ?: {},
             mark = { scope.launch { if (nav.youtube.setWatched(video, it)) held.changed() } },
             star = starToggle(nav, scope, video.id),
             select = beginSelect(selection, held.id),
-            enabled = nav.canPlay(video.id),
+            enabled = play != null,
         )
         DetailsEntry(details, dismiss)
     }

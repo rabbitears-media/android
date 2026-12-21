@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import enterprises.legitimate.rabbitears.api.models.YouTubeVideo
 import enterprises.legitimate.rabbitears.kit.ActionQueue
 import enterprises.legitimate.rabbitears.kit.AppModel
 import enterprises.legitimate.rabbitears.kit.CatalogModel
@@ -21,6 +22,7 @@ import enterprises.legitimate.rabbitears.kit.FakeServer
 import enterprises.legitimate.rabbitears.kit.MemoryCredentialStore
 import enterprises.legitimate.rabbitears.kit.Replica
 import java.nio.file.Files
+import java.time.OffsetDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -35,7 +37,7 @@ class PlayKeyTest {
 
     private val playKeys = listOf(Key.MediaPlay, Key.MediaPlayPause)
 
-    private fun tv(content: @Composable () -> Unit) {
+    private fun tv(content: @Composable () -> Unit): Navigator {
         val server = FakeServer()
         val replica = Replica(Files.createTempDirectory("play-key").toFile())
         val catalog = CatalogModel(server.api(), replica, ActionQueue(replica, server.api()), "1")
@@ -46,6 +48,7 @@ class PlayKeyTest {
             SideEffect { input.requestInputMode(InputMode.Keyboard) }
             CompositionLocalProvider(LocalTv provides true, LocalNav provides nav) { content() }
         }
+        return nav
     }
 
     /** Presses each Play key once on the focused control, counting [runs] after each. */
@@ -92,7 +95,7 @@ class PlayKeyTest {
     }
 
     @Test
-    fun aPlayKeyLeavesATileWhoseTapOpensDetails() {
+    fun aPlayKeyLeavesATileNotInProgressWhoseTapOpensDetails() {
         var runs = 0
         tv {
             WideTile(
@@ -104,5 +107,32 @@ class PlayKeyTest {
             )
         }
         assertEquals(listOf(0, 0), pressEachPlayKey("Artist") { runs })
+    }
+
+    @Test
+    fun aPlayKeyResumesAnInProgressTileWhoseCenterOpensDetails() {
+        val video =
+            YouTubeVideo(
+                id = "video",
+                libraryId = "library",
+                channelId = "channel",
+                channelTitle = "Workbench Weekly",
+                title = "The dishwasher video",
+                watched = false,
+                positionMs = 60_000,
+                addedAt = OffsetDateTime.parse("2026-11-20T00:00:00Z"),
+                durationMs = 2_520_000,
+            )
+        var details = 0
+        val nav = tv { WideTile(Held.Video(video), null, video.title, null, { details++ }) }
+        val resume = Route.Player("video", 60_000, title = "The dishwasher video")
+        val tile = rule.onNode(hasClickAction() and hasText(video.title))
+        tile.requestFocus()
+        tile.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        assertEquals(1, details)
+        assertEquals(emptyList<Route>(), nav.stack.toList())
+        assertEquals(listOf(1, 1), pressEachPlayKey(video.title) { details })
+        assertEquals(listOf(resume, resume), nav.stack.toList())
     }
 }

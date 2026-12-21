@@ -728,7 +728,15 @@ fun WideTile(
     plays: String? = null,
     details: (() -> Unit)? = null,
 ) {
-    Hold(held, null, onClick, modifier, details, plays, playKey = plays != null) { gesture ->
+    Hold(
+        held,
+        null,
+        onClick,
+        modifier,
+        details,
+        plays,
+        playKey = onClick.takeIf { plays != null },
+    ) { gesture ->
         Column(gesture.dimmedOffline(held.id)) {
             Art(
                 art,

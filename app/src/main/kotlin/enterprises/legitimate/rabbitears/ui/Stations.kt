@@ -390,6 +390,7 @@ fun StationScreen(id: String) {
                     { tuneIn(nav, process, station) },
                     primary = true,
                     icon = R.drawable.ic_play,
+                    playKey = true,
                 )
                 if (owned && !nav.tv) {
                     IconAction(

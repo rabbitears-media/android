@@ -164,9 +164,9 @@ fun Modifier.tvFieldExits(): Modifier {
 }
 
 /**
- * The remote's Play and Play/Pause keys run [action] as Select would, on the control that has
- * focus, which takes the key from the media session. [action] runs as the key is let go, so the
- * screen it opens hears none of the press, and only for a press that began here.
+ * The remote's Play and Play/Pause keys run [action] on the control that has focus, which takes the
+ * key from the media session. [action] runs as the key is let go, so the screen it opens hears none
+ * of the press, and only for a press that began here.
  */
 @Composable
 fun Modifier.tvPlayKey(action: () -> Unit): Modifier {
