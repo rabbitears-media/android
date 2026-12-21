@@ -118,7 +118,10 @@ import enterprises.legitimate.rabbitears.ui.theme.PillShape
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-/** Pill buttons: goldenrod for the main action, tonal for the rest. */
+/**
+ * Pill buttons: goldenrod for the main action, tonal for the rest. A [playKey] pill also takes a
+ * television remote's Play key.
+ */
 @Composable
 fun Pill(
     text: String,
@@ -127,6 +130,7 @@ fun Pill(
     primary: Boolean = false,
     @DrawableRes icon: Int? = null,
     enabled: Boolean = true,
+    playKey: Boolean = false,
 ) {
     if (LocalTv.current)
         return TvButton(
@@ -137,6 +141,7 @@ fun Pill(
             if (primary) Palette.onAccent else Palette.text,
             fills = !primary,
             scale = Tv.LIFT_BUTTON,
+            playKey = playKey,
         ) {
             icon?.let { Icon(painterResource(it), null, Modifier.size(18.dp)) }
             Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
@@ -188,7 +193,8 @@ fun IconAction(
 
 /**
  * A television's button, after the Apple TV app's: on [container] at rest; focused, it lifts and,
- * when it [fills], turns light under dark content. Disabled, it dims and takes no focus.
+ * when it [fills], turns light under dark content. Disabled, it dims and takes no focus. A
+ * [playKey] button, one that plays, also takes the remote's Play key.
  */
 @Composable
 fun TvButton(
@@ -203,12 +209,14 @@ fun TvButton(
     padding: Dp = 16.dp,
     height: Dp = 38.dp,
     gap: Dp = 8.dp,
+    playKey: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Row(
         modifier
+            .then(if (playKey) Modifier.tvPlayKey(onClick) else Modifier)
             .alpha(if (enabled) 1f else 0.38f)
             .focusLift(scale, shape, fills)
             .clickable(interaction, null, enabled, role = Role.Button, onClick = onClick)
@@ -237,9 +245,16 @@ fun TvButton(
     enabled: Boolean = true,
     rest: Color = Palette.text,
     wide: Boolean = false,
+    playKey: Boolean = false,
     leading: @Composable () -> Unit = {},
 ) {
-    TvButton(onClick, if (wide) modifier.fillMaxWidth() else modifier, enabled, rest = rest) {
+    TvButton(
+        onClick,
+        if (wide) modifier.fillMaxWidth() else modifier,
+        enabled,
+        rest = rest,
+        playKey = playKey,
+    ) {
         leading()
         Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
@@ -697,7 +712,8 @@ fun TitleTile(
 /**
  * A 16:9 tile: a movie's or show's backdrop, an episode's still, a video's thumbnail. A long press
  * opens [held]'s menu. A tile with [plays], the words a screen reader says of its tap, shows a play
- * arrow over the art and plays on [onClick]; [details] is then in the menu.
+ * arrow over the art and plays on [onClick], and the remote's Play key; [details] is then in the
+ * menu.
  */
 @Composable
 fun WideTile(
@@ -712,7 +728,7 @@ fun WideTile(
     plays: String? = null,
     details: (() -> Unit)? = null,
 ) {
-    Hold(held, null, onClick, modifier, details, plays) { gesture ->
+    Hold(held, null, onClick, modifier, details, plays, playKey = plays != null) { gesture ->
         Column(gesture.dimmedOffline(held.id)) {
             Art(
                 art,

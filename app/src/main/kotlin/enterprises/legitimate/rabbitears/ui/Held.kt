@@ -87,7 +87,8 @@ fun Held.progress(): Double? =
  * page. [content] takes the gesture to put on its root; [open] is its tap. [details], for a tile
  * whose tap plays, adds Go to details. On a television the gesture lifts it when focused, as a list
  * [row] or a tile, a long press of the remote's center opens the menu, and the one that opened a
- * screen takes focus again as Back shows its tab.
+ * screen takes focus again as Back shows its tab; a [playKey] one, whose tap plays, also takes the
+ * remote's Play key.
  */
 @Composable
 fun Hold(
@@ -98,6 +99,7 @@ fun Hold(
     details: (() -> Unit)? = null,
     openLabel: String? = null,
     row: Boolean = false,
+    playKey: Boolean = false,
     content: @Composable (gesture: Modifier) -> Unit,
 ) {
     var shown by remember { mutableStateOf(false) }
@@ -108,7 +110,11 @@ fun Hold(
     val opens = opener?.opening(open) ?: open
     val gesture =
         if (!tv) Modifier
-        else Modifier.tvOpener(opener).onFocusChanged { focused = it.isFocused }.tvLift(true, row)
+        else
+            Modifier.tvOpener(opener)
+                .then(if (playKey) Modifier.tvPlayKey(opens) else Modifier)
+                .onFocusChanged { focused = it.isFocused }
+                .tvLift(true, row)
     Box(modifier) {
         LitContent(row && focused) {
             content(gesture.pick(selection, held.id, { shown = true }, openLabel, opens))

@@ -1,0 +1,108 @@
+package enterprises.legitimate.rabbitears.ui
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import enterprises.legitimate.rabbitears.kit.ActionQueue
+import enterprises.legitimate.rabbitears.kit.AppModel
+import enterprises.legitimate.rabbitears.kit.CatalogModel
+import enterprises.legitimate.rabbitears.kit.FakeServer
+import enterprises.legitimate.rabbitears.kit.MemoryCredentialStore
+import enterprises.legitimate.rabbitears.kit.Replica
+import java.nio.file.Files
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class PlayKeyTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val playKeys = listOf(Key.MediaPlay, Key.MediaPlayPause)
+
+    private fun tv(content: @Composable () -> Unit) {
+        val server = FakeServer()
+        val replica = Replica(Files.createTempDirectory("play-key").toFile())
+        val catalog = CatalogModel(server.api(), replica, ActionQueue(replica, server.api()), "1")
+        val nav =
+            Navigator(AppModel(MemoryCredentialStore(), "TV", server.http), catalog, tv = true)
+        rule.setContent {
+            val input = LocalInputModeManager.current
+            SideEffect { input.requestInputMode(InputMode.Keyboard) }
+            CompositionLocalProvider(LocalTv provides true, LocalNav provides nav) { content() }
+        }
+    }
+
+    /** Presses each Play key once on the focused control, counting [runs] after each. */
+    private fun pressEachPlayKey(label: String, runs: () -> Int): List<Int> {
+        val control = rule.onNode(hasClickAction() and hasText(label))
+        control.requestFocus()
+        control.assertIsFocused()
+        return playKeys.map {
+            control.performKeyInput { pressKey(it) }
+            rule.waitForIdle()
+            runs()
+        }
+    }
+
+    @Test
+    fun eachPlayKeyPressesAPlayButtonOnce() {
+        var runs = 0
+        tv { TvButton("Play now", { runs++ }, playKey = true) }
+        assertEquals(listOf(1, 2), pressEachPlayKey("Play now") { runs })
+    }
+
+    @Test
+    fun aPlayKeyLeavesASavePill() {
+        var runs = 0
+        tv { Pill("Save", { runs++ }, primary = true) }
+        assertEquals(listOf(0, 0), pressEachPlayKey("Save") { runs })
+    }
+
+    @Test
+    fun eachPlayKeyPlaysATileWhoseTapPlays() {
+        var runs = 0
+        tv {
+            WideTile(
+                Held.Artist("artist", "Artist"),
+                null,
+                "Artist",
+                null,
+                { runs++ },
+                plays = "Play",
+                details = {},
+            )
+        }
+        assertEquals(listOf(1, 2), pressEachPlayKey("Artist") { runs })
+    }
+
+    @Test
+    fun aPlayKeyLeavesATileWhoseTapOpensDetails() {
+        var runs = 0
+        tv {
+            WideTile(
+                Held.Artist("artist", "Artist"),
+                null,
+                "Artist",
+                null,
+                { runs++ },
+            )
+        }
+        assertEquals(listOf(0, 0), pressEachPlayKey("Artist") { runs })
+    }
+}

@@ -461,6 +461,7 @@ private fun Hero(
                             primary = true,
                             icon = R.drawable.ic_play,
                             enabled = playable,
+                            playKey = true,
                         )
                         Pill("Details", opener?.opening(details) ?: details)
                     }

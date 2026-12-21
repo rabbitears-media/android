@@ -1032,7 +1032,7 @@ internal fun TvUpNextCard(
                     style = MaterialTheme.typography.bodyLarge,
                 )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TvButton("Play now", onPlay, Modifier.focusRequester(play))
+                TvButton("Play now", onPlay, Modifier.focusRequester(play), playKey = true)
                 TvButton("Cancel", onCancel)
                 TvButton(
                     "Autoplay",

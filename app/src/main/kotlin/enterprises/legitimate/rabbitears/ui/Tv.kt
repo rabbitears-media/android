@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.layer.setOutline
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Measurable
@@ -159,6 +160,29 @@ fun Modifier.tvFieldExits(): Modifier {
             Key.DirectionDown -> focus.moveFocus(FocusDirection.Down)
             else -> false
         }
+    }
+}
+
+/**
+ * The remote's Play and Play/Pause keys run [action] as Select would, on the control that has
+ * focus, which takes the key from the media session. [action] runs as the key is let go, so the
+ * screen it opens hears none of the press, and only for a press that began here.
+ */
+@Composable
+fun Modifier.tvPlayKey(action: () -> Unit): Modifier {
+    val pressed = remember { BooleanArray(1) }
+    return onKeyEvent {
+        val key = RemoteKey.of(it.nativeKeyEvent.keyCode)
+        if (key != RemoteKey.Play && key != RemoteKey.PlayPause) return@onKeyEvent false
+        when (it.type) {
+            KeyEventType.KeyDown -> pressed[0] = true
+            KeyEventType.KeyUp ->
+                if (pressed[0]) {
+                    pressed[0] = false
+                    action()
+                }
+        }
+        true
     }
 }
 

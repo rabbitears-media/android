@@ -386,7 +386,7 @@ private fun EditionEntries(
 /** Play for every member of a Watch Together; the answer opens each one's player. */
 @Composable
 private fun PlayTogether(onClick: () -> Unit) {
-    Pill("Play together", onClick, primary = true, icon = R.drawable.ic_play)
+    Pill("Play together", onClick, primary = true, icon = R.drawable.ic_play, playKey = true)
 }
 
 /** Play or Resume, or while a Watch Together is in sync, Play together. */

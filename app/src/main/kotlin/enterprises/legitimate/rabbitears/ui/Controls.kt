@@ -61,6 +61,7 @@ fun PlayPill(
         primary = true,
         icon = R.drawable.ic_play,
         enabled = enabled,
+        playKey = true,
     )
 
 /** Shuffle: an icon alone, in the foreground of its sibling buttons. */
