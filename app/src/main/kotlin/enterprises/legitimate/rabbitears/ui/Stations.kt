@@ -143,6 +143,7 @@ private fun CaptionLines(lines: List<String>) {
 /**
  * A station's tile. Home's On now tile, [onNow], names the station with its kind, shows how far
  * through the program it is under a play arrow, and tunes in; its long press goes to the station.
+ * On a television a click or the remote's Play key tunes in.
  */
 @Composable
 fun StationTile(station: Station, modifier: Modifier = Modifier, onNow: Boolean = false) {
@@ -156,6 +157,7 @@ fun StationTile(station: Station, modifier: Modifier = Modifier, onNow: Boolean 
     val tap =
         if (tv)
             Modifier.tvOpener(opener)
+                .tvPlayKey(opener?.opening(tune) ?: tune)
                 .tvLift(true)
                 .clickable(null, null, onClick = opener?.opening(tune) ?: tune)
         else if (onNow)

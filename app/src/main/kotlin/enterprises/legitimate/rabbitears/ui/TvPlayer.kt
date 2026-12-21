@@ -458,8 +458,8 @@ internal fun TvVideoControls(
 }
 
 /**
- * A station's controls on a TV: nothing pauses, seeks or skips, so every key only shows them, and
- * Up reaches the quality and subtitle buttons.
+ * A station's controls on a TV: nothing pauses, seeks or skips, so every key only shows them, with
+ * Pause dimmed, and Up reaches the quality and subtitle buttons.
  */
 @Composable
 internal fun TvStationControls(
@@ -515,6 +515,7 @@ internal fun TvStationControls(
                 if (popup) TvPopup(sheet, model, capabilities) { focus.closePopup(sheet, onSheet) }
                 Row(verticalAlignment = Alignment.Bottom) {
                     TvHeading(name, listOfNotNull(line), Modifier.weight(1f)) {}
+                    TvStationPause()
                     if (buttons) TvButtons(model, focus, onSheet, live) {}
                 }
                 TvTrack(
@@ -686,15 +687,24 @@ private fun TvButtons(
     }
 }
 
+/** A station's Pause, shown dimmed: a station plays on whatever a remote presses. */
+@Composable
+internal fun TvStationPause() =
+    TvPlayerButton({}, Modifier.padding(start = 20.dp), enabled = false) {
+        Icon(painterResource(R.drawable.ic_pause), "Pause")
+    }
+
 @Composable
 private fun TvPlayerButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     TvButton(
         onClick,
         modifier,
+        enabled,
         shape = CircleShape,
         scale = Tv.LIFT_SMALL,
         padding = 12.dp,

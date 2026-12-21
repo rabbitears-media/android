@@ -7,15 +7,19 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import enterprises.legitimate.rabbitears.api.models.Item
 import enterprises.legitimate.rabbitears.api.models.ItemKind
+import enterprises.legitimate.rabbitears.api.models.Station
 import enterprises.legitimate.rabbitears.api.models.YouTubeVideo
 import enterprises.legitimate.rabbitears.kit.ActionQueue
 import enterprises.legitimate.rabbitears.kit.AppModel
@@ -23,6 +27,7 @@ import enterprises.legitimate.rabbitears.kit.CatalogModel
 import enterprises.legitimate.rabbitears.kit.FakeServer
 import enterprises.legitimate.rabbitears.kit.MemoryCredentialStore
 import enterprises.legitimate.rabbitears.kit.Replica
+import enterprises.legitimate.rabbitears.kit.StationJson
 import java.nio.file.Files
 import java.time.OffsetDateTime
 import org.junit.Assert.assertEquals
@@ -172,5 +177,28 @@ class PlayKeyTest {
         assertEquals(emptyList<Route>(), nav.stack.toList())
         assertEquals(listOf(1, 1), pressEachPlayKey(video.title) { details })
         assertEquals(listOf(resume, resume), nav.stack.toList())
+    }
+
+    @Test
+    fun aPlayKeyTunesInToAStationTileAsItsCenterDoes() {
+        val station =
+            StationJson.decode<Station>(
+                StationJson.station("3", StationJson.onAir("off_schedule"), name = "Lantern TV"),
+            )
+        val nav = tv { StationTile(station) }
+        val tile = rule.onNode(hasClickAction() and hasText("Lantern TV"))
+        tile.requestFocus()
+        tile.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        assertEquals(listOf(Route.Tune(station)), nav.stack.toList())
+        nav.back()
+        pressEachPlayKey("Lantern TV") { nav.stack.size }
+        assertEquals(listOf(Route.Tune(station), Route.Tune(station)), nav.stack.toList())
+    }
+
+    @Test
+    fun aStationsPauseShowsButCannotBePressed() {
+        tv { TvStationPause() }
+        rule.onNodeWithContentDescription("Pause").assertIsDisplayed().assertIsNotEnabled()
     }
 }
