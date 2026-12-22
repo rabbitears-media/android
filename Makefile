@@ -16,7 +16,7 @@ export GRADLE_OPTS := -Dorg.gradle.daemon=false $(GRADLE_OPTS)
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help deps server-deps generate spec build run sim sims-up sims-down screenshots screenshots-phone screenshots-tablet screenshots-tv screenshots-auto test test-unit test-e2e style checks android-lint lint drift format release amazon amazon-status upload listing deploy clean
+.PHONY: help deps server-deps generate icons spec build run sim sims-up sims-down screenshots screenshots-phone screenshots-tablet screenshots-tv screenshots-auto test test-unit test-e2e style checks android-lint lint drift format release amazon amazon-status upload listing deploy clean
 
 help: ## Print this target list
 	@grep -hE '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -52,6 +52,9 @@ generate: ## Regenerate api/src/main/kotlin from openapi.yaml
 	$(GRADLE) :api:openApiGenerate
 	rm -rf $(GENERATED)
 	cp -R api/build/openapi/src/main/kotlin $(GENERATED)
+
+icons: ## Regenerate the ic_lucide_* drawables from app/lucide-icons.json, fetching its lucide-static version with npm
+	scripts/lucide_icons.py generate
 
 drift: ## Fail if the generated API client is stale against the spec
 	@$(GRADLE) :api:openApiGenerate
@@ -131,13 +134,13 @@ screenshots-auto: build/app-screenshots.apk ## Refresh screenshots/auto/ through
 
 test: style lint build test-unit test-e2e ## Every gate CI enforces
 
-test-unit: ## JVM unit tests, no emulator; the release scripts against fakes of Gradle, Google and Amazon, the release notes, and the screenshot script's checks
+test-unit: ## JVM unit tests, no emulator; the release scripts against fakes of Gradle, Google and Amazon, the release notes, the screenshot script's checks and the Lucide icon check
 	$(GRADLE) :app:testDebugUnitTest --rerun
 	scripts/release-test.sh
 	scripts/amazon-release-test.sh
 	scripts/release-notes-test.sh
 	scripts/store-listing-test.sh
-	cd scripts && python3 -m unittest -q screenshots_test
+	cd scripts && python3 -m unittest -q screenshots_test lucide_icons_test
 
 test-e2e: server-deps ## A movie downloaded from a throwaway server at openapi.yaml's version, resumed and decoded; a replica synced from it
 	scripts/downloads-e2e.sh
@@ -150,8 +153,9 @@ format: ## ktfmt and ruff format in place
 	$(GRADLE) :app:ktfmtFormat
 	ruff format scripts
 
-checks: style drift ## ktfmt, ruff, shellcheck and API client drift: every linter but Android lint
+checks: style drift ## ktfmt, ruff, shellcheck, API client drift and Lucide icon drift: every linter but Android lint
 	ruff check scripts
+	scripts/lucide_icons.py check
 	shellcheck -x gradlew scripts/*.sh
 
 android-lint: ## Android lint
