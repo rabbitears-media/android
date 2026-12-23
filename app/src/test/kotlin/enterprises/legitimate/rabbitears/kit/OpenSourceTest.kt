@@ -9,7 +9,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
 
+// Conscrypt, once installed, stays the JVM's first provider and breaks the JDK's TLS for the
+// plain JVM tests (PinnedTrustTest, ServerKeyTest) that share this fork after it.
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class OpenSourceTest {
