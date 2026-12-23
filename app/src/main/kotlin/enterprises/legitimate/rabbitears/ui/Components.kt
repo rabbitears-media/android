@@ -807,7 +807,7 @@ private fun TvActionsRow(actions: @Composable RowScope.() -> Unit) =
 private fun SearchEntry(route: Route = Route.Search) {
     val nav = LocalNav.current
     if (LocalWidth.current == WidthClass.Compact)
-        IconAction(R.drawable.ic_search, "Search", { nav.open(route) })
+        IconAction(R.drawable.ic_lucide_search, "Search", { nav.open(route) })
     else SearchPill(route)
 }
 
@@ -871,7 +871,7 @@ fun SearchPill(search: Route = Route.Search) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(painterResource(R.drawable.ic_search), null, tint = Palette.secondary)
+        Icon(painterResource(R.drawable.ic_lucide_search), null, tint = Palette.secondary)
         Text("Search", color = Palette.dim, fontSize = 16.sp)
     }
 }
@@ -889,7 +889,7 @@ fun BackBar(label: String, actions: @Composable RowScope.() -> Unit = {}) {
         Modifier.fillMaxWidth().heightIn(min = 64.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconAction(R.drawable.ic_back, label, { nav.back() })
+        IconAction(R.drawable.ic_lucide_chevron_left, label, { nav.back() })
         Spacer(Modifier.weight(1f))
         SearchEntry()
         actions()
@@ -904,7 +904,7 @@ fun Checked(label: String, checked: Boolean, onClick: () -> Unit) {
         onClick,
         trailingIcon =
             if (checked)
-                ({ Icon(painterResource(R.drawable.ic_check), null, tint = Palette.accent) })
+                ({ Icon(painterResource(R.drawable.ic_lucide_check), null, tint = Palette.accent) })
             else null,
     )
 }
@@ -945,7 +945,7 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
         { Text(label, style = MaterialTheme.typography.labelLarge) },
         leadingIcon =
             if (selected)
-                ({ Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp)) })
+                ({ Icon(painterResource(R.drawable.ic_lucide_check), null, Modifier.size(18.dp)) })
             else null,
         shape = MaterialTheme.shapes.small,
         colors =

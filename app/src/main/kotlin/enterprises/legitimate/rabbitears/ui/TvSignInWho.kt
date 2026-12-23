@@ -189,7 +189,11 @@ internal fun TvWhichHousehold(app: AppModel) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(17.dp),
                     ) {
-                        Icon(painterResource(R.drawable.ic_home), null, Modifier.size(22.dp))
+                        Icon(
+                            painterResource(R.drawable.ic_lucide_house),
+                            null,
+                            Modifier.size(22.dp),
+                        )
                         Column(Modifier.weight(1f)) {
                             Text(household.title, fontWeight = FontWeight.Bold)
                             Text(
@@ -294,7 +298,7 @@ private fun TvPinPad(profile: Account, submit: suspend (String) -> Unit, close: 
                 ) {
                     Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
                         Icon(
-                            painterResource(R.drawable.ic_backspace),
+                            painterResource(R.drawable.ic_lucide_delete),
                             "Delete",
                             Modifier.size(20.dp),
                         )

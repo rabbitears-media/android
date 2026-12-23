@@ -53,7 +53,7 @@ fun SmartBadge() {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                painterResource(R.drawable.ic_sparkle),
+                painterResource(R.drawable.ic_lucide_sparkles),
                 StatusMark.Smart.label,
                 Modifier.size(14.dp),
                 tint = Palette.text,
@@ -67,7 +67,7 @@ fun SmartBadge() {
 fun SmartMark() {
     Tip(StatusMark.Smart.label) {
         Icon(
-            painterResource(R.drawable.ic_sparkle),
+            painterResource(R.drawable.ic_lucide_sparkles),
             StatusMark.Smart.label,
             Modifier.size(14.dp),
             tint = Palette.dim,
@@ -302,7 +302,7 @@ private fun ConditionRow(draft: SmartDraft, g: Int, c: Int, enabled: Boolean) {
             else Box(Modifier.weight(1f))
             if (draft.removable)
                 IconButton({ draft.remove(g, c) }, enabled = enabled) {
-                    Icon(painterResource(R.drawable.ic_close), "Remove condition")
+                    Icon(painterResource(R.drawable.ic_lucide_x), "Remove condition")
                 }
         }
         error?.let { Text(it, color = Palette.accent, fontSize = 13.sp) }
@@ -342,7 +342,7 @@ private fun ValueField(
                 else {
                     {
                         IconButton({ open = true }, enabled = enabled) {
-                            Icon(painterResource(R.drawable.ic_chevron_down), "Ratings")
+                            Icon(painterResource(R.drawable.ic_lucide_chevron_down), "Ratings")
                         }
                     }
                 },

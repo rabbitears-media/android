@@ -122,7 +122,7 @@ internal fun HouseholdPage() {
                         textDecoration = TextDecoration.Underline,
                     )
                     Icon(
-                        painterResource(R.drawable.ic_open_in_new),
+                        painterResource(R.drawable.ic_lucide_external_link),
                         "Opens in the browser",
                         Modifier.size(16.dp),
                         tint = Palette.accent,

@@ -530,7 +530,7 @@ private fun AccountPage() {
     var error by remember { mutableStateOf<String?>(null) }
     val admin = app.adminUrl
     val chevron: @Composable RowScope.() -> Unit = {
-        Icon(painterResource(R.drawable.ic_chevron_right), null, tint = Palette.secondary)
+        Icon(painterResource(R.drawable.ic_lucide_chevron_right), null, tint = Palette.secondary)
     }
     Page(PreferenceSection.Account.title, error) {
         Column {
@@ -554,7 +554,7 @@ private fun AccountPage() {
                             null,
                             {
                                 Icon(
-                                    painterResource(R.drawable.ic_open_in_new),
+                                    painterResource(R.drawable.ic_lucide_external_link),
                                     "Opens in the browser",
                                     tint = Palette.secondary,
                                 )

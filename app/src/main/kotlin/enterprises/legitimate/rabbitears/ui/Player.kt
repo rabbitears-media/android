@@ -861,7 +861,7 @@ private fun TopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        IconAction(R.drawable.ic_back, "Back", onBack)
+        IconAction(R.drawable.ic_lucide_chevron_left, "Back", onBack)
         Column(Modifier.weight(1f)) {
             Text(
                 title,
@@ -969,7 +969,7 @@ private fun Controls(
                     QualityPill(model, Modifier.align(Alignment.Center)) { onSheet(Sheet.Quality) }
                     Row(Modifier.align(Alignment.CenterEnd)) {
                         IconAction(
-                            R.drawable.ic_subtitles,
+                            R.drawable.ic_lucide_captions,
                             "Subtitles",
                             { onSheet(Sheet.Subtitles) },
                         )
@@ -999,7 +999,7 @@ private fun ChapterLine(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconAction(
-            R.drawable.ic_chevron_left,
+            R.drawable.ic_lucide_chevron_left,
             "Previous chapter",
             { previous?.let(onSeek) },
             enabled = previous != null,
@@ -1025,7 +1025,7 @@ private fun ChapterLine(
             )
         }
         IconAction(
-            R.drawable.ic_chevron_right,
+            R.drawable.ic_lucide_chevron_right,
             "Next chapter",
             { next?.let(onSeek) },
             enabled = next != null,
@@ -1068,7 +1068,7 @@ private fun QualityPill(model: PlayerModel, modifier: Modifier, onClick: () -> U
             Text(pill.label, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             if (pill.rate.isNotEmpty()) Text(pill.rate, color = Palette.secondary, fontSize = 13.sp)
         }
-        Icon(painterResource(R.drawable.ic_chevron_up), null, Modifier.size(14.dp))
+        Icon(painterResource(R.drawable.ic_lucide_chevron_up), null, Modifier.size(14.dp))
     }
 }
 
@@ -1224,7 +1224,7 @@ private fun SideSheet(
                     Text(title, style = MaterialTheme.typography.titleMedium)
                     heading?.let { Text(it, color = Palette.secondary, fontSize = 12.sp) }
                 }
-                IconAction(R.drawable.ic_close, "Close", onClose)
+                IconAction(R.drawable.ic_lucide_x, "Close", onClose)
             }
             content()
         }
@@ -1257,7 +1257,7 @@ private fun SheetRow(
     ) {
         Box(Modifier.size(20.dp)) {
             if (selected)
-                Icon(painterResource(R.drawable.ic_check), "Selected", tint = Palette.accent)
+                Icon(painterResource(R.drawable.ic_lucide_check), "Selected", tint = Palette.accent)
         }
         Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1617,7 +1617,7 @@ private fun StationPlayerScreen(station: Station) {
                         if (!live)
                             Row(Modifier.align(Alignment.CenterEnd)) {
                                 IconAction(
-                                    R.drawable.ic_subtitles,
+                                    R.drawable.ic_lucide_captions,
                                     "Subtitles",
                                     {
                                         sheet = Sheet.Subtitles

@@ -153,7 +153,11 @@ fun WhichHousehold(app: AppModel) {
                         Modifier.size(36.dp).background(Palette.tonal, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(painterResource(R.drawable.ic_home), null, Modifier.size(18.dp))
+                        Icon(
+                            painterResource(R.drawable.ic_lucide_house),
+                            null,
+                            Modifier.size(18.dp),
+                        )
                     }
                 }
             }
@@ -276,7 +280,7 @@ fun PinDialog(profile: Account, submit: suspend (String) -> Unit, dismiss: () ->
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Icon(
-                                                painterResource(R.drawable.ic_backspace),
+                                                painterResource(R.drawable.ic_lucide_delete),
                                                 "Delete",
                                                 tint = Palette.text,
                                             )

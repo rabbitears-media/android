@@ -417,7 +417,7 @@ fun LazyGridScope.playlistCells(
     val mine = nav.playlists.of(kind)
     if (!nav.app.isKid && !nav.tv)
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Pill("New playlist", onNew, icon = R.drawable.ic_playlist_add)
+            Pill("New playlist", onNew, icon = R.drawable.ic_lucide_list_plus)
         }
     if (nav.playlists.loaded && mine.isEmpty())
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -803,7 +803,11 @@ private fun ShareDialog(playlist: Playlist, onDone: () -> Unit) {
                             },
                         { scope.launch { model.set(h, it) } },
                     ) {
-                        Icon(painterResource(R.drawable.ic_home), null, Modifier.size(18.dp))
+                        Icon(
+                            painterResource(R.drawable.ic_lucide_house),
+                            null,
+                            Modifier.size(18.dp),
+                        )
                     }
                 }
                 item { SectionTitle("Profiles", Modifier.padding(top = 18.dp)) }
@@ -871,7 +875,7 @@ private fun ShareRow(
             ) {
                 Text(label(access), color = if (access == null) Palette.dim else Palette.text)
                 Icon(
-                    painterResource(R.drawable.ic_chevron_down),
+                    painterResource(R.drawable.ic_lucide_chevron_down),
                     null,
                     Modifier.size(14.dp),
                     tint = Palette.dim,
@@ -889,7 +893,7 @@ private fun ShareRow(
                             if (c == access)
                                 ({
                                     Icon(
-                                        painterResource(R.drawable.ic_check),
+                                        painterResource(R.drawable.ic_lucide_check),
                                         null,
                                         tint = Palette.accent,
                                     )
@@ -956,7 +960,7 @@ fun MediaRow(
                     DownloadedMark(
                         held?.let { downloadedLabel(it.id) } ?: StatusMark.Downloaded.label,
                     )
-                removeLabel?.let { IconAction(R.drawable.ic_close, it, onRemove) }
+                removeLabel?.let { IconAction(R.drawable.ic_lucide_x, it, onRemove) }
             }
         }
     if (held != null) return Hold(held, null, onOpen, row = true, playKey = playKey, content = row)

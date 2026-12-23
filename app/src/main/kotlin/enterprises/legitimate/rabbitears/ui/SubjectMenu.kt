@@ -67,7 +67,7 @@ fun SubjectMore(spec: MenuSpec) {
     if (spec.isEmpty) return
     var open by remember { mutableStateOf(false) }
     androidx.compose.foundation.layout.Box {
-        IconAction(R.drawable.ic_more, "More", { open = true })
+        IconAction(R.drawable.ic_lucide_ellipsis, "More", { open = true })
         SubjectMenu(open, { open = false }, spec)
     }
 }
@@ -177,7 +177,7 @@ private fun AudienceGroup(group: MenuEntry.For, spec: MenuSpec, close: () -> Uni
         Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.ic_people), null, tint = Palette.text)
+        Icon(painterResource(R.drawable.ic_lucide_users), null, tint = Palette.text)
         Text("For", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
     }
     group.options.forEach { option ->
@@ -189,7 +189,13 @@ private fun AudienceGroup(group: MenuEntry.For, spec: MenuSpec, close: () -> Uni
             },
             trailingIcon =
                 if (option.checked)
-                    ({ Icon(painterResource(R.drawable.ic_check), null, tint = Palette.accent) })
+                    ({
+                        Icon(
+                            painterResource(R.drawable.ic_lucide_check),
+                            null,
+                            tint = Palette.accent,
+                        )
+                    })
                 else null,
         )
     }

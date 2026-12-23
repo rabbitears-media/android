@@ -238,7 +238,7 @@ fun LazyGridScope.stationCells(kind: LibraryKind, nav: Navigator, wide: Boolean)
                 Pill(
                     "New station",
                     { nav.open(Route.StationEditor()) },
-                    icon = R.drawable.ic_plus,
+                    icon = R.drawable.ic_lucide_plus,
                 )
             }
         }
@@ -396,7 +396,7 @@ fun StationScreen(id: String) {
                 )
                 if (owned && !nav.tv) {
                     IconAction(
-                        R.drawable.ic_edit,
+                        R.drawable.ic_lucide_pencil,
                         "Edit station",
                         { nav.open(Route.StationEditor(station.id)) },
                         tonal = true,
@@ -486,7 +486,7 @@ fun <T> MenuField(
             label = { Text(label) },
             isError = error != null,
             supportingText = error?.let { { Text(it) } },
-            trailingIcon = { Icon(painterResource(R.drawable.ic_chevron_down), null) },
+            trailingIcon = { Icon(painterResource(R.drawable.ic_lucide_chevron_down), null) },
         )
         if (enabled) Box(Modifier.matchParentSize().clickable { open = true })
         DropdownMenu(open, { open = false }) {
@@ -792,7 +792,7 @@ fun StationEditor(stationId: String?) {
                                         set(range.copy(to = it))
                                     }
                                     IconAction(
-                                        R.drawable.ic_close,
+                                        R.drawable.ic_lucide_x,
                                         "Remove time range",
                                         { form.removeRange(i) },
                                     )
@@ -800,7 +800,7 @@ fun StationEditor(stationId: String?) {
                             }
                             TextButton(form::addRange) {
                                 Icon(
-                                    painterResource(R.drawable.ic_plus),
+                                    painterResource(R.drawable.ic_lucide_plus),
                                     null,
                                     tint = Palette.accent,
                                 )
@@ -826,7 +826,7 @@ fun StationEditor(stationId: String?) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            IconAction(R.drawable.ic_close, "Close", { nav.back() })
+            IconAction(R.drawable.ic_lucide_x, "Close", { nav.back() })
             Text(
                 if (station == null) "New station" else "Edit station",
                 Modifier.weight(1f),

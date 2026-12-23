@@ -244,8 +244,9 @@ fun BoxScope.StatusBadges(
         statusMarks(downloaded, shared, smart).asReversed().forEach {
             when (it) {
                 StatusMark.Downloaded -> StatusBadge(R.drawable.ic_download, downloadedAs)
-                StatusMark.Shared -> StatusBadge(R.drawable.ic_people, it.label)
-                StatusMark.Smart -> StatusBadge(R.drawable.ic_sparkle, it.label, Palette.dim)
+                StatusMark.Shared -> StatusBadge(R.drawable.ic_lucide_users, it.label)
+                StatusMark.Smart ->
+                    StatusBadge(R.drawable.ic_lucide_sparkles, it.label, Palette.dim)
             }
         }
     }

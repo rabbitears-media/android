@@ -754,7 +754,7 @@ fun NowPlaying(route: Route.NowPlaying) {
                 Modifier.fillMaxWidth().height(64.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconAction(R.drawable.ic_chevron_down, "Close", { nav.back() })
+                IconAction(R.drawable.ic_lucide_chevron_down, "Close", { nav.back() })
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (player.queue.source.isNotEmpty()) {
                         Text("Playing from", fontSize = 12.sp, color = Palette.secondary)
@@ -1246,7 +1246,7 @@ private fun StationNowPlaying(player: MusicPlayer, tuner: StationTuner) {
                 Modifier.fillMaxWidth().height(64.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconAction(R.drawable.ic_chevron_down, "Close", { nav.back() })
+                IconAction(R.drawable.ic_lucide_chevron_down, "Close", { nav.back() })
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Station", fontSize = 12.sp, color = Palette.secondary)
                     Text(

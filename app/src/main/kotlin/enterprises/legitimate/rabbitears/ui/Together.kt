@@ -121,7 +121,7 @@ fun TogetherLobby(together: WatchTogetherModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                painterResource(R.drawable.ic_people),
+                painterResource(R.drawable.ic_lucide_users),
                 null,
                 Modifier.size(18.dp),
                 tint = Palette.accent,
@@ -260,7 +260,12 @@ fun SyncChip(label: String, onLeave: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(painterResource(R.drawable.ic_people), null, Modifier.size(18.dp), tint = Palette.ok)
+        Icon(
+            painterResource(R.drawable.ic_lucide_users),
+            null,
+            Modifier.size(18.dp),
+            tint = Palette.ok,
+        )
         Text(label, color = Palette.ok, fontWeight = FontWeight.Medium, fontSize = 14.sp)
         Text(
             "Leave",

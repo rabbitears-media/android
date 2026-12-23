@@ -87,7 +87,12 @@ private fun Found(device: DeviceLinkPreview, link: LinkTVModel) {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.ic_tv), null, Modifier.size(28.dp), tint = Palette.accent)
+        Icon(
+            painterResource(R.drawable.ic_lucide_tv),
+            null,
+            Modifier.size(28.dp),
+            tint = Palette.accent,
+        )
         Column {
             Text(device.deviceName, fontWeight = FontWeight.SemiBold)
             Text(

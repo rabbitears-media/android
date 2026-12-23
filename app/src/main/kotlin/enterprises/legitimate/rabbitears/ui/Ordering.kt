@@ -113,10 +113,10 @@ fun <T> OrderRow(
         content()
         if (LocalTv.current) {
             // A remote cannot drag: each place is a button.
-            MoveButton(R.drawable.ic_chevron_up, "Move $title up", index > 0) {
+            MoveButton(R.drawable.ic_lucide_chevron_up, "Move $title up", index > 0) {
                 ordering.step(row, -1)
             }
-            MoveButton(R.drawable.ic_chevron_down, "Move $title down", index < count - 1) {
+            MoveButton(R.drawable.ic_lucide_chevron_down, "Move $title down", index < count - 1) {
                 ordering.step(row, 1)
             }
             return@Row

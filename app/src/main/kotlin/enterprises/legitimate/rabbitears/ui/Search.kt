@@ -85,7 +85,7 @@ private fun SearchScreen() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (tv) Arrangement.Center else Arrangement.Start,
             ) {
-                if (!tv) IconAction(R.drawable.ic_back, "Back", { nav.back() })
+                if (!tv) IconAction(R.drawable.ic_lucide_chevron_left, "Back", { nav.back() })
                 OutlinedTextField(
                     query,
                     { query = it },
@@ -106,7 +106,7 @@ private fun SearchScreen() {
                     placeholder = {
                         Text(if (tv) "Movies, shows, music, videos and people" else "Search")
                     },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_lucide_search), null) },
                     singleLine = true,
                     shape = PillShape,
                     readOnly = !typing,

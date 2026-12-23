@@ -301,13 +301,13 @@ fun YouTubeSearch() {
                 Modifier.fillMaxWidth().heightIn(min = 64.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!tv) IconAction(R.drawable.ic_back, "Back", { nav.back() })
+                if (!tv) IconAction(R.drawable.ic_lucide_chevron_left, "Back", { nav.back() })
                 OutlinedTextField(
                     query,
                     { query = it },
                     Modifier.weight(1f).focusRequester(focus),
                     placeholder = { Text("Search YouTube") },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_lucide_search), null) },
                     singleLine = true,
                     shape = PillShape,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

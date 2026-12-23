@@ -86,7 +86,7 @@ internal fun FormPage(title: String, content: @Composable ColumnScope.() -> Unit
             Modifier.fillMaxWidth().heightIn(min = 64.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconAction(R.drawable.ic_back, "Back", { nav.back() })
+            IconAction(R.drawable.ic_lucide_chevron_left, "Back", { nav.back() })
         }
         Text(title, style = MaterialTheme.typography.headlineMedium)
         content()

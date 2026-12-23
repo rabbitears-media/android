@@ -95,12 +95,12 @@ enum class Tab(
     /** Only a television's top bar shows it; elsewhere Search opens from each page's header. */
     val tvOnly: Boolean = false,
 ) {
-    Home(R.string.tab_home, R.drawable.ic_home),
-    TV(R.string.tab_tv, R.drawable.ic_tv, LibrarySection.tv),
-    Movies(R.string.tab_movies, R.drawable.ic_movies, LibrarySection.movies),
-    Music(R.string.tab_music, R.drawable.ic_music, LibrarySection.music),
-    YouTube(R.string.tab_youtube, R.drawable.ic_youtube, LibrarySection.youtube),
-    Search(R.string.tab_search, R.drawable.ic_search, tvOnly = true);
+    Home(R.string.tab_home, R.drawable.ic_lucide_house),
+    TV(R.string.tab_tv, R.drawable.ic_lucide_tv, LibrarySection.tv),
+    Movies(R.string.tab_movies, R.drawable.ic_lucide_film, LibrarySection.movies),
+    Music(R.string.tab_music, R.drawable.ic_lucide_eighth_note, LibrarySection.music),
+    YouTube(R.string.tab_youtube, R.drawable.ic_lucide_square_play, LibrarySection.youtube),
+    Search(R.string.tab_search, R.drawable.ic_lucide_search, tvOnly = true);
 
     companion object {
         /** The tabs to show, in bar order, for the libraries the server has. */

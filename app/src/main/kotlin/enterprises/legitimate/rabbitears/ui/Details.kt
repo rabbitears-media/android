@@ -318,10 +318,10 @@ internal fun FormatLine(parts: List<FormatPart>) {
                 Icon(
                     painterResource(
                         when (it.icon) {
-                            FormatIcon.Resolution -> R.drawable.ic_format_screen
-                            FormatIcon.Hdr -> R.drawable.ic_format_hdr
-                            FormatIcon.Audio -> R.drawable.ic_format_audio
-                            FormatIcon.Subtitles -> R.drawable.ic_format_captions
+                            FormatIcon.Resolution -> R.drawable.ic_lucide_monitor
+                            FormatIcon.Hdr -> R.drawable.ic_lucide_sun
+                            FormatIcon.Audio -> R.drawable.ic_lucide_volume_2
+                            FormatIcon.Subtitles -> R.drawable.ic_lucide_captions
                         },
                     ),
                     null,

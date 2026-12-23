@@ -263,7 +263,7 @@ private fun FriendRow(friend: FriendCard, remove: () -> Unit) {
         }
         Box {
             IconButton({ open = true }) {
-                Icon(painterResource(R.drawable.ic_more), "More for ${friend.name}")
+                Icon(painterResource(R.drawable.ic_lucide_ellipsis), "More for ${friend.name}")
             }
             DropdownMenu(open, { open = false }) {
                 MenuAction("Remove friend") {

@@ -169,7 +169,8 @@ fun Navigator.controls(
 fun PhoneControls(controls: Controls) {
     var open by remember { mutableStateOf<String?>(null) }
     val sort = controls.sorts.firstOrNull { it.on }
-    if (sort != null) IconAction(R.drawable.ic_swap_vert, "Sort: ${sort.label}", { open = SORT })
+    if (sort != null)
+        IconAction(R.drawable.ic_lucide_arrow_up_down, "Sort: ${sort.label}", { open = SORT })
     if (controls.filters)
         IconButton({ open = FILTER }) {
             BadgedBox(
@@ -181,7 +182,7 @@ fun PhoneControls(controls: Controls) {
                 },
             ) {
                 Icon(
-                    painterResource(R.drawable.ic_filter),
+                    painterResource(R.drawable.ic_lucide_list_filter),
                     if (controls.active > 0) "Filter, ${controls.active} on" else "Filter",
                     tint = Palette.text,
                 )
@@ -240,7 +241,7 @@ private fun SheetRow(label: String, onClick: () -> Unit, trailing: @Composable (
 
 @Composable
 private fun Check(on: Boolean) {
-    if (on) Icon(painterResource(R.drawable.ic_check), "Chosen", tint = Palette.accent)
+    if (on) Icon(painterResource(R.drawable.ic_lucide_check), "Chosen", tint = Palette.accent)
 }
 
 @Composable
@@ -270,7 +271,7 @@ private fun FilterSheet(controls: Controls, onDone: () -> Unit) =
             SheetTop(chosen.name, onDone) {
                 TextButton({ picking = null }) {
                     Icon(
-                        painterResource(R.drawable.ic_chevron_left),
+                        painterResource(R.drawable.ic_lucide_chevron_left),
                         null,
                         Modifier.size(20.dp),
                         tint = Palette.accent,
@@ -313,7 +314,7 @@ private fun FilterSheet(controls: Controls, onDone: () -> Unit) =
             SheetRow(pick.name, { picking = pick.name }) {
                 Text(pick.value ?: "Any", color = Palette.dim)
                 Icon(
-                    painterResource(R.drawable.ic_chevron_right),
+                    painterResource(R.drawable.ic_lucide_chevron_right),
                     null,
                     Modifier.size(20.dp),
                     tint = Palette.dim,
@@ -392,7 +393,7 @@ private fun CheckGlyph(on: Boolean) {
     ) {
         if (on)
             Icon(
-                painterResource(R.drawable.ic_check),
+                painterResource(R.drawable.ic_lucide_check),
                 null,
                 Modifier.size(14.dp),
                 tint = Palette.onAccent,
@@ -454,7 +455,7 @@ private fun PickTag(pick: OneOf) {
                 open = true
             },
         ) {
-            Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(18.dp))
+            Icon(painterResource(R.drawable.ic_lucide_chevron_down), null, Modifier.size(18.dp))
         }
         DropdownMenu(open, { open = false }) {
             pick.options.forEach {
@@ -481,7 +482,7 @@ private fun FilterMenu(controls: Controls) {
     }
     val label =
         @Composable {
-            Icon(painterResource(R.drawable.ic_filter), null, Modifier.size(18.dp))
+            Icon(painterResource(R.drawable.ic_lucide_list_filter), null, Modifier.size(18.dp))
             Text("Filter", Modifier.padding(horizontal = 6.dp))
             if (controls.active > 0)
                 Badge(containerColor = Palette.accent, contentColor = Palette.onAccent) {
@@ -508,7 +509,7 @@ private fun FilterMenu(controls: Controls) {
                     { picking = null },
                     leadingIcon = {
                         Icon(
-                            painterResource(R.drawable.ic_chevron_left),
+                            painterResource(R.drawable.ic_lucide_chevron_left),
                             "Back",
                             tint = Palette.accent,
                         )
@@ -538,7 +539,7 @@ private fun FilterMenu(controls: Controls) {
                     trailingIcon = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(pick.value ?: "Any", color = Palette.dim)
-                            Icon(painterResource(R.drawable.ic_chevron_right), null)
+                            Icon(painterResource(R.drawable.ic_lucide_chevron_right), null)
                         }
                     },
                 )
@@ -572,12 +573,17 @@ private fun SortMenu(
     Box {
         if (LocalTv.current)
             TvButton({ open = true }, padding = 12.dp) {
-                Icon(painterResource(R.drawable.ic_swap_vert), null, Modifier.size(18.dp))
+                Icon(
+                    painterResource(R.drawable.ic_lucide_arrow_up_down),
+                    null,
+                    Modifier.size(18.dp),
+                )
                 Text("Sort:", color = rowDetail(Palette.dim))
                 Text(sort.label)
-                Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(18.dp))
+                Icon(painterResource(R.drawable.ic_lucide_chevron_down), null, Modifier.size(18.dp))
             }
-        else if (icon) IconAction(R.drawable.ic_swap_vert, "Sort: ${sort.label}", { open = true })
+        else if (icon)
+            IconAction(R.drawable.ic_lucide_arrow_up_down, "Sort: ${sort.label}", { open = true })
         else
             OutlinedButton(
                 { open = true },
@@ -586,11 +592,15 @@ private fun SortMenu(
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Palette.text),
             ) {
-                Icon(painterResource(R.drawable.ic_swap_vert), null, Modifier.size(18.dp))
+                Icon(
+                    painterResource(R.drawable.ic_lucide_arrow_up_down),
+                    null,
+                    Modifier.size(18.dp),
+                )
                 if (labelled) Text("Sort:", Modifier.padding(start = 6.dp), color = Palette.dim)
                 Text(sort.label, Modifier.padding(start = 6.dp))
                 Icon(
-                    painterResource(R.drawable.ic_chevron_down),
+                    painterResource(R.drawable.ic_lucide_chevron_down),
                     null,
                     Modifier.padding(start = 6.dp).size(18.dp),
                 )

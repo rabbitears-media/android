@@ -683,7 +683,7 @@ private fun TvButtons(
         }
         if (!live)
             TvPlayerButton({ onSheet(Sheet.Subtitles) }, Modifier.focusRequester(focus.subtitles)) {
-                Icon(painterResource(R.drawable.ic_subtitles), null)
+                Icon(painterResource(R.drawable.ic_lucide_captions), null)
                 Text("Subtitles")
             }
         extra()
@@ -987,7 +987,7 @@ private fun TvMenuRow(
     ) {
         CompositionLocalProvider(LocalContentColor provides color) {
             Box(Modifier.size(15.dp)) {
-                if (selected) Icon(painterResource(R.drawable.ic_check), "Selected")
+                if (selected) Icon(painterResource(R.drawable.ic_lucide_check), "Selected")
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -1058,7 +1058,11 @@ internal fun TvUpNextCard(
                         Alignment.Center,
                     ) {
                         if (autoplay)
-                            Icon(painterResource(R.drawable.ic_check), null, Modifier.size(14.dp))
+                            Icon(
+                                painterResource(R.drawable.ic_lucide_check),
+                                null,
+                                Modifier.size(14.dp),
+                            )
                     }
                 }
             }

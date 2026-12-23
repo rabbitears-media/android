@@ -76,7 +76,7 @@ fun Modifier.pick(
 @Composable
 fun SelectButton(selection: Selection, kind: SelectKind?) {
     if (LocalTv.current || !selection.offers(kind, adult = !LocalNav.current.app.isKid)) return
-    IconAction(R.drawable.ic_check_circle, "Select", { selection.begin() })
+    IconAction(R.drawable.ic_lucide_circle_check, "Select", { selection.begin() })
 }
 
 /**
