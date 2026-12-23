@@ -122,7 +122,7 @@ fun <T> OrderRow(
             return@Row
         }
         Icon(
-            painterResource(R.drawable.ic_drag),
+            painterResource(R.drawable.ic_lucide_equal),
             "Reorder $title",
             Modifier.size(44.dp).padding(10.dp).pointerInput(key) {
                 detectVerticalDragGestures(

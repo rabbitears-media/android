@@ -30,7 +30,9 @@ fun FavoriteStar(id: String, kind: FavoriteKind, compact: Boolean = false) {
             height = if (compact) 28.dp else 38.dp,
         ) {
             Icon(
-                painterResource(if (on) R.drawable.ic_star_filled else R.drawable.ic_star),
+                painterResource(
+                    if (on) R.drawable.ic_lucide_star_filled else R.drawable.ic_lucide_star,
+                ),
                 "Favorite",
                 Modifier.size(18.dp),
                 tint = if (on) Palette.accent else LocalContentColor.current,
@@ -41,7 +43,9 @@ fun FavoriteStar(id: String, kind: FavoriteKind, compact: Boolean = false) {
         Modifier.semantics { selected = on }.then(if (compact) Modifier.size(36.dp) else Modifier),
     ) {
         Icon(
-            painterResource(if (on) R.drawable.ic_star_filled else R.drawable.ic_star),
+            painterResource(
+                if (on) R.drawable.ic_lucide_star_filled else R.drawable.ic_lucide_star,
+            ),
             "Favorite",
             Modifier.then(if (compact) Modifier.size(20.dp) else Modifier),
             tint = if (on) Palette.accent else Palette.text,

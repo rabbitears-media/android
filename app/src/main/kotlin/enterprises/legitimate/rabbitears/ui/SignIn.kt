@@ -242,7 +242,7 @@ internal fun ServerField(
                 plain -> {
                     {
                         Icon(
-                            painterResource(R.drawable.ic_lock_open),
+                            painterResource(R.drawable.ic_lucide_lock_open_filled),
                             "Not encrypted",
                             Modifier.size(20.dp),
                             tint = Palette.bad,
@@ -252,7 +252,7 @@ internal fun ServerField(
                 else -> {
                     {
                         Icon(
-                            painterResource(R.drawable.ic_lock),
+                            painterResource(R.drawable.ic_lucide_lock_filled),
                             "Encrypted",
                             Modifier.size(20.dp),
                             tint = Palette.ok,
@@ -307,7 +307,7 @@ internal fun NotEncryptedTag() {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(
-            painterResource(R.drawable.ic_lock_open),
+            painterResource(R.drawable.ic_lucide_lock_open_filled),
             null,
             Modifier.size(12.dp),
             tint = Palette.bad,
@@ -340,7 +340,7 @@ internal fun NotEncryptedDialog(at: ServerCheck, cancel: () -> Unit, connect: ()
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Icon(
-                    painterResource(R.drawable.ic_lock_open),
+                    painterResource(R.drawable.ic_lucide_lock_open_filled),
                     null,
                     Modifier.size(28.dp),
                     tint = Palette.bad,

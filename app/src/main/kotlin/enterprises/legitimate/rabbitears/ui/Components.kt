@@ -497,7 +497,7 @@ fun ProgressBar(
 @Composable
 fun BoxScope.PlayMark() {
     Icon(
-        painterResource(R.drawable.ic_play),
+        painterResource(R.drawable.ic_lucide_play_filled),
         null,
         Modifier.align(Alignment.Center)
             .size(40.dp)
@@ -555,7 +555,7 @@ fun Avatar(name: String, color: String?, avatarUrl: String?, size: Dp, locked: B
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painterResource(R.drawable.ic_lock),
+                    painterResource(R.drawable.ic_lucide_lock_filled),
                     "PIN required",
                     Modifier.size(14.dp),
                     tint = Palette.accent,

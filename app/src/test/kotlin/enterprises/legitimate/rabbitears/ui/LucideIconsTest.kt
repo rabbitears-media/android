@@ -42,7 +42,8 @@ class LucideIconsTest {
     @Test
     fun aMirroredIconFlipsLeftToRightAboutTheMiddle() {
         val res = ApplicationProvider.getApplicationContext<Context>().resources
-        val vector = ImageVector.vectorResource(null, res, R.drawable.ic_lucide_contrast_filled_mirrored)
+        val vector =
+            ImageVector.vectorResource(null, res, R.drawable.ic_lucide_contrast_filled_mirrored)
         val group = vector.root.filterIsInstance<VectorGroup>().single()
         assertEquals(12f, group.pivotX)
         assertEquals(-1f, group.scaleX)
@@ -50,11 +51,10 @@ class LucideIconsTest {
         assertEquals(2, group.paths().size)
     }
 
-    private fun VectorGroup.paths(): List<VectorPath> =
-        flatMap { node: VectorNode ->
-            when (node) {
-                is VectorGroup -> node.paths()
-                is VectorPath -> listOf(node)
-            }
+    private fun VectorGroup.paths(): List<VectorPath> = flatMap { node: VectorNode ->
+        when (node) {
+            is VectorGroup -> node.paths()
+            is VectorPath -> listOf(node)
         }
+    }
 }

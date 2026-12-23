@@ -70,8 +70,9 @@ internal fun rememberPipActions(
 private fun pipLook(action: PipAction, playing: Boolean): Pair<Int, String> =
     when (action) {
         PipAction.PlayPause ->
-            if (playing) R.drawable.ic_pause to "Pause" else R.drawable.ic_play to "Play"
-        PipAction.Next -> R.drawable.ic_next to "Next"
+            if (playing) R.drawable.ic_lucide_pause_filled to "Pause"
+            else R.drawable.ic_lucide_play_filled to "Play"
+        PipAction.Next -> R.drawable.ic_lucide_skip_forward_filled to "Next"
     }
 
 /** Runs the window's buttons through the screen's own [toggle] and [next], as its controls do. */

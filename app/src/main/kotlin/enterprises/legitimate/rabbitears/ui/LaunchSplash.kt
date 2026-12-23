@@ -147,7 +147,10 @@ private fun Server(app: AppModel, modifier: Modifier) {
     ) {
         endpoint?.let {
             Icon(
-                painterResource(if (it.encrypted) R.drawable.ic_lock else R.drawable.ic_lock_open),
+                painterResource(
+                    if (it.encrypted) R.drawable.ic_lucide_lock_filled
+                    else R.drawable.ic_lucide_lock_open_filled,
+                ),
                 null,
                 Modifier.size(12.dp),
                 tint = if (it.encrypted) Palette.ok else Palette.bad,

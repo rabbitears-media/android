@@ -391,7 +391,7 @@ fun StationScreen(id: String) {
                     "Tune in",
                     { tuneIn(nav, process, station) },
                     primary = true,
-                    icon = R.drawable.ic_play,
+                    icon = R.drawable.ic_lucide_play_filled,
                     playKey = true,
                 )
                 if (owned && !nav.tv) {

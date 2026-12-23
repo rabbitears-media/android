@@ -414,7 +414,10 @@ internal fun TvVideoControls(
                         TvButtons(model, focus, onSheet, live = false) {
                             next?.let {
                                 TvPlayerButton(onNext) {
-                                    Icon(painterResource(R.drawable.ic_next), null)
+                                    Icon(
+                                        painterResource(R.drawable.ic_lucide_skip_forward_filled),
+                                        null,
+                                    )
                                     Text(it)
                                 }
                             }
@@ -691,7 +694,7 @@ private fun TvButtons(
 @Composable
 internal fun TvStationPause() =
     TvPlayerButton({}, Modifier.padding(start = 20.dp), enabled = false) {
-        Icon(painterResource(R.drawable.ic_pause), "Pause")
+        Icon(painterResource(R.drawable.ic_lucide_pause_filled), "Pause")
     }
 
 @Composable

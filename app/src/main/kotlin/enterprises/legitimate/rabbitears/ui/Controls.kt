@@ -59,7 +59,7 @@ fun PlayPill(
         onClick,
         modifier,
         primary = true,
-        icon = R.drawable.ic_play,
+        icon = R.drawable.ic_lucide_play_filled,
         enabled = enabled,
         playKey = true,
     )
@@ -69,9 +69,9 @@ fun PlayPill(
 fun ShuffleButton(onClick: () -> Unit, enabled: Boolean = true) {
     if (LocalTv.current)
         return TvButton(onClick, enabled = enabled, padding = 10.dp) {
-            Icon(painterResource(R.drawable.ic_shuffle), "Shuffle", Modifier.size(18.dp))
+            Icon(painterResource(R.drawable.ic_lucide_shuffle), "Shuffle", Modifier.size(18.dp))
         }
-    IconAction(R.drawable.ic_shuffle, "Shuffle", onClick, enabled = enabled)
+    IconAction(R.drawable.ic_lucide_shuffle, "Shuffle", onClick, enabled = enabled)
 }
 
 /**

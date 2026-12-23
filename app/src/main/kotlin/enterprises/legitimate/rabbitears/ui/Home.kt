@@ -467,7 +467,7 @@ private fun Hero(
                             opener?.opening(play) ?: play,
                             resume,
                             primary = true,
-                            icon = R.drawable.ic_play,
+                            icon = R.drawable.ic_lucide_play_filled,
                             enabled = playable,
                             playKey = true,
                         )

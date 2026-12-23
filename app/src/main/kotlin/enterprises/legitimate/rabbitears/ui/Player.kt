@@ -875,7 +875,9 @@ private fun TopBar(
         }
         extra()
         CastButton()
-        onPip?.let { IconAction(R.drawable.ic_pip, "Picture in picture", it) }
+        onPip?.let {
+            IconAction(R.drawable.ic_lucide_picture_in_picture_2, "Picture in picture", it)
+        }
     }
 }
 
@@ -925,7 +927,7 @@ private fun Controls(
                 horizontalArrangement = Arrangement.spacedBy(44.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Skip(R.drawable.ic_replay, "Back", -skipBack, onSkip)
+                Skip(R.drawable.ic_lucide_rotate_ccw, "Back", -skipBack, onSkip)
                 IconButton(
                     onToggle,
                     Modifier.size(72.dp),
@@ -937,13 +939,14 @@ private fun Controls(
                 ) {
                     Icon(
                         painterResource(
-                            if (output.playing) R.drawable.ic_pause else R.drawable.ic_play,
+                            if (output.playing) R.drawable.ic_lucide_pause_filled
+                            else R.drawable.ic_lucide_play_filled,
                         ),
                         if (output.playing) "Pause" else "Play",
                         Modifier.size(40.dp),
                     )
                 }
-                Skip(R.drawable.ic_forward, "Forward", skipForward, onSkip)
+                Skip(R.drawable.ic_lucide_rotate_cw, "Forward", skipForward, onSkip)
             }
             Column(
                 Modifier.padding(bottom = 16.dp),
@@ -970,7 +973,9 @@ private fun Controls(
                             "Subtitles",
                             { onSheet(Sheet.Subtitles) },
                         )
-                        next?.let { IconAction(R.drawable.ic_next, it, onNext) }
+                        next?.let {
+                            IconAction(R.drawable.ic_lucide_skip_forward_filled, it, onNext)
+                        }
                     }
                 }
             }
@@ -1039,12 +1044,7 @@ private fun Skip(@DrawableRes icon: Int, direction: String, seconds: Int, onSkip
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(painterResource(icon), "$direction $amount seconds", Modifier.size(36.dp))
-            Text(
-                "$amount",
-                Modifier.offset(y = 2.dp),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-            )
+            Text("$amount", fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -420,7 +420,9 @@ class PlaybackService : MediaLibraryService() {
                     if (on) CommandButton.ICON_STAR_FILLED else CommandButton.ICON_STAR_UNFILLED,
                 )
                 .setSessionCommand(FAVORITE)
-                .setCustomIconResId(if (on) R.drawable.ic_star_filled else R.drawable.ic_star)
+                .setCustomIconResId(
+                    if (on) R.drawable.ic_lucide_star_filled else R.drawable.ic_lucide_star,
+                )
                 .setDisplayName((if (on) HoldId.Unfavorite else HoldId.Favorite).label)
                 .build()
 

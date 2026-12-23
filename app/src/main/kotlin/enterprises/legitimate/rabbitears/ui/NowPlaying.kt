@@ -369,9 +369,11 @@ private fun Transport(player: MusicPlayer, big: Dp) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Toggle(R.drawable.ic_shuffle, "Shuffle", q.shuffled) { player.setShuffle(!q.shuffled) }
+        Toggle(R.drawable.ic_lucide_shuffle, "Shuffle", q.shuffled) {
+            player.setShuffle(!q.shuffled)
+        }
         IconAction(
-            R.drawable.ic_previous,
+            R.drawable.ic_lucide_skip_back_filled,
             "Previous",
             { player.scope.launch { player.previous() } },
         )
@@ -385,12 +387,19 @@ private fun Transport(player: MusicPlayer, big: Dp) {
                 ),
         ) {
             Icon(
-                painterResource(if (player.playing) R.drawable.ic_pause else R.drawable.ic_play),
+                painterResource(
+                    if (player.playing) R.drawable.ic_lucide_pause_filled
+                    else R.drawable.ic_lucide_play_filled,
+                ),
                 if (player.playing) "Pause" else "Play",
                 Modifier.size(big / 2),
             )
         }
-        IconAction(R.drawable.ic_next, "Next", { player.scope.launch { player.next() } })
+        IconAction(
+            R.drawable.ic_lucide_skip_forward_filled,
+            "Next",
+            { player.scope.launch { player.next() } },
+        )
         Toggle(q.repeatMode.icon, q.repeatMode.label, q.repeatMode != RepeatMode.Off) {
             player.setRepeat(q.repeatMode.next)
         }
@@ -398,7 +407,8 @@ private fun Transport(player: MusicPlayer, big: Dp) {
 }
 
 private val RepeatMode.icon: Int
-    get() = if (this == RepeatMode.One) R.drawable.ic_repeat_one else R.drawable.ic_repeat
+    get() =
+        if (this == RepeatMode.One) R.drawable.ic_lucide_repeat_1 else R.drawable.ic_lucide_repeat
 
 @Composable
 private fun Toggle(icon: Int, label: String, on: Boolean, onClick: () -> Unit) {
@@ -458,7 +468,7 @@ private fun QueueList(player: MusicPlayer, modifier: Modifier = Modifier) {
                     .clickable { player.scope.launch { player.jump(entry.id) } },
             ) {
                 Icon(
-                    painterResource(R.drawable.ic_drag),
+                    painterResource(R.drawable.ic_lucide_equal),
                     "Reorder",
                     Modifier.size(40.dp).padding(8.dp).pointerInput(entry.id) {
                         detectVerticalDragGestures(
@@ -581,7 +591,11 @@ fun MiniPlayer(player: MusicPlayer) {
                 Text(song.artistName, fontSize = 12.sp, color = Palette.secondary, maxLines = 1)
             }
             PlayPause(player)
-            IconAction(R.drawable.ic_next, "Next", { player.scope.launch { player.next() } })
+            IconAction(
+                R.drawable.ic_lucide_skip_forward_filled,
+                "Next",
+                { player.scope.launch { player.next() } },
+            )
             Stop(player)
         }
         if (length > 0)
@@ -597,7 +611,7 @@ fun MiniPlayer(player: MusicPlayer) {
 @Composable
 private fun PlayPause(player: MusicPlayer) {
     IconAction(
-        if (player.playing) R.drawable.ic_pause else R.drawable.ic_play,
+        if (player.playing) R.drawable.ic_lucide_pause_filled else R.drawable.ic_lucide_play_filled,
         if (player.playing) "Pause" else "Play",
         { player.scope.launch { player.toggle() } },
     )
@@ -653,17 +667,25 @@ fun NowPlayingBar(player: MusicPlayer) {
                 }
             }
             IconAction(
-                R.drawable.ic_previous,
+                R.drawable.ic_lucide_skip_back_filled,
                 "Previous",
                 { player.scope.launch { player.previous() } },
             )
             PlayPause(player)
-            IconAction(R.drawable.ic_next, "Next", { player.scope.launch { player.next() } })
+            IconAction(
+                R.drawable.ic_lucide_skip_forward_filled,
+                "Next",
+                { player.scope.launch { player.next() } },
+            )
             Stop(player)
             Text(Format.length(now), fontSize = 12.sp, color = Palette.secondary)
             ProgressBar(Format.fraction(now, length), Modifier.weight(1f))
             Text(Format.length(length), fontSize = 12.sp, color = Palette.secondary)
-            IconAction(R.drawable.ic_queue, "Up next", { nav.open(Route.NowPlaying(queue = true)) })
+            IconAction(
+                R.drawable.ic_lucide_list_end,
+                "Up next",
+                { nav.open(Route.NowPlaying(queue = true)) },
+            )
         }
     }
 }
@@ -774,7 +796,7 @@ fun NowPlaying(route: Route.NowPlaying) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Pill("Up next", { queue = true }, icon = R.drawable.ic_queue)
+                        Pill("Up next", { queue = true }, icon = R.drawable.ic_lucide_list_end)
                         Stop(player)
                         FavoriteStar(song.id, FavoriteKind.song)
                         player.queue.upNext.firstOrNull()?.let {
@@ -1014,22 +1036,28 @@ private fun TvTransport(player: MusicPlayer, song: MusicSong, modifier: Modifier
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        toggle(R.drawable.ic_previous, "Previous", false) {
+        toggle(R.drawable.ic_lucide_skip_back_filled, "Previous", false) {
             player.scope.launch { player.previous() }
         }
-        toggle(R.drawable.ic_next, "Next", false) { player.scope.launch { player.next() } }
-        toggle(R.drawable.ic_shuffle, "Shuffle", q.shuffled) { player.setShuffle(!q.shuffled) }
+        toggle(R.drawable.ic_lucide_skip_forward_filled, "Next", false) {
+            player.scope.launch { player.next() }
+        }
+        toggle(R.drawable.ic_lucide_shuffle, "Shuffle", q.shuffled) {
+            player.setShuffle(!q.shuffled)
+        }
         toggle(q.repeatMode.icon, q.repeatMode.label, q.repeatMode != RepeatMode.Off) {
             player.setRepeat(q.repeatMode.next)
         }
         toggle(
-            if (starred) R.drawable.ic_star_filled else R.drawable.ic_star,
+            if (starred) R.drawable.ic_lucide_star_filled else R.drawable.ic_lucide_star,
             "Favorite",
             starred,
         ) {
             player.scope.launch { nav.favorites.set(song.id, !starred) }
         }
-        toggle(R.drawable.ic_stop, "Stop", false) { player.scope.launch { player.stop() } }
+        toggle(R.drawable.ic_lucide_square_filled, "Stop", false) {
+            player.scope.launch { player.stop() }
+        }
     }
 }
 
@@ -1124,7 +1152,7 @@ private fun Stop(player: MusicPlayer, size: Dp? = null) {
         player.scope.launch { player.stop() }
         Unit
     }
-    if (size == null) return IconAction(R.drawable.ic_stop, "Stop", stop)
+    if (size == null) return IconAction(R.drawable.ic_lucide_square_filled, "Stop", stop)
     IconButton(
         stop,
         Modifier.size(size),
@@ -1134,7 +1162,7 @@ private fun Stop(player: MusicPlayer, size: Dp? = null) {
                 contentColor = Palette.onAccent,
             ),
     ) {
-        Icon(painterResource(R.drawable.ic_stop), "Stop", Modifier.size(size / 2))
+        Icon(painterResource(R.drawable.ic_lucide_square_filled), "Stop", Modifier.size(size / 2))
     }
 }
 
@@ -1285,7 +1313,7 @@ private fun StationNowPlaying(player: MusicPlayer, tuner: StationTuner) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Pill("Up next", { showUpNext = true }, icon = R.drawable.ic_queue)
+                    Pill("Up next", { showUpNext = true }, icon = R.drawable.ic_lucide_list_end)
                 }
             }
         }
