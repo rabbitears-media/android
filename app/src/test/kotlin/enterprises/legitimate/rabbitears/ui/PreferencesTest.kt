@@ -1,6 +1,5 @@
 package enterprises.legitimate.rabbitears.ui
 
-import enterprises.legitimate.rabbitears.api.models.SkipSeconds
 import enterprises.legitimate.rabbitears.ui.AccountRow.Admin
 import enterprises.legitimate.rabbitears.ui.AccountRow.Delete
 import enterprises.legitimate.rabbitears.ui.AccountRow.Leave
@@ -21,54 +20,91 @@ import org.junit.Test
 
 class PreferencesTest {
     @Test
-    fun anAdultSeesEverySectionInTheBoardsOrder() {
+    fun anAdultSeesThreeGroupsEachAlphabetical() {
         assertEquals(
-            listOf(Browsing, Playback, Downloads, ThisPhone, Household, Friends, Account),
-            PreferenceSection.shown(downloads = true, kid = false),
-        )
-    }
-
-    @Test
-    fun aTelevisionHasTheReducedSetAndAKidThereHasBrowsingAndPlayback() {
-        assertEquals(
-            listOf(Browsing, Playback, ThisTv, Household),
-            PreferenceSection.shown(downloads = true, kid = false, tv = true),
+            listOf(
+                listOf(Browsing, Downloads, Playback),
+                listOf(Account, Friends, Household, ThisPhone),
+            ),
+            PreferenceSection.groups(downloads = true, kid = false),
         )
         assertEquals(
-            listOf(Browsing, Playback),
-            PreferenceSection.shown(downloads = true, kid = true, tv = true),
-        )
-    }
-
-    @Test
-    fun theDeviceInUseIsThisDeviceOnAPhoneATabletAndATelevision() {
-        assertEquals("This device", ThisPhone.title)
-        assertEquals("This device", ThisTv.title)
-    }
-
-    @Test
-    fun whatsNewIsFollowedByTroubleshootingForAdultsAndKidsAlike() {
-        assertEquals(listOf(FooterRow.WhatsNew, FooterRow.Troubleshooting), FooterRow.entries)
-        assertEquals("Troubleshooting", FooterRow.Troubleshooting.title)
-    }
-
-    @Test
-    fun aKidSeesBrowsingAndPlaybackAlone() {
-        assertEquals(
-            listOf(Browsing, Playback),
-            PreferenceSection.shown(downloads = true, kid = true),
-        )
-        assertEquals(
-            listOf(Browsing, Playback),
-            PreferenceSection.shown(downloads = false, kid = true),
+            listOf(FooterRow.Troubleshooting, FooterRow.WhatsNew),
+            FooterRow.entries,
         )
     }
 
     @Test
     fun downloadsShowsOnlyWhereTheDeviceKeepsThem() {
         assertEquals(
-            listOf(Browsing, Playback, ThisPhone, Household, Friends, Account),
-            PreferenceSection.shown(downloads = false, kid = false),
+            listOf(
+                listOf(Browsing, Playback),
+                listOf(Account, Friends, Household, ThisPhone),
+            ),
+            PreferenceSection.groups(downloads = false, kid = false),
+        )
+    }
+
+    @Test
+    fun aKidSeesTheirOwnPagesAndAccountAlone() {
+        assertEquals(
+            listOf(listOf(Browsing, Downloads, Playback), listOf(Account)),
+            PreferenceSection.groups(downloads = true, kid = true),
+        )
+        assertEquals(
+            listOf(listOf(Browsing, Playback), listOf(Account)),
+            PreferenceSection.groups(downloads = false, kid = true),
+        )
+    }
+
+    @Test
+    fun aTelevisionHasNoDownloadsOrFriendsAndAKidThereHasAccountAlone() {
+        assertEquals(
+            listOf(listOf(Browsing, Playback), listOf(Account, Household, ThisTv)),
+            PreferenceSection.groups(downloads = true, kid = false, tv = true),
+        )
+        assertEquals(
+            listOf(listOf(Browsing, Playback), listOf(Account)),
+            PreferenceSection.groups(downloads = true, kid = true, tv = true),
+        )
+    }
+
+    @Test
+    fun theDeviceInUseIsNamedForWhatItIs() {
+        assertEquals("This device", ThisPhone.title)
+        assertEquals("This TV", ThisTv.title)
+    }
+
+    /** The server's setting, the adult's own switch (null never chose) and whether it is a kid. */
+    @Test
+    fun theAvatarCardOffersTheSwitchToAdultsWhileTheServerAllowsGravatar() {
+        fun controls(server: Boolean, kid: Boolean, switch: Boolean?) =
+            AvatarControls.of(server, kid, switch)
+
+        for (switch in listOf(true, false, null)) {
+            assertEquals(
+                "server off: no switch, always the colors",
+                AvatarControls(gravatarSwitch = false, colors = true),
+                controls(server = false, kid = false, switch = switch),
+            )
+            assertEquals(
+                "a kid has no switch whatever the server and the field say",
+                AvatarControls(gravatarSwitch = false, colors = true),
+                controls(server = true, kid = true, switch = switch),
+            )
+        }
+        assertEquals(
+            AvatarControls(gravatarSwitch = true, colors = false),
+            controls(server = true, kid = false, switch = true),
+        )
+        assertEquals(
+            "an adult who never chose has it on",
+            AvatarControls(gravatarSwitch = true, colors = false),
+            controls(server = true, kid = false, switch = null),
+        )
+        assertEquals(
+            AvatarControls(gravatarSwitch = true, colors = true),
+            controls(server = true, kid = false, switch = false),
         )
     }
 
@@ -102,42 +138,6 @@ class PreferencesTest {
             listOf(Password, Leave, Admin, Delete),
             AccountRow.shown(visiting = true, admin = true),
         )
-    }
-
-    @Test
-    fun accountSummarizesItsRows() {
-        assertEquals(
-            "Password, PIN, Admin, Delete account",
-            AccountRow.summary(AccountRow.shown(visiting = false, admin = true)),
-        )
-    }
-
-    /** A profile that never chose has Autoplay on and the server's default skip, 10. */
-    @Test
-    fun playbackSummarizesWithTheDefaults() {
-        assertEquals("Autoplay on · 10 s ahead, 10 s back", playbackSummary(null, null, null))
-        assertEquals(
-            "Autoplay off · 30 s ahead, 20 s back",
-            playbackSummary(false, SkipSeconds._30, SkipSeconds._20),
-        )
-    }
-
-    @Test
-    fun browsingSummarizesKidsContentAndHomeRows() {
-        assertEquals(
-            "Kids’ content hidden · 4 Home rows",
-            browsingSummary(hidden = true, homeRows = 4),
-        )
-        assertEquals(
-            "Kids’ content shown · 1 Home row",
-            browsingSummary(hidden = false, homeRows = 1),
-        )
-    }
-
-    /** A kid has no Hide kids' content, so the summary counts Home rows alone. */
-    @Test
-    fun aKidsBrowsingSummarizesHomeRowsAlone() {
-        assertEquals("4 Home rows", browsingSummary(hidden = null, homeRows = 4))
     }
 
     @Test

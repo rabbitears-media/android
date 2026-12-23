@@ -46,11 +46,11 @@ class ProfileMenuTest {
     }
 
     @Test
-    fun aKidOpensPreferencesFromTheProfileMenu() {
+    fun aKidOpensSettingsFromTheProfileMenu() {
         val nav = kid()
         rule.setContent { CompositionLocalProvider(LocalNav provides nav) { ProfileButton() } }
         rule.onNodeWithContentDescription("Profile: Joan").performClick()
-        rule.onNodeWithText("Preferences").performClick()
+        rule.onNodeWithText("Settings").performClick()
         rule.waitForIdle()
         assertEquals(listOf<Route>(Route.Preferences()), nav.stack.toList())
     }

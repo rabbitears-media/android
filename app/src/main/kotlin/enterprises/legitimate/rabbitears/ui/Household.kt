@@ -36,20 +36,14 @@ import enterprises.legitimate.rabbitears.kit.visiting
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.launch
 
-/** Preferences' Household row, for an adult only: the household's name, and offers received. */
+/** The count of offers received that waits beside Settings' Household row; an adult's own only. */
 @Composable
-fun HouseholdEntry() {
+fun HouseholdBadge() {
     val nav = LocalNav.current
     val model = nav.friends
     val tv = LocalTv.current
     if (!tv) FriendsLoad(model)
-    LinkRow(
-        PreferenceSection.Household.title,
-        nav.app.householdName,
-        { if (!nav.app.visiting && !tv) ToAnswer(model.offerBadge) },
-    ) {
-        nav.open(PreferenceSection.Household.route)
-    }
+    if (!nav.app.visiting && !tv) ToAnswer(model.offerBadge)
 }
 
 /**

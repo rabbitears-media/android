@@ -43,7 +43,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import enterprises.legitimate.rabbitears.R
-import enterprises.legitimate.rabbitears.kit.Format
 import enterprises.legitimate.rabbitears.kit.FriendCard
 import enterprises.legitimate.rabbitears.kit.FriendsModel
 import enterprises.legitimate.rabbitears.ui.theme.Palette
@@ -55,22 +54,15 @@ internal fun FriendsLoad(model: FriendsModel) {
     LaunchedEffect(model, LocalNav.current.app.live.household) { model.load() }
 }
 
-/** Preferences' Friends row, for an adult only: the friend count, and requests received. */
+/** The count of requests received that waits beside Settings' Friends row. */
 @Composable
-fun FriendsEntry() {
-    val nav = LocalNav.current
-    val model = nav.friends
+fun FriendsBadge() {
+    val model = LocalNav.current.friends
     FriendsLoad(model)
-    LinkRow(
-        PreferenceSection.Friends.title,
-        Format.plural(model.friends.size, "friend"),
-        { ToAnswer(model.badge) },
-    ) {
-        nav.open(PreferenceSection.Friends.route)
-    }
+    ToAnswer(model.badge)
 }
 
-/** A count of what waits for an answer, beside a Preferences row; none shows nothing. */
+/** A count of what waits for an answer, beside a Settings row; none shows nothing. */
 @Composable
 internal fun ToAnswer(count: Int) {
     if (count > 0)

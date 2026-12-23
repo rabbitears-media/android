@@ -79,7 +79,7 @@ sealed interface Route {
 
     data class StationEditor(val stationId: String? = null) : Route
 
-    /** Preferences' list of sections, or with [section] that section's page. */
+    /** Settings' list of sections, or with [section] that section's page. */
     data class Preferences(val section: PreferenceSection? = null) : Route
 
     /** Account's Password and PIN pages. */
@@ -92,10 +92,10 @@ sealed interface Route {
     /** This phone's Link a TV. */
     data object LinkTV : Route
 
-    /** Preferences' What's new. */
+    /** Settings' What's new. */
     data object WhatsNew : Route
 
-    /** Preferences' Troubleshooting. */
+    /** Settings' Troubleshooting. */
     data object Troubleshooting : Route
 
     /** Tuned in to a movies or TV station; a music station plays in the music player. */
@@ -112,8 +112,8 @@ val Route.isPlayer: Boolean
 fun List<Route>.beneathPlayer(): Route? = lastOrNull { !it.isPlayer }
 
 /**
- * Whether a television never shows [this]: the screens of editing stations, friends, the account,
- * linking a TV and what a device keeps. A phone's Preferences pages are among them.
+ * Whether a television never shows [this]: the screens of editing stations, friends, the account's
+ * password and PIN, linking a TV and what a device keeps. A phone's Settings pages are among them.
  */
 val Route.hiddenOnTv: Boolean
     get() =
@@ -129,7 +129,6 @@ val Route.hiddenOnTv: Boolean
                         PreferenceSection.Downloads,
                         PreferenceSection.ThisPhone,
                         PreferenceSection.Friends,
-                        PreferenceSection.Account,
                     )
             else -> false
         }

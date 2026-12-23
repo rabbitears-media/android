@@ -844,7 +844,7 @@ fun ProfileButton(named: Boolean = false) {
                 open = false
                 scope.launch { nav.switchProfile() }
             }
-            MenuAction("Preferences") {
+            MenuAction("Settings") {
                 open = false
                 nav.open(Route.Preferences())
             }

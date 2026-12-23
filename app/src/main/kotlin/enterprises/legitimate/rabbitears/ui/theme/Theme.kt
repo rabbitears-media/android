@@ -21,6 +21,8 @@ object Palette {
     val onAccent = ground
     val text = Color(0xFFF2F2F7)
     val secondary = Color(0xFFC7C7CC)
+    // Blue marks the first group of Settings' rows.
+    val sky = Color(0xFF7FB0E8)
     val dim = Color(0xFF98989D)
     // Green marks direct play and anything free.
     val ok = Color(0xFF5BD47A)

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -25,6 +26,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -33,9 +35,11 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -51,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import enterprises.legitimate.rabbitears.BuildConfig
 import enterprises.legitimate.rabbitears.R
+import enterprises.legitimate.rabbitears.api.models.Account
 import enterprises.legitimate.rabbitears.api.models.HomeRowSetting
 import enterprises.legitimate.rabbitears.api.models.SkipSeconds
 import enterprises.legitimate.rabbitears.kit.AppError
@@ -68,33 +73,35 @@ import enterprises.legitimate.rabbitears.kit.visiting
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.launch
 
-/** Preferences' sections, in the order the list shows them. */
-enum class PreferenceSection(val title: String) {
-    Browsing("Browsing"),
-    Playback("Playback"),
-    Downloads("Downloads"),
-    ThisPhone("This device"),
-    ThisTv("This device"),
-    Household("Household"),
-    Friends("Friends"),
-    Account("Account");
+/** Settings' pages, each in the group the list rules it into, alphabetical within the group. */
+enum class PreferenceSection(val title: String, val icon: Int) {
+    Browsing("Browsing", R.drawable.ic_lucide_layout_grid),
+    Downloads("Downloads", R.drawable.ic_lucide_download),
+    Playback("Playback", R.drawable.ic_lucide_circle_play),
+    Account("Account", R.drawable.ic_lucide_circle_user_round),
+    Friends("Friends", R.drawable.ic_lucide_users_round),
+    Household("Household", R.drawable.ic_lucide_house),
+    ThisPhone("This device", R.drawable.ic_lucide_monitor_smartphone),
+    ThisTv("This TV", R.drawable.ic_lucide_tv);
 
-    /** Friends is a route of its own; the rest are pages of Preferences. */
+    /** Friends is a route of its own; the rest are pages of Settings. */
     val route: Route
         get() = if (this == Friends) Route.Friends else Route.Preferences(this)
 
     companion object {
         /**
-         * A kid sets only their own browsing and playback; Downloads shows where the device keeps
-         * them. A television has its own This device page, and neither Downloads, Friends nor
-         * Account.
+         * The first two groups of the list: a kid sets only their own pages and Account; a
+         * television has neither Downloads nor Friends, and a kid there lacks This TV as well.
          */
-        fun shown(downloads: Boolean, kid: Boolean, tv: Boolean = false) =
-            when {
-                kid -> listOf(Browsing, Playback)
-                tv -> listOf(Browsing, Playback, ThisTv, Household)
-                else -> entries.filter { (it != Downloads || downloads) && it != ThisTv }
-            }
+        fun groups(downloads: Boolean, kid: Boolean, tv: Boolean = false) =
+            listOf(
+                listOfNotNull(Browsing, Downloads.takeIf { downloads && !tv }, Playback),
+                when {
+                    kid -> listOf(Account)
+                    tv -> listOf(Account, Household, ThisTv)
+                    else -> listOf(Account, Friends, Household, ThisPhone)
+                },
+            )
     }
 }
 
@@ -110,29 +117,18 @@ enum class AccountRow(val title: String) {
         /** A visiting adult may leave in place of setting a PIN; only an admin has Admin. */
         fun shown(visiting: Boolean, admin: Boolean) =
             listOfNotNull(Password, if (visiting) Leave else Pin, Admin.takeIf { admin }, Delete)
-
-        fun summary(rows: List<AccountRow>) = rows.joinToString(", ") { it.title }
     }
 }
 
-/** The rows after the sections, in the order the list shows them. */
-enum class FooterRow(val title: String) {
-    WhatsNew("What’s new"),
-    Troubleshooting("Troubleshooting"),
+/** The list's last group, in the order it shows them. */
+enum class FooterRow(val title: String, val icon: Int, val route: Route) {
+    Troubleshooting(
+        "Troubleshooting",
+        R.drawable.ic_lucide_wrench,
+        Route.Troubleshooting,
+    ),
+    WhatsNew("What’s new", R.drawable.ic_lucide_sparkles, Route.WhatsNew),
 }
-
-/** A profile that never chose has Autoplay on and each skip at the server's default, 10. */
-internal fun playbackSummary(autoplay: Boolean?, forward: SkipSeconds?, back: SkipSeconds?) =
-    "Autoplay ${if (autoplay != false) "on" else "off"} · " +
-        "${Format.skip(forward)} s ahead, ${Format.skip(back)} s back"
-
-/** [homeRows] counts the rows shown; [hidden] is null for a kid, who has no Hide kids' content. */
-internal fun browsingSummary(hidden: Boolean?, homeRows: Int) =
-    listOfNotNull(
-            hidden?.let { if (it) "Kids’ content hidden" else "Kids’ content shown" },
-            Format.plural(homeRows, "Home row"),
-        )
-        .joinToString(" · ")
 
 /** The list of sections, or one section's page. */
 @Composable
@@ -178,103 +174,55 @@ private fun Sections() {
     val app = nav.app
     val profile = app.activeProfile ?: return
     val tv = LocalTv.current
-    val scope = rememberCoroutineScope()
-    var error by remember { mutableStateOf<String?>(null) }
-    val open = { s: PreferenceSection -> nav.open(s.route) }
-    Page("Preferences", error) {
+    Page("Settings", null) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Avatar(profile, 56.dp)
-            Column {
-                Text(profile.name, style = MaterialTheme.typography.titleMedium)
-                if (profile.avatarUrl == null && !app.isKid && !tv)
-                    Text("Color", color = Palette.secondary)
-            }
+            Text(profile.name, style = MaterialTheme.typography.titleMedium)
         }
-        // A Gravatar stands in for the color, which stays stored as it is.
-        if (profile.avatarUrl == null && !app.isKid && !tv)
-            Swatches(profile.color) {
-                scope.launch { error = failure { app.setPreferences(profile, it, null) } }
-            }
-        Column {
-            PreferenceSection.shown(nav.downloads != null, app.isKid, tv).forEach { s ->
-                when (s) {
-                    PreferenceSection.Browsing -> {
-                        val rows = nav.homeRows
-                        LaunchedEffect(rows, app.live.household) { rows.load() }
+        Column(verticalArrangement = Arrangement.spacedBy(if (tv) 24.dp else 28.dp)) {
+            val groups = PreferenceSection.groups(nav.downloads != null, app.isKid, tv)
+            groups.zip(listOf(Palette.sky, Palette.accent)).forEach { (sections, tint) ->
+                GroupCard {
+                    sections.forEachIndexed { i, s ->
                         LinkRow(
                             s.title,
-                            browsingSummary(
-                                (profile.hideKidsContent == true).takeUnless { app.isKid },
-                                rows.rows.count {
-                                    it.enabled &&
-                                        it.kind != HomeRowSetting.Kind.unknown_default_open_api
-                                },
-                            ),
+                            null,
+                            {
+                                when (s) {
+                                    PreferenceSection.Household -> HouseholdBadge()
+                                    PreferenceSection.Friends -> FriendsBadge()
+                                    else -> {}
+                                }
+                                Chevron()
+                            },
+                            icon = s.icon,
+                            iconTint = tint,
+                            divider = i < sections.lastIndex,
                         ) {
-                            open(s)
+                            nav.open(s.route)
                         }
                     }
-                    PreferenceSection.Playback ->
-                        LinkRow(
-                            s.title,
-                            playbackSummary(
-                                profile.autoplay,
-                                profile.skipForwardSeconds,
-                                profile.skipBackSeconds,
-                            ),
-                        ) {
-                            open(s)
-                        }
-                    PreferenceSection.Downloads ->
-                        nav.downloads?.store?.let { store ->
-                            val titles =
-                                store.requests(profile.id).flatMap { it.titles }.distinct().size
-                            LinkRow(
-                                s.title,
-                                "${Format.plural(titles, "title")} · " +
-                                    "${Format.bytes(store.usedBytes)} used",
-                            ) {
-                                open(s)
-                            }
-                        }
-                    PreferenceSection.ThisPhone,
-                    PreferenceSection.ThisTv ->
-                        LinkRow(
-                            s.title,
-                            "Remember profile ${if (app.profileMemory.remember) "on" else "off"}",
-                        ) {
-                            open(s)
-                        }
-                    PreferenceSection.Household -> HouseholdEntry()
-                    PreferenceSection.Friends -> FriendsEntry()
-                    PreferenceSection.Account ->
-                        LinkRow(
-                            s.title,
-                            AccountRow.summary(
-                                AccountRow.shown(app.visiting, app.adminUrl != null),
-                            ),
-                        ) {
-                            open(s)
-                        }
                 }
             }
-        }
-        Column {
-            FooterRow.entries.forEach { row ->
-                when (row) {
-                    FooterRow.WhatsNew ->
-                        LinkRow(
-                            row.title,
-                            null,
-                            { Text(BuildConfig.VERSION_NAME, color = Palette.secondary) },
-                        ) {
-                            nav.open(Route.WhatsNew)
-                        }
-                    FooterRow.Troubleshooting ->
-                        LinkRow(row.title, null) { nav.open(Route.Troubleshooting) }
+            GroupCard {
+                FooterRow.entries.forEachIndexed { i, row ->
+                    LinkRow(
+                        row.title,
+                        null,
+                        {
+                            if (row == FooterRow.WhatsNew)
+                                Text(BuildConfig.VERSION_NAME, color = rowDetail(Palette.dim))
+                            Chevron()
+                        },
+                        icon = row.icon,
+                        iconTint = Palette.secondary,
+                        divider = i < FooterRow.entries.lastIndex,
+                    ) {
+                        nav.open(row.route)
+                    }
                 }
             }
         }
@@ -325,7 +273,39 @@ internal class OpenedLinks {
 
 private val tvOpenedLinks = OpenedLinks()
 
-/** A row that opens a page or a link: its [title], a [detail] under it, and [trailing] after. */
+/** Whether the rows around sit on a [GroupCard], which insets them and rules them apart. */
+private val LocalCard = staticCompositionLocalOf { false }
+
+/** A group of rows on one raised card. */
+@Composable
+internal fun GroupCard(content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    CompositionLocalProvider(LocalCard provides true) {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(Palette.raised, shape)
+                // A television's focused row grows past its card.
+                .then(if (LocalTv.current) Modifier else Modifier.clip(shape)),
+            content = content,
+        )
+    }
+}
+
+/** The mark at the end of a row that opens a page. */
+@Composable
+internal fun Chevron() {
+    Icon(
+        painterResource(R.drawable.ic_lucide_chevron_right),
+        null,
+        Modifier.size(16.dp),
+        tint = rowDetail(Palette.dim),
+    )
+}
+
+/**
+ * A row that opens a page or a link: its [title], a [detail] under it, [trailing] after, and a
+ * Lucide [icon] before it in [iconTint]. [divider] rules it from the row below.
+ */
 @Composable
 internal fun LinkRow(
     title: String,
@@ -334,9 +314,13 @@ internal fun LinkRow(
     enabled: Boolean = true,
     callout: String? = null,
     destructive: Boolean = false,
+    icon: Int? = null,
+    iconTint: Color = Palette.secondary,
+    divider: Boolean = true,
     onClick: () -> Unit,
 ) {
     val tv = LocalTv.current
+    val card = LocalCard.current
     val screen = LocalNav.current.stack.lastOrNull()
     var focused by remember { mutableStateOf(false) }
     // On a television the focused row fills light, under dark text.
@@ -360,11 +344,19 @@ internal fun LinkRow(
                 if (tv) tvOpenedLinks.opened(screen, title)
                 onClick()
             }
-            .padding(vertical = 8.dp, horizontal = if (tv) 14.dp else 0.dp),
+            .padding(vertical = 8.dp, horizontal = if (tv) 14.dp else if (card) 16.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         LitContent(lit) {
+            icon?.let {
+                Icon(
+                    painterResource(it),
+                    null,
+                    Modifier.size(22.dp),
+                    tint = if (lit) Palette.ground else iconTint,
+                )
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     title,
@@ -377,7 +369,11 @@ internal fun LinkRow(
             trailing()
         }
     }
-    HorizontalDivider(color = Palette.divider)
+    if (divider)
+        HorizontalDivider(
+            Modifier.padding(start = if (card) (if (icon != null) 54.dp else 16.dp) else 0.dp),
+            color = Palette.divider,
+        )
 }
 
 /** A group's heading within a section's page. */
@@ -521,6 +517,62 @@ private fun ThisDevicePage(section: PreferenceSection) {
     }
 }
 
+/**
+ * What the avatar card offers: the Gravatar switch to an adult while the server's setting is on,
+ * and the monogram colors whenever no Gravatar picture stands in for them.
+ */
+internal data class AvatarControls(val gravatarSwitch: Boolean, val colors: Boolean) {
+    companion object {
+        fun of(serverGravatar: Boolean, kid: Boolean, useGravatar: Boolean?): AvatarControls {
+            val offered = serverGravatar && !kid
+            return AvatarControls(offered, !(offered && useGravatar != false))
+        }
+    }
+}
+
+/** The avatar and name, the Gravatar switch and the monogram's color, on a card. */
+@Composable
+private fun AvatarCard(profile: Account, error: (String?) -> Unit) {
+    val app = LocalNav.current.app
+    val scope = rememberCoroutineScope()
+    val controls = AvatarControls.of(app.me?.gravatar == true, app.isKid, profile.useGravatar)
+    GroupCard {
+        Row(
+            Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Avatar(profile, 56.dp)
+            Text(profile.name, style = MaterialTheme.typography.titleMedium)
+        }
+        if (controls.gravatarSwitch) {
+            HorizontalDivider(color = Palette.divider)
+            Column(Modifier.padding(horizontal = if (LocalTv.current) 0.dp else 16.dp)) {
+                // The picture comes from the server's reading of Gravatar, so offline it cannot
+                // change.
+                Toggle("Use Gravatar", null, profile.useGravatar != false, !app.offline) {
+                    scope.launch {
+                        error(failure { app.setPreferences(profile, useGravatar = it) })
+                    }
+                }
+            }
+        }
+        if (controls.colors) {
+            HorizontalDivider(color = Palette.divider)
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Monogram color", style = MaterialTheme.typography.titleMedium)
+                Swatches(profile.color) {
+                    scope.launch { error(failure { app.setPreferences(profile, it) }) }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The avatar card; an adult on a phone or a tablet has their account's rows after it. A television
+ * and a kid have the card alone.
+ */
 @Composable
 private fun AccountPage() {
     val nav = LocalNav.current
@@ -529,21 +581,26 @@ private fun AccountPage() {
     val uri = LocalUriHandler.current
     var error by remember { mutableStateOf<String?>(null) }
     val admin = app.adminUrl
-    val chevron: @Composable RowScope.() -> Unit = {
-        Icon(painterResource(R.drawable.ic_lucide_chevron_right), null, tint = Palette.secondary)
-    }
     Page(PreferenceSection.Account.title, error) {
-        Column {
-            AccountRow.shown(app.visiting, admin != null).forEach { row ->
+        AvatarCard(profile) { error = it }
+        if (app.isKid || LocalTv.current) return@Page
+        val rows = AccountRow.shown(app.visiting, admin != null)
+        val kept = rows - AccountRow.Delete
+        GroupCard {
+            kept.forEachIndexed { i, row ->
+                val divider = i < kept.lastIndex
                 when (row) {
                     AccountRow.Password ->
-                        LinkRow(row.title, null, chevron) { nav.open(Route.Password) }
+                        LinkRow(row.title, null, { Chevron() }, divider = divider) {
+                            nav.open(Route.Password)
+                        }
                     AccountRow.Pin ->
                         LinkRow(
                             row.title,
                             "Four digits, asked for when switching to ${profile.name} on any " +
                                 "device.",
-                            chevron,
+                            { Chevron() },
+                            divider = divider,
                         ) {
                             nav.open(Route.Pin)
                         }
@@ -556,16 +613,19 @@ private fun AccountPage() {
                                 Icon(
                                     painterResource(R.drawable.ic_lucide_external_link),
                                     "Opens in the browser",
-                                    tint = Palette.secondary,
+                                    Modifier.size(16.dp),
+                                    tint = rowDetail(Palette.dim),
                                 )
                             },
+                            divider = divider,
                         ) {
                             admin?.let { runCatching { uri.openUri(it) } }
                         }
-                    AccountRow.Delete -> Column(Modifier.padding(top = 16.dp)) { DeleteAccount() }
+                    AccountRow.Delete -> {}
                 }
             }
         }
+        GroupCard { Column(Modifier.padding(16.dp)) { DeleteAccount() } }
     }
 }
 
@@ -698,6 +758,11 @@ internal fun Swatches(selected: String?, onPick: (String) -> Unit) {
             val chosen = hex.equals(selected, ignoreCase = true)
             Row(
                 Modifier.size(44.dp)
+                    .then(
+                        if (LocalTv.current)
+                            Modifier.focusLift(Tv.LIFT_SMALL, CircleShape, false, false)
+                        else Modifier,
+                    )
                     .background(Color(ProfileColors.argb(hex)), CircleShape)
                     .then(
                         if (chosen) Modifier.border(3.dp, Palette.accent, CircleShape)
