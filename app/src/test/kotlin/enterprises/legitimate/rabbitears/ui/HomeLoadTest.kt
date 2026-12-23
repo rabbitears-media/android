@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
 import enterprises.legitimate.rabbitears.kit.ActionQueue
 import enterprises.legitimate.rabbitears.kit.AppModel
 import enterprises.legitimate.rabbitears.kit.CatalogModel
@@ -59,6 +60,24 @@ class HomeLoadTest {
         show(true)
         Thread.sleep(WAIT_MS)
         assertEquals("nothing moved while out of view", 2, asks())
+    }
+
+    @Test
+    fun homeAsksOnceAsItShowsAndAgainEachTimeTheAppComesBack() {
+        val replica = Replica(Files.createTempDirectory("home-load").toFile())
+        val catalog = CatalogModel(server.api(), replica, ActionQueue(replica, server.api()), "1")
+        val nav = Navigator(AppModel(MemoryCredentialStore(), "Pixel", server.http), catalog)
+        rule.setContent {
+            CompositionLocalProvider(LocalNav provides nav, LocalTabShown provides shown) {
+                HomeLoad(nav)
+            }
+        }
+        rule.waitUntil(ASK_MS) { asks() == 1 }
+        Thread.sleep(WAIT_MS)
+        assertEquals("the first start is the showing's own", 1, asks())
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitUntil(ASK_MS) { asks() == 2 }
     }
 
     private companion object {

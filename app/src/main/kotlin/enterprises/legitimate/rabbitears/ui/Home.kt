@@ -269,8 +269,11 @@ fun Home() {
 internal fun HomeLoad(nav: Navigator) {
     var today by remember { mutableStateOf(LocalDate.now()) }
     var starts by remember { mutableIntStateOf(0) }
+    // The first start is the one Home shows on, which its first load already covers; counting it
+    // would load Home twice.
+    var started by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
-        starts++
+        if (started) starts++ else started = true
         today = LocalDate.now()
     }
     val live = nav.app.live
