@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -52,7 +54,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import enterprises.legitimate.rabbitears.BuildConfig
 import enterprises.legitimate.rabbitears.R
 import enterprises.legitimate.rabbitears.api.models.Account
@@ -154,19 +159,61 @@ private suspend fun failure(block: suspend () -> Unit): String? = runCatching {
     .exceptionOrNull()
     ?.let { AppError.from(it).message }
 
+/**
+ * A page of Settings under its [title]. On a television an [aside] stands in a column on its left,
+ * as on the other television apps; elsewhere there is none.
+ */
 @Composable
-internal fun Page(title: String, error: String?, content: @Composable ColumnScope.() -> Unit) {
+internal fun Page(
+    title: String,
+    error: String?,
+    aside: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val tv = LocalTv.current
-    Column(
-        // The scroll clips a focused row's lift at the page's edge, so the page keeps room for it.
-        Modifier.fillMaxSize().tvBleed(tv).verticalScroll(rememberScrollState()).tvSideRoom(tv),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        BackBar("Back")
-        Text(title, style = MaterialTheme.typography.headlineMedium)
-        error?.let { Text(it, color = Palette.accent) }
-        content()
+    val page =
+        @Composable { modifier: Modifier ->
+            Column(
+                // The scroll clips a focused row's lift at the page's edge, so the page keeps room
+                // for it.
+                modifier.tvBleed(tv).verticalScroll(rememberScrollState()).tvSideRoom(tv),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                BackBar("Back")
+                Text(title, style = MaterialTheme.typography.headlineMedium)
+                error?.let { Text(it, color = Palette.accent) }
+                content()
+            }
+        }
+    if (!tv || aside == null) return page(Modifier.fillMaxSize())
+    // The Apple TV app's Settings, its points halved to dp.
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(45.dp)) {
+        Column(
+            Modifier.width(310.dp).padding(top = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            content = aside,
+        )
+        page(Modifier.weight(1f).fillMaxHeight())
     }
+}
+
+/** A television page's left column: the profile's avatar, large, over their name. */
+@Composable
+internal fun ProfileAside(profile: Account) {
+    Avatar(profile, 140.dp)
+    Text(
+        profile.name,
+        fontSize = 22.sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+    )
+}
+
+/** A television page's left column for a page that is not the profile's: its own glyph. */
+@Composable
+internal fun GlyphAside(icon: Int) {
+    Icon(painterResource(icon), null, Modifier.size(100.dp), tint = Palette.secondary)
 }
 
 @Composable
@@ -175,14 +222,15 @@ private fun Sections() {
     val app = nav.app
     val profile = app.activeProfile ?: return
     val tv = LocalTv.current
-    Page("Settings", null) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Avatar(profile, 56.dp)
-            Text(profile.name, style = MaterialTheme.typography.titleMedium)
-        }
+    Page("Settings", null, aside = { ProfileAside(profile) }) {
+        if (!tv)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Avatar(profile, 56.dp)
+                Text(profile.name, style = MaterialTheme.typography.titleMedium)
+            }
         Column(verticalArrangement = Arrangement.spacedBy(if (tv) 24.dp else 28.dp)) {
             val groups = PreferenceSection.groups(nav.downloads != null, app.isKid, tv)
             groups.zip(listOf(Palette.sky, Palette.accent)).forEach { (sections, tint) ->
@@ -531,23 +579,28 @@ internal data class AvatarControls(val gravatarSwitch: Boolean, val colors: Bool
     }
 }
 
-/** The avatar and name, the Gravatar switch and the monogram's color, on a card. */
+/**
+ * The avatar and name, the Gravatar switch and the monogram's color, on a card. A television has
+ * the avatar and name in the page's left column instead.
+ */
 @Composable
 private fun AvatarCard(profile: Account, error: (String?) -> Unit) {
     val app = LocalNav.current.app
+    val tv = LocalTv.current
     val scope = rememberCoroutineScope()
     val controls = AvatarControls.of(app.me?.gravatar == true, app.isKid, profile.useGravatar)
     GroupCard {
-        Row(
-            Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Avatar(profile, 56.dp)
-            Text(profile.name, style = MaterialTheme.typography.titleMedium)
-        }
+        if (!tv)
+            Row(
+                Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Avatar(profile, 56.dp)
+                Text(profile.name, style = MaterialTheme.typography.titleMedium)
+            }
         if (controls.gravatarSwitch) {
-            HorizontalDivider(color = Palette.divider)
+            if (!tv) HorizontalDivider(color = Palette.divider)
             Column(Modifier.padding(horizontal = if (LocalTv.current) 0.dp else 16.dp)) {
                 // The picture comes from the server's reading of Gravatar, so offline it cannot
                 // change.
@@ -559,7 +612,7 @@ private fun AvatarCard(profile: Account, error: (String?) -> Unit) {
             }
         }
         if (controls.colors) {
-            HorizontalDivider(color = Palette.divider)
+            if (!tv || controls.gravatarSwitch) HorizontalDivider(color = Palette.divider)
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Monogram color", style = MaterialTheme.typography.titleMedium)
                 Swatches(profile.color) {
@@ -582,7 +635,7 @@ private fun AccountPage() {
     val uri = LocalUriHandler.current
     var error by remember { mutableStateOf<String?>(null) }
     val admin = app.adminUrl
-    Page(PreferenceSection.Account.title, error) {
+    Page(PreferenceSection.Account.title, error, aside = { ProfileAside(profile) }) {
         AvatarCard(profile) { error = it }
         if (app.isKid || LocalTv.current) return@Page
         val rows = AccountRow.shown(app.visiting, admin != null)
