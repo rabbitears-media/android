@@ -1,6 +1,5 @@
 package enterprises.legitimate.rabbitears.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -8,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
@@ -17,40 +17,26 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import enterprises.legitimate.rabbitears.R
 import enterprises.legitimate.rabbitears.kit.WatchStatus
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 
 /** Unwatched is a full dot, partial a ring with its left half filled, watched a bare ring. */
 @Composable
 fun StatusGlyph(status: WatchStatus, size: Dp, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(size)) {
-        val edge = this.size.minDimension
-        if (status == WatchStatus.Unwatched) {
-            drawCircle(Palette.accent, edge / 2)
-            return@Canvas
+    val glyph =
+        when (status) {
+            WatchStatus.Unwatched -> R.drawable.ic_lucide_circle_filled
+            WatchStatus.Partial -> R.drawable.ic_lucide_contrast_filled_mirrored
+            WatchStatus.Watched -> R.drawable.ic_lucide_circle
         }
-        val stroke = edge * 0.14f
-        val diameter = edge - stroke
-        val topLeft = Offset(stroke / 2, stroke / 2)
-        drawCircle(Palette.accent, diameter / 2, style = Stroke(stroke))
-        if (status == WatchStatus.Partial)
-            drawArc(
-                Palette.accent,
-                90f,
-                180f,
-                true,
-                topLeft = topLeft,
-                size = Size(diameter, diameter),
-            )
-    }
+    Icon(painterResource(glyph), null, modifier.size(size), tint = Palette.accent)
 }
 
 /** The mark in a tile's or row's top corner: nothing once watched. */

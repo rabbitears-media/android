@@ -11,7 +11,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,10 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
@@ -232,33 +227,29 @@ internal fun LaunchMark(spinning: Boolean, done: Boolean, diameter: Dp = 16.dp) 
     val turn by
         rememberInfiniteTransition("spinner")
             .animateFloat(0f, 360f, infiniteRepeatable(tween(800, easing = LinearEasing)), "turn")
-    Canvas(Modifier.size(diameter)) {
-        val line = 1.5.dp.toPx()
-        drawCircle(Palette.tonal, style = Stroke(line))
+    Box(Modifier.size(diameter)) {
+        Icon(
+            painterResource(R.drawable.ic_lucide_circle),
+            null,
+            Modifier.fillMaxSize(),
+            Palette.tonal,
+        )
         if (spin > 0f)
-            drawArc(
+            Icon(
+                painterResource(R.drawable.ic_lucide_loader_circle),
+                null,
+                Modifier.fillMaxSize().graphicsLayer {
+                    rotationZ = turn
+                    alpha = spin
+                },
                 Palette.accent,
-                turn,
-                180f,
-                false,
-                alpha = spin,
-                style = Stroke(line, cap = StrokeCap.Round),
             )
-        if (tick > 0f) {
-            drawCircle(Palette.accent, alpha = tick)
-            val s = size.width / 16
-            val check =
-                Path().apply {
-                    moveTo(4.5f * s, 8.2f * s)
-                    lineTo(7f * s, 10.7f * s)
-                    lineTo(11.5f * s, 5.8f * s)
-                }
-            drawPath(
-                check,
-                Palette.ground,
-                alpha = tick,
-                style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        if (tick > 0f)
+            Icon(
+                painterResource(R.drawable.ic_lucide_circle_check),
+                null,
+                Modifier.fillMaxSize().alpha(tick),
+                Palette.accent,
             )
-        }
     }
 }
