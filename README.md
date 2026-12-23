@@ -11,6 +11,10 @@ a self-hosted open-source media server, for phones and tablets.
   VERSION=<server version>` replaces it with another release's and
   regenerates `api`; `make lint` fails when the two disagree.
 - Unit tests run on the JVM, with no emulator.
+- Credits lists the open-source packages the app ships. The AboutLibraries
+  Gradle plugin writes them at build from the app's dependencies, plus
+  Lucide, which `app/aboutlibraries/` adds and which must match the version
+  in `app/lucide-icons.json`.
 - `make sim` installs the debug build on every Android Virtual Device,
   starting each stopped one with a window for it and stopping it again
   after. `make run` installs it on the running emulator or an attached

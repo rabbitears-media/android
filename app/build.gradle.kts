@@ -1,8 +1,11 @@
+import com.mikepenz.aboutlibraries.plugin.DuplicateMode
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("com.ncorti.ktfmt.gradle")
+    id("com.mikepenz.aboutlibraries.plugin.android")
 }
 
 android {
@@ -82,6 +85,13 @@ android {
 }
 
 ktfmt { kotlinLangStyle() }
+
+// Credits' open-source list is written at build into res/raw/aboutlibraries.json from the
+// dependencies the app ships, plus what app/aboutlibraries/ adds that Gradle does not see.
+aboutLibraries {
+    collect { configPath = file("aboutlibraries") }
+    library { duplicationMode = DuplicateMode.MERGE }
+}
 
 /** Copies `changelog-android.json` from the repository's root into the app's assets. */
 abstract class BundleChangelog : DefaultTask() {

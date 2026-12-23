@@ -5,4 +5,5 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization") version "2.4.21" apply false
     id("com.ncorti.ktfmt.gradle") version "0.28.0" apply false
     id("org.openapi.generator") version "7.27.0" apply false
+    id("com.mikepenz.aboutlibraries.plugin.android") version "15.3.0" apply false
 }
