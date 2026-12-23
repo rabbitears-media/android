@@ -1,5 +1,13 @@
 [
   {
+    "date": "2026-12-23",
+    "changes": [
+      "Preferences is now Settings, in three groups: Browsing, Downloads and Playback; Account, Friends, Household and This device; Credits, Troubleshooting and What’s new.",
+      "Account holds your picture: Use Gravatar when the server offers it, otherwise a Monogram color. Kids pick their own color, and TV has Account too.",
+      "Credits lists the services the server uses and every open-source package the app ships, each with its license."
+    ]
+  },
+  {
     "date": "2026-12-22",
     "changes": [
       "Icons are redrawn in one consistent style, and match across apps."
