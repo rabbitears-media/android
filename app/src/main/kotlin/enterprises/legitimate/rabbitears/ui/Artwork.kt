@@ -182,15 +182,15 @@ internal const val IMAGE_FADE_MS = 200
 private val PlaceholderKind.icon: Int
     get() =
         when (this) {
-            PlaceholderKind.Movie -> R.drawable.ph_movie
-            PlaceholderKind.Show -> R.drawable.ph_show
-            PlaceholderKind.Album -> R.drawable.ph_album
-            PlaceholderKind.Artist -> R.drawable.ph_artist
-            PlaceholderKind.Song -> R.drawable.ph_song
-            PlaceholderKind.Channel -> R.drawable.ph_channel
-            PlaceholderKind.Video -> R.drawable.ph_video
-            PlaceholderKind.Playlist -> R.drawable.ph_playlist
-            PlaceholderKind.Station -> R.drawable.ph_station
-            PlaceholderKind.Collection -> R.drawable.ph_collection
-            PlaceholderKind.Person -> R.drawable.ph_person
+            PlaceholderKind.Movie -> R.drawable.ic_lucide_film
+            PlaceholderKind.Show -> R.drawable.ic_lucide_tv
+            PlaceholderKind.Album -> R.drawable.ic_lucide_disc
+            PlaceholderKind.Artist -> R.drawable.ic_lucide_mic_vocal
+            PlaceholderKind.Song -> R.drawable.ic_lucide_eighth_note
+            PlaceholderKind.Channel -> R.drawable.ic_lucide_tv_minimal_play
+            PlaceholderKind.Video -> R.drawable.ic_lucide_square_play
+            PlaceholderKind.Playlist -> R.drawable.ic_lucide_list_music
+            PlaceholderKind.Station -> R.drawable.ic_lucide_radio
+            PlaceholderKind.Collection -> R.drawable.ic_lucide_layers
+            PlaceholderKind.Person -> R.drawable.ic_lucide_user
         }
