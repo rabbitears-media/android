@@ -2,6 +2,8 @@ package enterprises.legitimate.rabbitears.ui
 
 import android.content.Context
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorGroup
+import androidx.compose.ui.graphics.vector.VectorNode
 import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.res.vectorResource
 import androidx.test.core.app.ApplicationProvider
@@ -25,15 +27,23 @@ class LucideIconsTest {
         for (icon in icons) {
             val vector = ImageVector.vectorResource(null, res, icon.getInt(null))
             assertEquals(icon.name, 24f, vector.viewportWidth)
-            val nodes = vector.root.toList()
-            val paths = nodes.filterIsInstance<VectorPath>()
-            assertEquals(icon.name, nodes.size, paths.size)
+            val paths = vector.root.paths()
+            assertTrue(icon.name, paths.isNotEmpty())
             for (path in paths) {
                 assertTrue(icon.name, path.pathData.isNotEmpty())
                 assertTrue(icon.name, path.stroke != null)
-                assertNull(icon.name, path.fill)
                 assertEquals(icon.name, 2f, path.strokeLineWidth)
+                if (!icon.name.contains("_filled")) assertNull(icon.name, path.fill)
             }
+            if (icon.name.contains("_filled")) assertTrue(icon.name, paths.any { it.fill != null })
         }
     }
+
+    private fun VectorGroup.paths(): List<VectorPath> =
+        flatMap { node: VectorNode ->
+            when (node) {
+                is VectorGroup -> node.paths()
+                is VectorPath -> listOf(node)
+            }
+        }
 }

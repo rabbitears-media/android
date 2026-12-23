@@ -26,6 +26,78 @@ class PathDataTest(unittest.TestCase):
                 self.assertEqual(li.path_data(ET.fromstring(svg)), path)
 
 
+def svg(body):
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
+        ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+        f"{body}</svg>"
+    )
+
+
+def paths(xml):
+    """The generated drawable's <path> elements, each as its attributes."""
+    ns = "{http://schemas.android.com/apk/res/android}"
+    root = ET.fromstring(xml)
+    return [{k.removeprefix(ns): v for k, v in e.attrib.items()} for e in root.iter("path")]
+
+
+class FilledTest(unittest.TestCase):
+    LOCK = svg(
+        '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>'
+        '<path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
+    )
+    SKIP = svg(
+        '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/>'
+        '<polyline points="3 3 9 9"/><path d="M5 5a2 2 0 0 1 3 -1z"/>'
+    )
+    CONTRAST = svg('<circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/>')
+
+    def test_outline_form_fills_nothing(self):
+        for p in paths(li.drawable(self.LOCK, "1.0.0")):
+            self.assertNotIn("fillColor", p)
+
+    def test_filled_fills_closed_shapes_and_keeps_their_stroke(self):
+        body, shackle = paths(li.drawable(self.LOCK, "1.0.0", filled=True))
+        self.assertEqual(body["fillColor"], "#FFFFFFFF")
+        self.assertEqual(body["strokeColor"], "#FFFFFFFF")
+        self.assertNotIn("fillColor", shackle)
+
+    def test_filled_leaves_lines_polylines_and_open_paths_stroked(self):
+        polygon, line, polyline, closed_path = paths(li.drawable(self.SKIP, "1.0.0", filled=True))
+        self.assertIn("fillColor", polygon)
+        self.assertNotIn("fillColor", line)
+        self.assertNotIn("fillColor", polyline)
+        self.assertIn("fillColor", closed_path)
+
+    def test_filled_leaves_the_outline_that_encloses_another_closed_shape(self):
+        circle, half = paths(li.drawable(self.CONTRAST, "1.0.0", filled=True))
+        self.assertNotIn("fillColor", circle)
+        self.assertIn("fillColor", half)
+
+    def test_mirrored_flips_every_path_about_the_vertical_middle(self):
+        xml = li.drawable(self.CONTRAST, "1.0.0", mirrored=True)
+        group = ET.fromstring(xml).find("group")
+        ns = "{http://schemas.android.com/apk/res/android}"
+        self.assertEqual((group.get(ns + "pivotX"), group.get(ns + "scaleX")), ("12", "-1"))
+        self.assertEqual(len(group.findall("path")), 2)
+        self.assertIsNone(ET.fromstring(li.drawable(self.CONTRAST, "1.0.0")).find("group"))
+
+    def test_entries_name_their_forms(self):
+        self.assertEqual(li.parse("play"), ("play", False, False))
+        self.assertEqual(li.parse("play:filled"), ("play", True, False))
+        self.assertEqual(li.parse("contrast:filled:mirrored"), ("contrast", True, True))
+        self.assertEqual(li.file_name("play"), "ic_lucide_play.xml")
+        self.assertEqual(li.file_name("play:filled"), "ic_lucide_play_filled.xml")
+        self.assertEqual(
+            li.file_name("contrast:filled:mirrored"), "ic_lucide_contrast_filled_mirrored.xml"
+        )
+
+    def test_rejects_unknown_or_misordered_forms(self):
+        for entry in ("play:solid", "contrast:mirrored:filled", "play:filled:filled"):
+            with self.subTest(entry), self.assertRaises(ValueError):
+                li.parse(entry)
+
+
 class CheckTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -55,6 +127,30 @@ class CheckTest(unittest.TestCase):
                 "ic_lucide_wrench.xml is not in the list; run make icons",
             ],
         )
+
+    def test_a_form_is_listed_beside_its_outline_and_checked_apart(self):
+        self.listing.write_text(
+            json.dumps({"version": "1.0.0", "icons": ["house", "house:filled", "tv"]})
+        )
+        (self.drawable / "ic_lucide_house.xml").touch()
+        (self.drawable / "ic_lucide_tv.xml").touch()
+        self.assertEqual(
+            self.problems(),
+            ["missing ic_lucide_house_filled.xml for listed icon house:filled; run make icons"],
+        )
+        (self.drawable / "ic_lucide_house_filled.xml").touch()
+        src = self.root / "src/Home.kt"
+        src.parent.mkdir()
+        src.write_text("R.drawable.ic_lucide_house_filled R.drawable.ic_lucide_tv")
+        self.assertEqual(self.problems(unused=True), ["house is listed but unused"])
+
+    def test_fails_on_an_unsorted_list_and_on_a_bad_form(self):
+        self.listing.write_text(
+            json.dumps({"version": "1.0.0", "icons": ["tv", "house:solid", "house"]})
+        )
+        found = self.problems()
+        self.assertIn("lucide-icons.json: icons must be sorted and unique", found)
+        self.assertTrue(any("house:solid" in f for f in found), found)
 
     def test_unused_rule_is_off_by_default(self):
         (self.drawable / "ic_lucide_house.xml").touch()
