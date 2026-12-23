@@ -20,7 +20,7 @@ CREATE TABLE server_info (id INTEGER, name TEXT, metadata_source TEXT, metadata_
 CREATE TABLE collection (id BLOB, tmdb_id INTEGER, name TEXT, overview TEXT, poster_path TEXT, backdrop_path TEXT, created_at INTEGER, modified_at INTEGER, PRIMARY KEY (id));
 CREATE TABLE collection_movie (collection_id BLOB, item_id BLOB, PRIMARY KEY (collection_id, item_id));
 CREATE TABLE household (id BLOB, name TEXT, adult_id BLOB, created_at INTEGER, modified_at INTEGER, created_by BLOB, modified_by BLOB, PRIMARY KEY (id));
-CREATE TABLE account (id BLOB, kind TEXT, email TEXT COLLATE NOCASE, name TEXT, is_admin INTEGER, household_id BLOB, birthday TEXT, filter_mode TEXT, movie_ceiling TEXT, tv_ceiling TEXT, revoked_at INTEGER, created_at INTEGER, modified_at INTEGER, created_by BLOB, modified_by BLOB, hide_kids_content INTEGER, color TEXT, no_autoplay INTEGER, skip_forward_seconds INTEGER, skip_back_seconds INTEGER, audio_language TEXT, subtitle_language TEXT, has_pin, pending, PRIMARY KEY (id));
+CREATE TABLE account (id BLOB, kind TEXT, email TEXT COLLATE NOCASE, name TEXT, is_admin INTEGER, household_id BLOB, birthday TEXT, filter_mode TEXT, movie_ceiling TEXT, tv_ceiling TEXT, revoked_at INTEGER, created_at INTEGER, modified_at INTEGER, created_by BLOB, modified_by BLOB, hide_kids_content INTEGER, color TEXT, no_autoplay INTEGER, no_gravatar INTEGER, skip_forward_seconds INTEGER, skip_back_seconds INTEGER, audio_language TEXT, subtitle_language TEXT, has_pin, pending, PRIMARY KEY (id));
 CREATE TABLE account_card (id BLOB, name TEXT, kind TEXT, color TEXT, household_id BLOB, revoked_at INTEGER, pending, PRIMARY KEY (id));
 CREATE TABLE friend_card (id BLOB, email TEXT COLLATE NOCASE, PRIMARY KEY (id));
 CREATE TABLE account_visible (profile_id BLOB, account_id BLOB, PRIMARY KEY (profile_id, account_id));
@@ -410,7 +410,7 @@ CREATE VIEW playlist_row AS WITH e AS (SELECT id, rank, item_id, collection_id, 
 		FROM x CROSS JOIN playlist_entry pe ON pe.id = x.entry_id WHERE (x.edition_id IS NULL OR EXISTS (SELECT 1 FROM edition_file vf WHERE vf.edition_id = x.edition_id))
 /* playlist_row(playlist_id,seq,entry_id,item_id,edition_id,runtime_ms) */;
 CREATE VIEW profile_playlist AS SELECT a.account_id, p.id AS playlist_id FROM profile_audience a CROSS JOIN playlist p
-	WHERE NOT p.station_owned AND (p.account_id = a.account_id
+	WHERE NOT p.station_owned AND (p.owner_id = a.account_id
 		OR p.id IN (SELECT r.playlist_id FROM playlist_reach r WHERE r.account_id = a.account_id) AND (a.mode = 0 OR EXISTS (
 			SELECT 1 FROM playlist_row x CROSS JOIN item ON item.id = x.item_id WHERE x.playlist_id = p.id AND (a.mode = 0 OR a.mode = 2 AND NOT EXISTS (SELECT 1 FROM item vr WHERE vr.id = COALESCE((SELECT vp.parent_id FROM item vp WHERE vp.id = item.parent_id), item.parent_id, item.id)
 		AND COALESCE(vr.audience = 'kids', vr.kind = 'movie' AND (SELECT vm.content_rating FROM item_shown vm WHERE vm.item_id = vr.id) IN ('G')
@@ -431,7 +431,7 @@ CREATE VIEW profile_playlist AS SELECT a.account_id, p.id AS playlist_id FROM pr
 	END END))))
 /* profile_playlist(account_id,playlist_id) */;
 CREATE VIEW profile_station AS SELECT a.account_id, s.id AS station_id FROM profile_audience a CROSS JOIN station s
-	WHERE  (s.account_id = a.account_id OR s.visibility = 'server' OR s.visibility = 'household' AND s.household_id = (SELECT household_id FROM replica_meta)) AND (a.browse_mode = 0 OR
+	WHERE  (s.owner_id = a.account_id OR s.visibility = 'server' OR s.visibility = 'household' AND s.owner_household_id = (SELECT household_id FROM replica_meta)) AND (a.browse_mode = 0 OR
 		(SELECT (seen = total OR a.browse_mode = 2 AND seen > 0) FROM (SELECT COUNT(*) AS total, COALESCE(SUM((a.browse_mode = 0 OR a.browse_mode = 2 AND NOT EXISTS (SELECT 1 FROM item vr WHERE vr.id = COALESCE((SELECT vp.parent_id FROM item vp WHERE vp.id = item.parent_id), item.parent_id, item.id)
 		AND COALESCE(vr.audience = 'kids', vr.kind = 'movie' AND (SELECT vm.content_rating FROM item_shown vm WHERE vm.item_id = vr.id) IN ('G')
 			OR vr.kind = 'show' AND (SELECT vm.content_rating FROM item_shown vm WHERE vm.item_id = vr.id) IN ('TV-Y','TV-Y7','TV-G')) = 1) OR a.browse_mode = 1 AND CASE (SELECT vl.kind FROM library vl WHERE vl.id = item.library_id)
@@ -560,3 +560,19 @@ CREATE INDEX station_time_station ON station_time(station_id);
 CREATE INDEX watch_state_edition ON watch_state(edition_id);
 CREATE INDEX watch_state_item ON watch_state(item_id);
 CREATE INDEX watch_state_recent ON watch_state(account_id, last_played_at);
+CREATE INDEX account_email ON account (email);
+CREATE INDEX chapter_media_file_id_position ON chapter (media_file_id, position);
+CREATE INDEX collection_tmdb_id ON collection (tmdb_id);
+CREATE INDEX cover_playlist_id ON cover (playlist_id);
+CREATE INDEX cover_station_id ON cover (station_id);
+CREATE INDEX credit_item_id_kind_position ON credit (item_id, kind, position);
+CREATE INDEX friend_request_from_id_email ON friend_request (from_id, email);
+CREATE INDEX genre_name ON genre (name);
+CREATE INDEX genre_tmdb_id ON genre (tmdb_id);
+CREATE INDEX household_adult_id ON household (adult_id);
+CREATE INDEX library_name ON library (name);
+CREATE INDEX occasion_name ON occasion (name);
+CREATE INDEX person_tmdb_id ON person (tmdb_id);
+CREATE INDEX profile_offer_profile_id_household_id_email ON profile_offer (profile_id, household_id, email);
+CREATE INDEX smart_list_playlist_id ON smart_list (playlist_id);
+CREATE INDEX track_media_file_id_stream_index ON track (media_file_id, stream_index);
