@@ -14,6 +14,9 @@ import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 
 @Serializable
 enum class TitleState {
@@ -556,6 +559,17 @@ class DownloadStore(
             setOf(TitleState.Pending, TitleState.WaitingForWifi, TitleState.WaitingForDataSaver)
         val WAITING = NETWORK + TitleState.WaitingForSpace
         val json = Serializer.kotlinxSerializationJson
+
+        /**
+         * A Me this device kept. One kept before server 0.58.0 made requests and gravatar required
+         * lacks both, and reads them as false until the server answers.
+         */
+        fun decodeMe(text: String): Me {
+            val kept = json.parseToJsonElement(text).jsonObject
+            val before058 =
+                mapOf("requests" to JsonPrimitive(false), "gravatar" to JsonPrimitive(false))
+            return json.decodeFromJsonElement(Me.serializer(), JsonObject(before058 + kept))
+        }
 
         /** One thread for every store's writes, which wait their turn. */
         private val WRITER = Executors.newSingleThreadExecutor {

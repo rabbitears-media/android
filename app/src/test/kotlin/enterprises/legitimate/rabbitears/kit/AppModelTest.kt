@@ -790,6 +790,38 @@ class AppModelTest {
         assertEquals("nothing is copied into the replica", emptyList<String>(), replica.kept())
     }
 
+    /** A Me kept before server 0.58.0, which made requests and gravatar required, has neither. */
+    private fun keptBefore058(me: String) =
+        me.replace(""""requests":false,"gravatar":false,""", "").also {
+            assertFalse("gravatar" in it)
+        }
+
+    @Test
+    fun theDownloadsMeKeptBeforeServer058OpensOfflineWithoutDiscoverOrGravatar() = runBlocking {
+        val downloads = downloaded()
+        stored(Json.me(3, mom, joan))
+        downloads.setMe(keptBefore058(Json.me(3, mom, joan)))
+        val app = relaunchOffline(downloads)
+        assertEquals(Phase.Browsing, app.phase)
+        assertTrue(app.offline)
+        assertEquals("Joan", app.activeProfile?.name)
+        assertEquals(false, app.me?.requests)
+        assertEquals(false, app.me?.gravatar)
+    }
+
+    @Test
+    fun theReplicasMeKeptBeforeServer058OpensOfflineWithoutDiscoverOrGravatar() = runBlocking {
+        val downloads = downloaded()
+        stored(Json.me(3, mom, joan))
+        replica.keepMe(keptBefore058(Json.me(3, mom, joan)), "http://192.168.1.20:8477")
+        val app = relaunchOffline(downloads)
+        assertEquals(Phase.Browsing, app.phase)
+        assertTrue(app.offline)
+        assertEquals("Joan", app.activeProfile?.name)
+        assertEquals(false, app.me?.requests)
+        assertEquals(false, app.me?.gravatar)
+    }
+
     @Test
     fun aKidWhoSwitchedFromAPinAdultNeverReopensAsTheAdultOffline() = runBlocking {
         val downloads = downloaded()

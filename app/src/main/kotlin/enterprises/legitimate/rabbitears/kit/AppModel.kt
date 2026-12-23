@@ -369,7 +369,7 @@ class AppModel(
         val key = store.server?.let(::keptMe) ?: return null
         val kept = withContext(keeping) { replica.kept(key) } ?: return null
         return runCatching {
-            DownloadStore.json.decodeFromString(Me.serializer(), kept.decodeToString())
+            DownloadStore.decodeMe(kept.decodeToString())
         }
             .getOrNull()
     }
@@ -439,9 +439,8 @@ class AppModel(
         if (!hasDownloads() && replica.isEmpty) return false
         val me =
             // Only for installs not online since the replica arrived, which kept no Me in it.
-            downloads?.state?.me?.let {
-                runCatching { DownloadStore.json.decodeFromString(Me.serializer(), it) }.getOrNull()
-            } ?: return false
+            downloads?.state?.me?.let { runCatching { DownloadStore.decodeMe(it) }.getOrNull() }
+                ?: return false
         this.api = api
         this.me = me
         offline = true

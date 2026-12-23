@@ -174,7 +174,7 @@ class RabbitEarsApp : Application() {
     fun householdForDownloads(): Me? =
         app.me
             ?: downloads.store.state.me?.let {
-                runCatching { DownloadStore.json.decodeFromString(Me.serializer(), it) }.getOrNull()
+                runCatching { DownloadStore.decodeMe(it) }.getOrNull()
             }
 
     fun startPlaybackService() {
