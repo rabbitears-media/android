@@ -41,17 +41,17 @@ class TroubleshootingTest {
         assertEquals(
             "This removes the library and artwork kept on this phone and loads them again from " +
                 "your server, which can take a few minutes. You stay signed in, and your " +
-                "downloads and preferences stay.",
+                "downloads and settings stay.",
             Clearing.Cache.body("phone", unsent = 0),
         )
         assertEquals(
             "This also removes every download on this phone. You stay signed in, and your " +
-                "preferences stay.",
+                "settings stay.",
             Clearing.All.body("phone", unsent = 0),
         )
         assertEquals(
             "This removes everything Rabbit Ears keeps on this tablet, downloads and " +
-                "preferences included, and signs out.",
+                "settings included, and signs out.",
             Clearing.Reset.body("tablet", unsent = 0),
         )
         assertEquals(listOf("Clear", "Clear all", "Reset"), Clearing.entries.map { it.button })
@@ -80,7 +80,7 @@ class TroubleshootingTest {
             Clearing.All.detail(sizes, offline = false),
         )
         assertEquals(
-            "Library 12.0 MB · Artwork 3.4 MB · Downloads 5.6 GB · Preferences",
+            "Library 12.0 MB · Artwork 3.4 MB · Downloads 5.6 GB · Settings",
             Clearing.Reset.detail(sizes, offline = false),
         )
     }
@@ -108,7 +108,7 @@ class TroubleshootingTest {
             Clearing.All.detail(sizes, offline = true),
         )
         assertEquals(
-            "Library 12.0 MB · Artwork 3.4 MB · Downloads 5.6 GB · Preferences",
+            "Library 12.0 MB · Artwork 3.4 MB · Downloads 5.6 GB · Settings",
             Clearing.Reset.detail(sizes, offline = true),
         )
     }

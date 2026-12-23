@@ -37,13 +37,13 @@ enum class Clearing(val button: String) {
                 Cache ->
                     "This removes the library and artwork kept on this $device and loads them " +
                         "again from your server, which can take a few minutes. You stay signed " +
-                        "in, and your downloads and preferences stay."
+                        "in, and your downloads and settings stay."
                 All ->
                     "This also removes every download on this $device. You stay signed in, and " +
-                        "your preferences stay."
+                        "your settings stay."
                 Reset ->
                     "This removes everything Rabbit Ears keeps on this $device, downloads and " +
-                        "preferences included, and signs out."
+                        "settings included, and signs out."
             }
         if (unsent == 0) return what
         val lost =
@@ -65,7 +65,7 @@ enum class Clearing(val button: String) {
                 Reset ->
                     "Library ${Format.bytes(sizes.library)} · Artwork " +
                         "${Format.bytes(sizes.artwork)} · Downloads " +
-                        "${Format.bytes(sizes.downloads)} · Preferences"
+                        "${Format.bytes(sizes.downloads)} · Settings"
             }
 
     /** The row's warning line, shown beside its detail. */
