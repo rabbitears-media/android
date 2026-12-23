@@ -813,12 +813,14 @@ class AppModel(
     /**
      * Saves a profile's color, as the server's uppercase hex, its Autoplay, its skip amounts or,
      * for an adult's own, whether kids' content is hidden: here at once, offline too, and queued.
-     * Then reads the household again so every avatar shows it.
+     * An adult's own [useGravatar] is the server's to apply, so it needs the server. Then reads the
+     * household again so every avatar shows it.
      */
     suspend fun setPreferences(
         profile: Account,
         color: String? = null,
         hideKidsContent: Boolean? = null,
+        useGravatar: Boolean? = null,
         autoplay: Boolean? = null,
         skipForward: SkipSeconds? = null,
         skipBack: SkipSeconds? = null,
@@ -832,6 +834,7 @@ class AppModel(
                 ProfilePreferences(
                     color = color?.uppercase(),
                     hideKidsContent = hideKidsContent,
+                    useGravatar = useGravatar,
                     autoplay = autoplay,
                     skipForwardSeconds = skipForward,
                     skipBackSeconds = skipBack,
