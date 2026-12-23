@@ -11,6 +11,8 @@
     "circle",
     "circle-arrow-down",
     "circle-check",
+    "circle-play",
+    "circle-user-round",
     "circle:filled",
     "contrast:filled:mirrored",
     "delete",
@@ -23,6 +25,7 @@
     "film",
     "house",
     "layers",
+    "layout-grid",
     "list-end",
     "list-filter",
     "list-music",
@@ -32,6 +35,7 @@
     "lock:filled",
     "mic-vocal",
     "monitor",
+    "monitor-smartphone",
     "pause:filled",
     "pencil",
     "picture-in-picture-2",
@@ -42,6 +46,7 @@
     "repeat-1",
     "rotate-ccw",
     "rotate-cw",
+    "scroll-text",
     "search",
     "shuffle",
     "skip-back:filled",
@@ -56,7 +61,9 @@
     "tv-minimal-play",
     "user",
     "users",
+    "users-round",
     "volume-2",
+    "wrench",
     "x"
   ]
 }
