@@ -40,7 +40,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param unwatched Episodes not marked watched.
  * @param inProgress An episode has a resume position, watched or not.
  * @param lastPlayedAt Latest across the show's episodes; absent when none was played.
- * @param nextEpisodeId The episode in progress, the latest played of several. Else the first unwatched episode after the latest played watched one, or none and this is absent. With no episode watched or in progress, the first episode. putWatchState and putWatchStates count as playing: marking an episode watched moves this to the first unwatched one after it, unless another is in progress, and marking one unwatched makes it this when it is the first unwatched one after the latest played watched one and none is in progress.
+ * @param nextEpisodeId Of the show's episodes in play order, its specials (season 0) only when it has no others: the episode in progress, the latest played of several. Else the episode right after the latest played watched one, watched or not. Else, with none watched or the latest played watched one the last, the first unwatched episode, or none and this is absent. putWatchState and putWatchStates count as playing: marking an episode watched moves this to the one after it, unless another is in progress, and marking one unwatched makes it this when it is right after the latest played watched one and none is in progress.
  */
 @Serializable
 
@@ -68,7 +68,7 @@ data class ShowProgress (
     @Contextual @SerialName(value = "lastPlayedAt")
     val lastPlayedAt: java.time.OffsetDateTime? = null,
 
-    /* The episode in progress, the latest played of several. Else the first unwatched episode after the latest played watched one, or none and this is absent. With no episode watched or in progress, the first episode. putWatchState and putWatchStates count as playing: marking an episode watched moves this to the first unwatched one after it, unless another is in progress, and marking one unwatched makes it this when it is the first unwatched one after the latest played watched one and none is in progress. */
+    /* Of the show's episodes in play order, its specials (season 0) only when it has no others: the episode in progress, the latest played of several. Else the episode right after the latest played watched one, watched or not. Else, with none watched or the latest played watched one the last, the first unwatched episode, or none and this is absent. putWatchState and putWatchStates count as playing: marking an episode watched moves this to the one after it, unless another is in progress, and marking one unwatched makes it this when it is right after the latest played watched one and none is in progress. */
     @SerialName(value = "nextEpisodeId")
     val nextEpisodeId: kotlin.String? = null
 

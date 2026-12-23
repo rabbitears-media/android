@@ -39,6 +39,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param access
  * @param id The new key's id, a UUIDv7 the client chose; absent, the server chooses one. An id already in use answers 409.
  * @param expiresAt Absent, it never expires. Must be in the future.
+ * @param operations The operationIds a scoped key may call, each one listOperations lists. Required with scoped and refused with any other access.
  */
 @Serializable
 
@@ -56,7 +57,11 @@ data class ApiKeyInput (
 
     /* Absent, it never expires. Must be in the future. */
     @Contextual @SerialName(value = "expiresAt")
-    val expiresAt: java.time.OffsetDateTime? = null
+    val expiresAt: java.time.OffsetDateTime? = null,
+
+    /* The operationIds a scoped key may call, each one listOperations lists. Required with scoped and refused with any other access. */
+    @SerialName(value = "operations")
+    val operations: kotlin.collections.List<kotlin.String>? = null
 
 ) {
 

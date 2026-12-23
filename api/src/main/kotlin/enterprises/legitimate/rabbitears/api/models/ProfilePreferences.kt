@@ -40,6 +40,7 @@ import kotlinx.serialization.encoding.Encoder
  *
  * @param color One of the server's eight profile colors: #3C4170, #2E6B5B, #6B3A2E, #5B4A8A, #8A5A2B, #2E5B8A, #6B2E5A, #4A6B2E. Any other value is a bad_request.
  * @param hideKidsContent The active adult's own only; on any other profile it answers 403.
+ * @param useGravatar Sets Account.useGravatar. The active adult's own only; on any other profile it answers 403.
  * @param autoplay The active profile's own, or an adult's for a kid of the household.
  * @param skipForwardSeconds The active profile's own, or an adult's for a kid of the household.
  * @param skipBackSeconds The active profile's own, or an adult's for a kid of the household.
@@ -58,6 +59,10 @@ data class ProfilePreferences (
     /* The active adult's own only; on any other profile it answers 403. */
     @SerialName(value = "hideKidsContent")
     val hideKidsContent: kotlin.Boolean? = null,
+
+    /* Sets Account.useGravatar. The active adult's own only; on any other profile it answers 403. */
+    @SerialName(value = "useGravatar")
+    val useGravatar: kotlin.Boolean? = null,
 
     /* The active profile's own, or an adult's for a kid of the household. */
     @SerialName(value = "autoplay")

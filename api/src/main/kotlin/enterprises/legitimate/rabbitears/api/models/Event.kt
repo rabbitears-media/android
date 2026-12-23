@@ -45,6 +45,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param collectionId
  * @param watchTogetherId
  * @param libraryId
+ * @param requestId The request of a request event; `change` is its new status.
  */
 @Serializable
 
@@ -81,7 +82,11 @@ data class Event (
     val watchTogetherId: kotlin.String? = null,
 
     @SerialName(value = "libraryId")
-    val libraryId: kotlin.String? = null
+    val libraryId: kotlin.String? = null,
+
+    /* The request of a request event; `change` is its new status. */
+    @SerialName(value = "requestId")
+    val requestId: kotlin.String? = null
 
 ) {
 

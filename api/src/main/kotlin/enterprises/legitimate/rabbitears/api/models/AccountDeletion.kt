@@ -36,21 +36,26 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * What deleting the active adult's own account takes with it. The account always goes with everything of its own: its devices, watch state, playlists with their shares and the stations that play them, the shares it was given, its stations, its single sign-on links, its device links and its Watch together. 
  *
- * @param outcome account: the household stays as it is. transfer: the account owns the household, which passes to `newOwnerName`, its adult who joined it earliest; its kids stay. household: the account is the household's only adult, so the household goes too, with its kids, the adults invited to it and everything of theirs, those another household holds too among them. refused: the account is the server's only admin and stays until another account is made an admin. 
+ * @param outcome account: the household stays as it is. transfer: the account owns the household, which passes to `newOwnerName`, its adult who joined it earliest; its kids stay. household: the account is the household's only adult, so the household goes too, with its kids, the adults invited to it and everything of theirs, those another household holds too among them. refused: the account is the server's only admin and stays until another account is made an admin, or an extension's API key acts as one of the accounts it takes (see `extensionNames`). 
  * @param kidNames The kids deleted with the household; empty unless the household goes.
+ * @param extensionNames The extensions whose API keys act as an account the deletion takes; while there are any the deletion is refused, until each is removed.
  * @param newOwnerName The adult the household passes to, on transfer.
  */
 @Serializable
 
 data class AccountDeletion (
 
-    /* account: the household stays as it is. transfer: the account owns the household, which passes to `newOwnerName`, its adult who joined it earliest; its kids stay. household: the account is the household's only adult, so the household goes too, with its kids, the adults invited to it and everything of theirs, those another household holds too among them. refused: the account is the server's only admin and stays until another account is made an admin.  */
+    /* account: the household stays as it is. transfer: the account owns the household, which passes to `newOwnerName`, its adult who joined it earliest; its kids stay. household: the account is the household's only adult, so the household goes too, with its kids, the adults invited to it and everything of theirs, those another household holds too among them. refused: the account is the server's only admin and stays until another account is made an admin, or an extension's API key acts as one of the accounts it takes (see `extensionNames`).  */
     @SerialName(value = "outcome")
     val outcome: AccountDeletion.Outcome,
 
     /* The kids deleted with the household; empty unless the household goes. */
     @SerialName(value = "kidNames")
     val kidNames: kotlin.collections.List<kotlin.String>,
+
+    /* The extensions whose API keys act as an account the deletion takes; while there are any the deletion is refused, until each is removed. */
+    @SerialName(value = "extensionNames")
+    val extensionNames: kotlin.collections.List<kotlin.String>? = null,
 
     /* The adult the household passes to, on transfer. */
     @SerialName(value = "newOwnerName")
@@ -59,7 +64,7 @@ data class AccountDeletion (
 ) {
 
     /**
-     * account: the household stays as it is. transfer: the account owns the household, which passes to `newOwnerName`, its adult who joined it earliest; its kids stay. household: the account is the household's only adult, so the household goes too, with its kids, the adults invited to it and everything of theirs, those another household holds too among them. refused: the account is the server's only admin and stays until another account is made an admin. 
+     * account: the household stays as it is. transfer: the account owns the household, which passes to `newOwnerName`, its adult who joined it earliest; its kids stay. household: the account is the household's only adult, so the household goes too, with its kids, the adults invited to it and everything of theirs, those another household holds too among them. refused: the account is the server's only admin and stays until another account is made an admin, or an extension's API key acts as one of the accounts it takes (see `extensionNames`). 
      *
      * Values: account,transfer,household,refused,unknown_default_open_api
      */

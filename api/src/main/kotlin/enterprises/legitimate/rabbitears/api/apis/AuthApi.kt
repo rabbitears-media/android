@@ -441,7 +441,7 @@ open class AuthApi(basePath: kotlin.String = defaultBasePath, client: Call.Facto
     /**
      * POST /me/deletion
      * Deletes the active adult&#39;s own account, as getAccountDeletion describes.
-     * Needs the account&#39;s password again; a wrong one answers 403 and counts toward the limit of &#x60;signIn&#x60;, so ten failures from one source within ten minutes answer 429. A kid is refused. The server&#39;s only admin is refused with 409 until another account is an admin. Every device of the account, and every device acting as it, is signed out at once: its open playback sessions end and its next call, a held &#x60;listEvents&#x60; poll included, answers 401. 
+     * Needs the account&#39;s password again; a wrong one answers 403 and counts toward the limit of &#x60;signIn&#x60;, so ten failures from one source within ten minutes answer 429. A kid is refused. The server&#39;s only admin is refused with 409 until another account is an admin, and an account an extension&#39;s API key acts as until the extension is removed. Every device of the account, and every device acting as it, is signed out at once: its open playback sessions end and its next call, a held &#x60;listEvents&#x60; poll included, answers 401. 
      * @param passwordConfirmation 
      * @return void
      * @throws IllegalStateException If the request is not correctly configured
@@ -472,7 +472,7 @@ open class AuthApi(basePath: kotlin.String = defaultBasePath, client: Call.Facto
     /**
      * POST /me/deletion
      * Deletes the active adult&#39;s own account, as getAccountDeletion describes.
-     * Needs the account&#39;s password again; a wrong one answers 403 and counts toward the limit of &#x60;signIn&#x60;, so ten failures from one source within ten minutes answer 429. A kid is refused. The server&#39;s only admin is refused with 409 until another account is an admin. Every device of the account, and every device acting as it, is signed out at once: its open playback sessions end and its next call, a held &#x60;listEvents&#x60; poll included, answers 401. 
+     * Needs the account&#39;s password again; a wrong one answers 403 and counts toward the limit of &#x60;signIn&#x60;, so ten failures from one source within ten minutes answer 429. A kid is refused. The server&#39;s only admin is refused with 409 until another account is an admin, and an account an extension&#39;s API key acts as until the extension is removed. Every device of the account, and every device acting as it, is signed out at once: its open playback sessions end and its next call, a held &#x60;listEvents&#x60; poll included, answers 401. 
      * @param passwordConfirmation 
      * @return ApiResponse<Unit?>
      * @throws IllegalStateException If the request is not correctly configured

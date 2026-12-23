@@ -34,7 +34,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * What an item shows under the metadata settings, each field from the local or remote data they pick. provider, providerId and a matched status are present only while remote data is in use; releaseDate is absent when the files give only a year. 
+ * What an item shows under the metadata settings, each field from the local or remote data they pick. provider, providerId and a matched status are present only while remote data is in use; releaseDate is absent when the data gives only a year or a month. 
  *
  * @param status
  * @param provider

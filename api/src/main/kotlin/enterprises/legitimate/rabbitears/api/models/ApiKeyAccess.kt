@@ -34,9 +34,9 @@ import kotlinx.serialization.encoding.Encoder
 
 
 /**
- * read: GET operations without the admin scope. write: every operation without it. admin: every operation. None reaches one marked x-no-api-key.
+ * read: GET operations without the admin scope. write: every operation without it. admin: every operation. None reaches one marked x-no-api-key. scoped: every operation listed in operations.
  *
- * Values: ReadKey,WriteKey,AdminKey,unknown_default_open_api
+ * Values: ReadKey,WriteKey,AdminKey,ScopedKey,unknown_default_open_api
  */
 @Serializable(with = ApiKeyAccessSerializer::class)
 enum class ApiKeyAccess(val value: kotlin.String) {
@@ -49,6 +49,9 @@ enum class ApiKeyAccess(val value: kotlin.String) {
 
     @SerialName(value = "admin")
     AdminKey("admin"),
+
+    @SerialName(value = "scoped")
+    ScopedKey("scoped"),
 
     @SerialName(value = "unknown_default_open_api")
     unknown_default_open_api("unknown_default_open_api");

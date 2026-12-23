@@ -46,6 +46,8 @@ import kotlinx.serialization.encoding.Encoder
  * @param lastUsedAt To the minute; absent when never used.
  * @param createdBy The profile that created it; absent when that profile is gone.
  * @param modifiedBy The profile that last rotated it; absent when that profile is gone.
+ * @param operations The operationIds a scoped key may call, sorted; present only for a scoped key.
+ * @param managedBy The extension that owns it, which alone changes it; absent when none does.
  */
 @Serializable
 
@@ -87,7 +89,15 @@ data class ApiKey (
 
     /* The profile that last rotated it; absent when that profile is gone. */
     @SerialName(value = "modifiedBy")
-    val modifiedBy: kotlin.String? = null
+    val modifiedBy: kotlin.String? = null,
+
+    /* The operationIds a scoped key may call, sorted; present only for a scoped key. */
+    @SerialName(value = "operations")
+    val operations: kotlin.collections.List<kotlin.String>? = null,
+
+    /* The extension that owns it, which alone changes it; absent when none does. */
+    @SerialName(value = "managedBy")
+    val managedBy: kotlin.String? = null
 
 ) {
 

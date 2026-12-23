@@ -54,7 +54,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param serverTimeMs serverTime in Unix milliseconds, for estimating the offset from the server's clock.
  * @param effectiveAtMs When `playing` and `effectivePositionMs` take effect on every member, in Unix milliseconds on the server's clock. It may be ahead of serverTimeMs.
  * @param effectivePositionMs The shared position at effectiveAtMs.
- * @param pausedById Who paused last, while paused, as Helga paused.
+ * @param pausedById Who paused last, while paused, as Helga paused; absent, with pausedByName, outside an admin operation when the active profile does not see them.
  * @param pausedByName
  * @param endedAt
  * @param endedById The member who ended it for all, as Helga ended Watch Together.
@@ -131,7 +131,7 @@ data class WatchTogether (
     @SerialName(value = "effectivePositionMs")
     val effectivePositionMs: kotlin.Long,
 
-    /* Who paused last, while paused, as Helga paused. */
+    /* Who paused last, while paused, as Helga paused; absent, with pausedByName, outside an admin operation when the active profile does not see them. */
     @SerialName(value = "pausedById")
     val pausedById: kotlin.String? = null,
 

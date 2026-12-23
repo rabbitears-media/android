@@ -830,11 +830,11 @@ class AppModel(
         try {
             queue.setProfilePreferences(
                 ProfilePreferences(
-                    color?.uppercase(),
-                    hideKidsContent,
-                    autoplay,
-                    skipForward,
-                    skipBack,
+                    color = color?.uppercase(),
+                    hideKidsContent = hideKidsContent,
+                    autoplay = autoplay,
+                    skipForwardSeconds = skipForward,
+                    skipBackSeconds = skipBack,
                     audioLanguage = audioLanguage,
                     subtitleLanguage = subtitleLanguage,
                 ),

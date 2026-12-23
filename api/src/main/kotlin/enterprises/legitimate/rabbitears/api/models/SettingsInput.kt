@@ -46,6 +46,8 @@ import kotlinx.serialization.encoding.Encoder
  * @param tmdbKey The TMDB API key. Absent leaves the key as it is, an empty string removes it, anything else replaces it once TMDB accepts it; a key TMDB rejects is a bad_request on tmdbKey. While TMDB cannot be reached the key is stored unchecked. It is never returned; see MetadataSources.hasTmdbKey. 
  * @param metadataSource Absent keeps the setting. Saving or removing tmdbKey never changes it.
  * @param metadataMode Absent keeps the setting.
+ * @param requestsEnabled Absent keeps the setting. True needs a TMDB key saved in Settings, or sent in the same call; otherwise it is a bad_request on requestsEnabled. Removing the key turns requests off.
+ * @param requestsAutoApprove Absent keeps the setting. Needs neither requests on nor a TMDB key.
  * @param email
  */
 @Serializable
@@ -86,6 +88,14 @@ data class SettingsInput (
     /* Absent keeps the setting. */
     @Contextual @SerialName(value = "metadataMode")
     val metadataMode: MetadataMode? = null,
+
+    /* Absent keeps the setting. True needs a TMDB key saved in Settings, or sent in the same call; otherwise it is a bad_request on requestsEnabled. Removing the key turns requests off. */
+    @SerialName(value = "requestsEnabled")
+    val requestsEnabled: kotlin.Boolean? = null,
+
+    /* Absent keeps the setting. Needs neither requests on nor a TMDB key. */
+    @SerialName(value = "requestsAutoApprove")
+    val requestsAutoApprove: kotlin.Boolean? = null,
 
     @SerialName(value = "email")
     val email: EmailSettingsInput? = null

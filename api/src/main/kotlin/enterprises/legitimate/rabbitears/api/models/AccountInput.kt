@@ -45,6 +45,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param id On createAccount: the new account's id, a UUIDv7 the client chose; absent, the server chooses one. An id already in use answers 409. On replaceAccount, an id other than the path's answers 400.
  * @param email Required for adults.
  * @param isAdmin
+ * @param useGravatar Adults only; a kid's answers 400. Absent keeps the stored value, and a new adult has it true.
  * @param birthday Absent keeps the stored birthday.
  * @param filterMode Absent keeps the stored mode; ratings for a new account.
  * @param movieCeiling Kids only. Absent under ratings is the ceiling suggested for the kid's age, when the kid has a birthday.
@@ -71,6 +72,10 @@ data class AccountInput (
 
     @SerialName(value = "isAdmin")
     val isAdmin: kotlin.Boolean? = false,
+
+    /* Adults only; a kid's answers 400. Absent keeps the stored value, and a new adult has it true. */
+    @SerialName(value = "useGravatar")
+    val useGravatar: kotlin.Boolean? = null,
 
     /* Absent keeps the stored birthday. */
     @Contextual @SerialName(value = "birthday")

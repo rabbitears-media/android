@@ -34,9 +34,9 @@ import kotlinx.serialization.encoding.Encoder
 
 
 /**
- * title is A to Z; artist and album group by artist or album and keep disc and track order within an album; added is newest first; popular is most played across the server's profiles first. Without albumId the default is title. 
+ * title is A to Z; artist and album group by artist or album and keep disc and track order within an album; released groups by album too, oldest album year first and undated albums last; added is newest first; popular is most played across the server's profiles first. Without albumId the default is title. 
  *
- * Values: title,artist,album,added,popular,unknown_default_open_api
+ * Values: title,artist,album,released,added,popular,unknown_default_open_api
  */
 @Serializable(with = MusicSongSortSerializer::class)
 enum class MusicSongSort(val value: kotlin.String) {
@@ -49,6 +49,9 @@ enum class MusicSongSort(val value: kotlin.String) {
 
     @SerialName(value = "album")
     album("album"),
+
+    @SerialName(value = "released")
+    released("released"),
 
     @SerialName(value = "added")
     added("added"),

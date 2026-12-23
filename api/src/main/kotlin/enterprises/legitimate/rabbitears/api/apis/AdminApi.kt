@@ -45,6 +45,11 @@ import enterprises.legitimate.rabbitears.api.models.DeviceInput
 import enterprises.legitimate.rabbitears.api.models.DeviceLinkPage
 import enterprises.legitimate.rabbitears.api.models.DevicePage
 import enterprises.legitimate.rabbitears.api.models.Error
+import enterprises.legitimate.rabbitears.api.models.Extension
+import enterprises.legitimate.rabbitears.api.models.ExtensionInput
+import enterprises.legitimate.rabbitears.api.models.ExtensionPage
+import enterprises.legitimate.rabbitears.api.models.ExtensionPreview
+import enterprises.legitimate.rabbitears.api.models.ExtensionUpdate
 import enterprises.legitimate.rabbitears.api.models.Folder
 import enterprises.legitimate.rabbitears.api.models.FolderInput
 import enterprises.legitimate.rabbitears.api.models.FolderPage
@@ -77,10 +82,12 @@ import enterprises.legitimate.rabbitears.api.models.MediaFileInput
 import enterprises.legitimate.rabbitears.api.models.Occasion
 import enterprises.legitimate.rabbitears.api.models.OccasionInput
 import enterprises.legitimate.rabbitears.api.models.OccasionMemberPage
+import enterprises.legitimate.rabbitears.api.models.Operation
 import enterprises.legitimate.rabbitears.api.models.PasswordInput
 import enterprises.legitimate.rabbitears.api.models.Person
 import enterprises.legitimate.rabbitears.api.models.PersonInput
 import enterprises.legitimate.rabbitears.api.models.Platform
+import enterprises.legitimate.rabbitears.api.models.PreviewExtensionRequest
 import enterprises.legitimate.rabbitears.api.models.ProfileInput
 import enterprises.legitimate.rabbitears.api.models.SearchResult
 import enterprises.legitimate.rabbitears.api.models.SeekPreview
@@ -103,6 +110,11 @@ import enterprises.legitimate.rabbitears.api.models.TaskInput
 import enterprises.legitimate.rabbitears.api.models.TaskPage
 import enterprises.legitimate.rabbitears.api.models.TaskRun
 import enterprises.legitimate.rabbitears.api.models.TaskRunPage
+import enterprises.legitimate.rabbitears.api.models.Webhook
+import enterprises.legitimate.rabbitears.api.models.WebhookInput
+import enterprises.legitimate.rabbitears.api.models.WebhookPage
+import enterprises.legitimate.rabbitears.api.models.WebhookSecret
+import enterprises.legitimate.rabbitears.api.models.WebhookTestResult
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -572,6 +584,80 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
         return RequestConfig(
             method = RequestMethod.POST,
             path = "/api-keys",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
+     * POST /extensions
+     * Registers an extension whose manifest the admin approved.
+     * Reads the manifest again and answers 400 &#x60;manifest_changed&#x60; unless its digest is the previewed one, and 400 &#x60;bad_manifest&#x60; when it asks for an operation that cannot be granted. It makes the extension, its scoped API key, its webhook and a proxy secret, and POSTs the pairing code, the key, the webhook secret and the proxy secret to the extension&#39;s &#x60;register&#x60; path. A 2xx answer completes registration. Any other answer is 502 &#x60;extension_refused&#x60;, and none is 502 &#x60;extension_unreachable&#x60;; either leaves nothing behind. An extension already registered under the manifest&#39;s &#x60;id&#x60; answers 409.
+     * @param extensionInput 
+     * @return Extension
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun createExtension(extensionInput: ExtensionInput) : Extension {
+        val localVarResponse = createExtensionWithHttpInfo(extensionInput = extensionInput)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as Extension
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * POST /extensions
+     * Registers an extension whose manifest the admin approved.
+     * Reads the manifest again and answers 400 &#x60;manifest_changed&#x60; unless its digest is the previewed one, and 400 &#x60;bad_manifest&#x60; when it asks for an operation that cannot be granted. It makes the extension, its scoped API key, its webhook and a proxy secret, and POSTs the pairing code, the key, the webhook secret and the proxy secret to the extension&#39;s &#x60;register&#x60; path. A 2xx answer completes registration. Any other answer is 502 &#x60;extension_refused&#x60;, and none is 502 &#x60;extension_unreachable&#x60;; either leaves nothing behind. An extension already registered under the manifest&#39;s &#x60;id&#x60; answers 409.
+     * @param extensionInput 
+     * @return ApiResponse<Extension?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun createExtensionWithHttpInfo(extensionInput: ExtensionInput) : ApiResponse<Extension?> {
+        val localVariableConfig = createExtensionRequestConfig(extensionInput = extensionInput)
+
+        return request<ExtensionInput, Extension>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation createExtension
+     *
+     * @param extensionInput 
+     * @return RequestConfig
+     */
+    fun createExtensionRequestConfig(extensionInput: ExtensionInput) : RequestConfig<ExtensionInput> {
+        val localVariableBody = extensionInput
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Content-Type"] = "application/json"
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.POST,
+            path = "/extensions",
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = true,
@@ -1474,9 +1560,83 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     }
 
     /**
+     * POST /webhooks
+     * Makes a webhook; its secret is shown only here.
+     * The server POSTs a WebhookDelivery to its &#x60;url&#x60; for each event of its &#x60;kinds&#x60;.
+     * @param webhookInput 
+     * @return WebhookSecret
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun createWebhook(webhookInput: WebhookInput) : WebhookSecret {
+        val localVarResponse = createWebhookWithHttpInfo(webhookInput = webhookInput)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as WebhookSecret
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * POST /webhooks
+     * Makes a webhook; its secret is shown only here.
+     * The server POSTs a WebhookDelivery to its &#x60;url&#x60; for each event of its &#x60;kinds&#x60;.
+     * @param webhookInput 
+     * @return ApiResponse<WebhookSecret?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun createWebhookWithHttpInfo(webhookInput: WebhookInput) : ApiResponse<WebhookSecret?> {
+        val localVariableConfig = createWebhookRequestConfig(webhookInput = webhookInput)
+
+        return request<WebhookInput, WebhookSecret>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation createWebhook
+     *
+     * @param webhookInput 
+     * @return RequestConfig
+     */
+    fun createWebhookRequestConfig(webhookInput: WebhookInput) : RequestConfig<WebhookInput> {
+        val localVariableBody = webhookInput
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Content-Type"] = "application/json"
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.POST,
+            path = "/webhooks",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
      * DELETE /accounts/{accountId}
      * 
-     * 
+     * The server&#39;s only admin answers 409, as does an account an extension&#39;s API key acts as, until the extension is removed.
      * @param accountId 
      * @return void
      * @throws IllegalStateException If the request is not correctly configured
@@ -1507,7 +1667,7 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     /**
      * DELETE /accounts/{accountId}
      * 
-     * 
+     * The server&#39;s only admin answers 409, as does an account an extension&#39;s API key acts as, until the extension is removed.
      * @param accountId 
      * @return ApiResponse<Unit?>
      * @throws IllegalStateException If the request is not correctly configured
@@ -1621,7 +1781,7 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     /**
      * DELETE /api-keys/{apiKeyId}
      * Removes a key, live or expired; its secret stops working at once.
-     * 
+     * An extension&#39;s key (one with &#x60;managedBy&#x60;) answers 409 &#x60;managed&#x60;; it goes when its extension is removed.
      * @param apiKeyId 
      * @return void
      * @throws IllegalStateException If the request is not correctly configured
@@ -1652,7 +1812,7 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     /**
      * DELETE /api-keys/{apiKeyId}
      * Removes a key, live or expired; its secret stops working at once.
-     * 
+     * An extension&#39;s key (one with &#x60;managedBy&#x60;) answers 409 &#x60;managed&#x60;; it goes when its extension is removed.
      * @param apiKeyId 
      * @return ApiResponse<Unit?>
      * @throws IllegalStateException If the request is not correctly configured
@@ -1903,6 +2063,77 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     }
 
     /**
+     * DELETE /extensions/{extensionId}
+     * Removes an extension with its API key and webhook.
+     * The extension learns of it from a 401 on its next call.
+     * @param extensionId 
+     * @return void
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun deleteExtension(extensionId: kotlin.String) : Unit {
+        val localVarResponse = deleteExtensionWithHttpInfo(extensionId = extensionId)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> Unit
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * DELETE /extensions/{extensionId}
+     * Removes an extension with its API key and webhook.
+     * The extension learns of it from a 401 on its next call.
+     * @param extensionId 
+     * @return ApiResponse<Unit?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Throws(IllegalStateException::class, IOException::class)
+    fun deleteExtensionWithHttpInfo(extensionId: kotlin.String) : ApiResponse<Unit?> {
+        val localVariableConfig = deleteExtensionRequestConfig(extensionId = extensionId)
+
+        return request<Unit, Unit>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation deleteExtension
+     *
+     * @param extensionId 
+     * @return RequestConfig
+     */
+    fun deleteExtensionRequestConfig(extensionId: kotlin.String) : RequestConfig<Unit> {
+        val localVariableBody = null
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.DELETE,
+            path = "/extensions/{extensionId}".replace("{"+"extensionId"+"}", encodeURIComponent(extensionId.toString())),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
      * DELETE /genres/{genreId}
      * 
      * 
@@ -2046,7 +2277,7 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
 
     /**
      * DELETE /households/{householdId}/members/{accountId}
-     * Takes a profile out of a household, as leaving it does: devices there acting as it go back to Who&#39;s watching, and an adult&#39;s own devices there sign out. A kid leaving the household its &#x60;householdId&#x60; names gets another it is in as that; an adult leaving their own household is left without one. Playlist shares end that only the household allowed (see createPlaylistShare). A profile&#39;s only household answers 409; deleting the profile is deleteAccount. A profile not in it is 404.
+     * Takes a profile out of a household, as leaving it does: devices there acting as it go back to Who&#39;s watching, and an adult&#39;s own devices there sign out. A kid leaving the household its &#x60;householdId&#x60; names gets another it is in as that; an adult leaving their own household is left without one. Playlist shares end that only the household allowed (see createPlaylistShare). A profile&#39;s only household answers 409; deleting the profile is deleteAccount. A profile not in it is 404. An adult an extension&#39;s API key acts as keeps their own household (409) until the extension is removed.
      * 
      * @param householdId 
      * @param accountId 
@@ -2078,7 +2309,7 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
 
     /**
      * DELETE /households/{householdId}/members/{accountId}
-     * Takes a profile out of a household, as leaving it does: devices there acting as it go back to Who&#39;s watching, and an adult&#39;s own devices there sign out. A kid leaving the household its &#x60;householdId&#x60; names gets another it is in as that; an adult leaving their own household is left without one. Playlist shares end that only the household allowed (see createPlaylistShare). A profile&#39;s only household answers 409; deleting the profile is deleteAccount. A profile not in it is 404.
+     * Takes a profile out of a household, as leaving it does: devices there acting as it go back to Who&#39;s watching, and an adult&#39;s own devices there sign out. A kid leaving the household its &#x60;householdId&#x60; names gets another it is in as that; an adult leaving their own household is left without one. Playlist shares end that only the household allowed (see createPlaylistShare). A profile&#39;s only household answers 409; deleting the profile is deleteAccount. A profile not in it is 404. An adult an extension&#39;s API key acts as keeps their own household (409) until the extension is removed.
      * 
      * @param householdId 
      * @param accountId 
@@ -2758,6 +2989,77 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     }
 
     /**
+     * DELETE /webhooks/{webhookId}
+     * Removes a webhook; nothing more is sent to it.
+     * An extension&#39;s webhook (one with &#x60;managedBy&#x60;) answers 409 &#x60;managed&#x60;; it goes when its extension is removed.
+     * @param webhookId 
+     * @return void
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun deleteWebhook(webhookId: kotlin.String) : Unit {
+        val localVarResponse = deleteWebhookWithHttpInfo(webhookId = webhookId)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> Unit
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * DELETE /webhooks/{webhookId}
+     * Removes a webhook; nothing more is sent to it.
+     * An extension&#39;s webhook (one with &#x60;managedBy&#x60;) answers 409 &#x60;managed&#x60;; it goes when its extension is removed.
+     * @param webhookId 
+     * @return ApiResponse<Unit?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Throws(IllegalStateException::class, IOException::class)
+    fun deleteWebhookWithHttpInfo(webhookId: kotlin.String) : ApiResponse<Unit?> {
+        val localVariableConfig = deleteWebhookRequestConfig(webhookId = webhookId)
+
+        return request<Unit, Unit>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation deleteWebhook
+     *
+     * @param webhookId 
+     * @return RequestConfig
+     */
+    fun deleteWebhookRequestConfig(webhookId: kotlin.String) : RequestConfig<Unit> {
+        val localVariableBody = null
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.DELETE,
+            path = "/webhooks/{webhookId}".replace("{"+"webhookId"+"}", encodeURIComponent(webhookId.toString())),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
      * GET /logs/download
      * The filtered entries as plain text, one line each, oldest first.
      * 
@@ -3370,6 +3672,79 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
         return RequestConfig(
             method = RequestMethod.GET,
             path = "/devices/{deviceId}".replace("{"+"deviceId"+"}", encodeURIComponent(deviceId.toString())),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
+     * GET /extensions/{extensionId}
+     * One extension.
+     * 
+     * @param extensionId 
+     * @return Extension
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun getExtension(extensionId: kotlin.String) : Extension {
+        val localVarResponse = getExtensionWithHttpInfo(extensionId = extensionId)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as Extension
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * GET /extensions/{extensionId}
+     * One extension.
+     * 
+     * @param extensionId 
+     * @return ApiResponse<Extension?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun getExtensionWithHttpInfo(extensionId: kotlin.String) : ApiResponse<Extension?> {
+        val localVariableConfig = getExtensionRequestConfig(extensionId = extensionId)
+
+        return request<Unit, Extension>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation getExtension
+     *
+     * @param extensionId 
+     * @return RequestConfig
+     */
+    fun getExtensionRequestConfig(extensionId: kotlin.String) : RequestConfig<Unit> {
+        val localVariableBody = null
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.GET,
+            path = "/extensions/{extensionId}".replace("{"+"extensionId"+"}", encodeURIComponent(extensionId.toString())),
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = true,
@@ -4181,6 +4556,79 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     }
 
     /**
+     * GET /webhooks/{webhookId}
+     * One webhook, without its secret.
+     * 
+     * @param webhookId 
+     * @return Webhook
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun getWebhook(webhookId: kotlin.String) : Webhook {
+        val localVarResponse = getWebhookWithHttpInfo(webhookId = webhookId)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as Webhook
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * GET /webhooks/{webhookId}
+     * One webhook, without its secret.
+     * 
+     * @param webhookId 
+     * @return ApiResponse<Webhook?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun getWebhookWithHttpInfo(webhookId: kotlin.String) : ApiResponse<Webhook?> {
+        val localVariableConfig = getWebhookRequestConfig(webhookId = webhookId)
+
+        return request<Unit, Webhook>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation getWebhook
+     *
+     * @param webhookId 
+     * @return RequestConfig
+     */
+    fun getWebhookRequestConfig(webhookId: kotlin.String) : RequestConfig<Unit> {
+        val localVariableBody = null
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.GET,
+            path = "/webhooks/{webhookId}".replace("{"+"webhookId"+"}", encodeURIComponent(webhookId.toString())),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
      * GET /accounts/{accountId}/identities
      * The account&#39;s single sign-on identities. Signing in creates them; there is no create or update.
      * 
@@ -4796,6 +5244,90 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     }
 
     /**
+     * GET /extensions
+     * Every extension, by slug.
+     * 
+     * @param limit  (optional, default to 50)
+     * @param offset  (optional, default to 0)
+     * @return ExtensionPage
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun listExtensions(limit: kotlin.Int? = 50, offset: kotlin.Int? = 0) : ExtensionPage {
+        val localVarResponse = listExtensionsWithHttpInfo(limit = limit, offset = offset)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as ExtensionPage
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * GET /extensions
+     * Every extension, by slug.
+     * 
+     * @param limit  (optional, default to 50)
+     * @param offset  (optional, default to 0)
+     * @return ApiResponse<ExtensionPage?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun listExtensionsWithHttpInfo(limit: kotlin.Int?, offset: kotlin.Int?) : ApiResponse<ExtensionPage?> {
+        val localVariableConfig = listExtensionsRequestConfig(limit = limit, offset = offset)
+
+        return request<Unit, ExtensionPage>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation listExtensions
+     *
+     * @param limit  (optional, default to 50)
+     * @param offset  (optional, default to 0)
+     * @return RequestConfig
+     */
+    fun listExtensionsRequestConfig(limit: kotlin.Int?, offset: kotlin.Int?) : RequestConfig<Unit> {
+        val localVariableBody = null
+        val localVariableQuery: MultiValueMap = mutableMapOf<kotlin.String, kotlin.collections.List<kotlin.String>>()
+            .apply {
+                if (limit != null) {
+                    put("limit", listOf(limit.toString()))
+                }
+                if (offset != null) {
+                    put("offset", listOf(offset.toString()))
+                }
+            }
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.GET,
+            path = "/extensions",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
      * GET /households
      * 
      * 
@@ -5350,6 +5882,76 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     }
 
     /**
+     * GET /operations
+     * Every operation a scoped API key may be granted, by path then method.
+     * An operation that takes a token and is not marked x-no-api-key. admin says it needs the admin scope.
+     * @return kotlin.collections.List<Operation>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun listOperations() : kotlin.collections.List<Operation> {
+        val localVarResponse = listOperationsWithHttpInfo()
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as kotlin.collections.List<Operation>
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * GET /operations
+     * Every operation a scoped API key may be granted, by path then method.
+     * An operation that takes a token and is not marked x-no-api-key. admin says it needs the admin scope.
+     * @return ApiResponse<kotlin.collections.List<Operation>?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun listOperationsWithHttpInfo() : ApiResponse<kotlin.collections.List<Operation>?> {
+        val localVariableConfig = listOperationsRequestConfig()
+
+        return request<Unit, kotlin.collections.List<Operation>>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation listOperations
+     *
+     * @return RequestConfig
+     */
+    fun listOperationsRequestConfig() : RequestConfig<Unit> {
+        val localVariableBody = null
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.GET,
+            path = "/operations",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
      * GET /seek-previews
      * 
      * The Seek previews task alone makes and replaces a file&#39;s previews, and they go with their file, so there is no create, update or delete. 
@@ -5863,6 +6465,90 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     }
 
     /**
+     * GET /webhooks
+     * Every webhook, newest first.
+     * 
+     * @param limit  (optional, default to 50)
+     * @param offset  (optional, default to 0)
+     * @return WebhookPage
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun listWebhooks(limit: kotlin.Int? = 50, offset: kotlin.Int? = 0) : WebhookPage {
+        val localVarResponse = listWebhooksWithHttpInfo(limit = limit, offset = offset)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as WebhookPage
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * GET /webhooks
+     * Every webhook, newest first.
+     * 
+     * @param limit  (optional, default to 50)
+     * @param offset  (optional, default to 0)
+     * @return ApiResponse<WebhookPage?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun listWebhooksWithHttpInfo(limit: kotlin.Int?, offset: kotlin.Int?) : ApiResponse<WebhookPage?> {
+        val localVariableConfig = listWebhooksRequestConfig(limit = limit, offset = offset)
+
+        return request<Unit, WebhookPage>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation listWebhooks
+     *
+     * @param limit  (optional, default to 50)
+     * @param offset  (optional, default to 0)
+     * @return RequestConfig
+     */
+    fun listWebhooksRequestConfig(limit: kotlin.Int?, offset: kotlin.Int?) : RequestConfig<Unit> {
+        val localVariableBody = null
+        val localVariableQuery: MultiValueMap = mutableMapOf<kotlin.String, kotlin.collections.List<kotlin.String>>()
+            .apply {
+                if (limit != null) {
+                    put("limit", listOf(limit.toString()))
+                }
+                if (offset != null) {
+                    put("offset", listOf(offset.toString()))
+                }
+            }
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.GET,
+            path = "/webhooks",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
      * POST /accounts/{accountId}/make-adult
      * Turns a kid of any household into a pending adult of their own household (&#x60;householdId&#x60;), as makeProfileAdult does: they keep their watch state, leave every other household, and join with the code like any added adult. An adult answers 409.
      * 
@@ -6007,6 +6693,80 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
         return RequestConfig(
             method = RequestMethod.PUT,
             path = "/accounts/{accountId}/household".replace("{"+"accountId"+"}", encodeURIComponent(accountId.toString())),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
+     * POST /extensions/preview
+     * Reads an extension&#39;s manifest for an admin to approve before it is registered.
+     * Fetches &#x60;{url}/manifest.json&#x60;, validates it, and answers it with its SHA-256 &#x60;digest&#x60;, each requested operation&#39;s description, and the requested operations that cannot be granted. An invalid manifest answers 400 &#x60;bad_manifest&#x60; naming its field; an extension that does not answer, 502 &#x60;extension_unreachable&#x60;.
+     * @param previewExtensionRequest 
+     * @return ExtensionPreview
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun previewExtension(previewExtensionRequest: PreviewExtensionRequest) : ExtensionPreview {
+        val localVarResponse = previewExtensionWithHttpInfo(previewExtensionRequest = previewExtensionRequest)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as ExtensionPreview
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * POST /extensions/preview
+     * Reads an extension&#39;s manifest for an admin to approve before it is registered.
+     * Fetches &#x60;{url}/manifest.json&#x60;, validates it, and answers it with its SHA-256 &#x60;digest&#x60;, each requested operation&#39;s description, and the requested operations that cannot be granted. An invalid manifest answers 400 &#x60;bad_manifest&#x60; naming its field; an extension that does not answer, 502 &#x60;extension_unreachable&#x60;.
+     * @param previewExtensionRequest 
+     * @return ApiResponse<ExtensionPreview?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun previewExtensionWithHttpInfo(previewExtensionRequest: PreviewExtensionRequest) : ApiResponse<ExtensionPreview?> {
+        val localVariableConfig = previewExtensionRequestConfig(previewExtensionRequest = previewExtensionRequest)
+
+        return request<PreviewExtensionRequest, ExtensionPreview>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation previewExtension
+     *
+     * @param previewExtensionRequest 
+     * @return RequestConfig
+     */
+    fun previewExtensionRequestConfig(previewExtensionRequest: PreviewExtensionRequest) : RequestConfig<PreviewExtensionRequest> {
+        val localVariableBody = previewExtensionRequest
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Content-Type"] = "application/json"
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.POST,
+            path = "/extensions/preview",
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = true,
@@ -6455,7 +7215,7 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     /**
      * PUT /accounts/{accountId}
      * Edits, promotes, revokes or restores an account. Kind is fixed at creation; the last active admin cannot be demoted or revoked (409).
-     * 
+     * An admin an extension&#39;s API key acts as cannot be demoted or revoked either (409 &#x60;conflict&#x60; naming the extension) until the extension is removed: the key would stop working for good.
      * @param accountId 
      * @param accountInput 
      * @return Account
@@ -6488,7 +7248,7 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     /**
      * PUT /accounts/{accountId}
      * Edits, promotes, revokes or restores an account. Kind is fixed at creation; the last active admin cannot be demoted or revoked (409).
-     * 
+     * An admin an extension&#39;s API key acts as cannot be demoted or revoked either (409 &#x60;conflict&#x60; naming the extension) until the extension is removed: the key would stop working for good.
      * @param accountId 
      * @param accountInput 
      * @return ApiResponse<Account?>
@@ -7677,7 +8437,7 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     /**
      * POST /api-keys/{apiKeyId}/rotate
      * Gives a key a new secret, shown only here; the old one stops working at once.
-     * Name, access and expiry stay as they are. An expired key answers 409.
+     * Name, access and expiry stay as they are. An expired key answers 409; an extension&#39;s key (one with &#x60;managedBy&#x60;), 409 &#x60;managed&#x60;.
      * @param apiKeyId 
      * @return ApiKeySecret
      * @throws IllegalStateException If the request is not correctly configured
@@ -7709,7 +8469,7 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     /**
      * POST /api-keys/{apiKeyId}/rotate
      * Gives a key a new secret, shown only here; the old one stops working at once.
-     * Name, access and expiry stay as they are. An expired key answers 409.
+     * Name, access and expiry stay as they are. An expired key answers 409; an extension&#39;s key (one with &#x60;managedBy&#x60;), 409 &#x60;managed&#x60;.
      * @param apiKeyId 
      * @return ApiResponse<ApiKeySecret?>
      * @throws IllegalStateException If the request is not correctly configured
@@ -7740,6 +8500,79 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
         return RequestConfig(
             method = RequestMethod.POST,
             path = "/api-keys/{apiKeyId}/rotate".replace("{"+"apiKeyId"+"}", encodeURIComponent(apiKeyId.toString())),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
+     * POST /webhooks/{webhookId}/rotate
+     * Gives a webhook a new secret, shown only here; the old one stops signing at once.
+     * An extension&#39;s webhook (one with &#x60;managedBy&#x60;) answers 409 &#x60;managed&#x60;.
+     * @param webhookId 
+     * @return WebhookSecret
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun rotateWebhookSecret(webhookId: kotlin.String) : WebhookSecret {
+        val localVarResponse = rotateWebhookSecretWithHttpInfo(webhookId = webhookId)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as WebhookSecret
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * POST /webhooks/{webhookId}/rotate
+     * Gives a webhook a new secret, shown only here; the old one stops signing at once.
+     * An extension&#39;s webhook (one with &#x60;managedBy&#x60;) answers 409 &#x60;managed&#x60;.
+     * @param webhookId 
+     * @return ApiResponse<WebhookSecret?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun rotateWebhookSecretWithHttpInfo(webhookId: kotlin.String) : ApiResponse<WebhookSecret?> {
+        val localVariableConfig = rotateWebhookSecretRequestConfig(webhookId = webhookId)
+
+        return request<Unit, WebhookSecret>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation rotateWebhookSecret
+     *
+     * @param webhookId 
+     * @return RequestConfig
+     */
+    fun rotateWebhookSecretRequestConfig(webhookId: kotlin.String) : RequestConfig<Unit> {
+        val localVariableBody = null
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.POST,
+            path = "/webhooks/{webhookId}/rotate".replace("{"+"webhookId"+"}", encodeURIComponent(webhookId.toString())),
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = true,
@@ -7968,6 +8801,156 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     }
 
     /**
+     * POST /webhooks/{webhookId}/test
+     * Sends the webhook one test delivery, without retrying, and reports the answer.
+     * The delivery has &#x60;test: true&#x60; and no &#x60;event&#x60;. A receiver that does not answer, or answers outside 2xx, is a 200 here with its &#x60;status&#x60; and &#x60;error&#x60;.
+     * @param webhookId 
+     * @return WebhookTestResult
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun testWebhook(webhookId: kotlin.String) : WebhookTestResult {
+        val localVarResponse = testWebhookWithHttpInfo(webhookId = webhookId)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as WebhookTestResult
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * POST /webhooks/{webhookId}/test
+     * Sends the webhook one test delivery, without retrying, and reports the answer.
+     * The delivery has &#x60;test: true&#x60; and no &#x60;event&#x60;. A receiver that does not answer, or answers outside 2xx, is a 200 here with its &#x60;status&#x60; and &#x60;error&#x60;.
+     * @param webhookId 
+     * @return ApiResponse<WebhookTestResult?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun testWebhookWithHttpInfo(webhookId: kotlin.String) : ApiResponse<WebhookTestResult?> {
+        val localVariableConfig = testWebhookRequestConfig(webhookId = webhookId)
+
+        return request<Unit, WebhookTestResult>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation testWebhook
+     *
+     * @param webhookId 
+     * @return RequestConfig
+     */
+    fun testWebhookRequestConfig(webhookId: kotlin.String) : RequestConfig<Unit> {
+        val localVariableBody = null
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.POST,
+            path = "/webhooks/{webhookId}/test".replace("{"+"webhookId"+"}", encodeURIComponent(webhookId.toString())),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
+     * PUT /extensions/{extensionId}
+     * Re-reads an extension&#39;s manifest and applies what the admin approved.
+     * Reads the manifest at the stored base URL and answers 400 &#x60;manifest_changed&#x60; unless its digest is the previewed one. It replaces the key&#39;s operations, the webhook&#39;s kinds and URL, the sidebar entries, entry, name and version; no credential changes. A manifest whose &#x60;id&#x60; differs from the extension&#39;s answers 400 &#x60;bad_request&#x60;.
+     * @param extensionId 
+     * @param extensionUpdate 
+     * @return Extension
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun updateExtension(extensionId: kotlin.String, extensionUpdate: ExtensionUpdate) : Extension {
+        val localVarResponse = updateExtensionWithHttpInfo(extensionId = extensionId, extensionUpdate = extensionUpdate)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as Extension
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * PUT /extensions/{extensionId}
+     * Re-reads an extension&#39;s manifest and applies what the admin approved.
+     * Reads the manifest at the stored base URL and answers 400 &#x60;manifest_changed&#x60; unless its digest is the previewed one. It replaces the key&#39;s operations, the webhook&#39;s kinds and URL, the sidebar entries, entry, name and version; no credential changes. A manifest whose &#x60;id&#x60; differs from the extension&#39;s answers 400 &#x60;bad_request&#x60;.
+     * @param extensionId 
+     * @param extensionUpdate 
+     * @return ApiResponse<Extension?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun updateExtensionWithHttpInfo(extensionId: kotlin.String, extensionUpdate: ExtensionUpdate) : ApiResponse<Extension?> {
+        val localVariableConfig = updateExtensionRequestConfig(extensionId = extensionId, extensionUpdate = extensionUpdate)
+
+        return request<ExtensionUpdate, Extension>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation updateExtension
+     *
+     * @param extensionId 
+     * @param extensionUpdate 
+     * @return RequestConfig
+     */
+    fun updateExtensionRequestConfig(extensionId: kotlin.String, extensionUpdate: ExtensionUpdate) : RequestConfig<ExtensionUpdate> {
+        val localVariableBody = extensionUpdate
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Content-Type"] = "application/json"
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.PUT,
+            path = "/extensions/{extensionId}".replace("{"+"extensionId"+"}", encodeURIComponent(extensionId.toString())),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
      * PUT /identity-reviews/{identityReviewId}
      * Dismisses a review, which then stays dismissed while its reason lasts, or reopens it.
      * 
@@ -8037,6 +9020,83 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
         return RequestConfig(
             method = RequestMethod.PUT,
             path = "/identity-reviews/{identityReviewId}".replace("{"+"identityReviewId"+"}", encodeURIComponent(identityReviewId.toString())),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
+     * PUT /webhooks/{webhookId}
+     * Replaces a webhook&#39;s name, URL, enabled flag and kinds; its secret stays.
+     * An extension&#39;s webhook (one with &#x60;managedBy&#x60;) answers 409 &#x60;managed&#x60;; it changes only when its extension is updated.
+     * @param webhookId 
+     * @param webhookInput 
+     * @return Webhook
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun updateWebhook(webhookId: kotlin.String, webhookInput: WebhookInput) : Webhook {
+        val localVarResponse = updateWebhookWithHttpInfo(webhookId = webhookId, webhookInput = webhookInput)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as Webhook
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * PUT /webhooks/{webhookId}
+     * Replaces a webhook&#39;s name, URL, enabled flag and kinds; its secret stays.
+     * An extension&#39;s webhook (one with &#x60;managedBy&#x60;) answers 409 &#x60;managed&#x60;; it changes only when its extension is updated.
+     * @param webhookId 
+     * @param webhookInput 
+     * @return ApiResponse<Webhook?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun updateWebhookWithHttpInfo(webhookId: kotlin.String, webhookInput: WebhookInput) : ApiResponse<Webhook?> {
+        val localVariableConfig = updateWebhookRequestConfig(webhookId = webhookId, webhookInput = webhookInput)
+
+        return request<WebhookInput, Webhook>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation updateWebhook
+     *
+     * @param webhookId 
+     * @param webhookInput 
+     * @return RequestConfig
+     */
+    fun updateWebhookRequestConfig(webhookId: kotlin.String, webhookInput: WebhookInput) : RequestConfig<WebhookInput> {
+        val localVariableBody = webhookInput
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Content-Type"] = "application/json"
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.PUT,
+            path = "/webhooks/{webhookId}".replace("{"+"webhookId"+"}", encodeURIComponent(webhookId.toString())),
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = true,

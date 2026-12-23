@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Rabbit Ears API
-  version: 0.53.0
+  version: 0.58.0
   description: |
     REST API of the Rabbit Ears media server. This document's version is the
     server's. A breaking change takes a new path; additive changes bump the
@@ -81,6 +81,8 @@ tags:
   - name: together
   - name: stations
   - name: events
+  - name: requests
+  - name: discover
   - name: sync
   - name: downloads
   - name: admin
@@ -102,14 +104,39 @@ paths:
     get:
       operationId: getAttribution
       tags: [system]
+      deprecated: true
+      x-deprecated-reason: Use getCredits.
       security: []
-      summary: Credit text metadata providers require on an About screen.
+      summary: The notice TMDB's terms require clients to show.
+      description: >-
+        Answers as before: TMDB, the notice and its address. getCredits
+        carries the same notice with every other source's.
       responses:
         "200":
           description: Attribution notice.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Attribution" }
+
+  /credits:
+    get:
+      operationId: getCredits
+      tags: [system]
+      summary: The third-party data sources and tools the server uses, and what its extensions credit.
+      description: >-
+        For a credits screen. `sources` are the services and programs the
+        server itself calls or runs, ordered by name ignoring case, each with
+        the notice to show verbatim; Gravatar is listed only while the
+        gravatar setting is on. `extensions` lists each registered extension
+        that credits anything, ordered by name, with its credits in the order
+        its manifest gives them.
+      responses:
+        "200":
+          description: The credits.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Credits" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
 
   /setup:
     post:
@@ -525,7 +552,9 @@ paths:
         Needs the account's password again; a wrong one answers 403 and
         counts toward the limit of `signIn`, so ten failures from one source
         within ten minutes answer 429. A kid is refused. The server's only
-        admin is refused with 409 until another account is an admin. Every
+        admin is refused with 409 until another account is an admin, and an
+        account an extension's API key acts as until the extension is
+        removed. Every
         device of the account, and every device acting as it, is signed out
         at once: its open playback sessions end and its next call, a held
         `listEvents` poll included, answers 401.
@@ -1161,12 +1190,15 @@ paths:
         devices here acting as it go back to Who's watching, and an adult's
         own devices here sign out. Any adult of the household removes an
         adult `present` in it, and a present adult may remove themself. A
-        profile deleted from its last household is deleted.
+        profile deleted from its last household is deleted. An account an
+        extension's API key acts as answers 409 until the extension is
+        removed.
       responses:
         "204": { description: Deleted. }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
   /profiles/{profileId}/pin:
     parameters:
@@ -1285,15 +1317,15 @@ paths:
     put:
       operationId: setProfilePreferences
       tags: [profiles]
-      summary: Sets a profile's color, autoplay, skip amounts, Home rows and languages, and the active adult's own hideKidsContent.
+      summary: Sets a profile's color, autoplay, skip amounts, Home rows and languages, and the active adult's own hideKidsContent and useGravatar.
       description: >-
         The active adult sets their own color, autoplay, skip amounts, Home
-        rows, languages and hideKidsContent, and the color, autoplay, skip
-        amounts, Home rows and languages of any kid of the household. An
-        active kid sets their own autoplay, skip amounts, Home rows and
-        languages only. Another adult's profile, a kid's
-        hideKidsContent, and anything else while a kid is active answer
-        403.
+        rows, languages, hideKidsContent and useGravatar, and the color,
+        autoplay, skip amounts, Home rows and languages of any kid of the
+        household. An active kid sets their own color, autoplay, skip
+        amounts, Home rows and languages only. Another adult's profile, a
+        kid's hideKidsContent or useGravatar, and anything else while a kid
+        is active answer 403.
       x-replayable: true
       requestBody:
         required: true
@@ -2883,18 +2915,20 @@ paths:
           collection whose progress is resuming carries it, the latest
           active of several (listPlaylistProgress).
         - next_up: of the shows the profile has played (ShowProgress
-          lastPlayedAt), the episode ShowProgress.nextEpisodeId names, and
+          lastPlayedAt), the episode ShowProgress.nextEpisodeId names,
+          watched or not, and
           of the playlists and collections with progress at status next,
           the current item, a video of a YouTube playlist as video, with its
           container; most recent activity first
           (a show's lastPlayedAt, a container's as listPlaylistProgress
           has it), then shows by Item.sortTitle. A show's episode every
-          file of which is missing gives way to the first unwatched
-          episode after it in play order that has a file on disk, as
-          getUpNext skips; a show with none is left out. A show whose next
-          episode is in progress is left out, since continue_watching
-          holds it. Specials (season 0) are in play order, last. An item
-          in continue_watching or earlier in next_up is left out; where a
+          file of which is missing gives way to the next episode after it
+          in play order that has a file on disk, as getUpNext skips, but
+          not to a special after the show's other episodes; a show with
+          none is left out. A show whose next episode is in progress is
+          left out, since continue_watching holds it. Specials (season 0)
+          are in play order, last, and count only in a show with no
+          others. An item in continue_watching or earlier in next_up is left out; where a
           show and a container would show the same item, the container's
           entry takes the show's place. At most 12.
         - on_now: the stations listStations lists with something on air,
@@ -3734,6 +3768,10 @@ paths:
       operationId: replaceAccount
       tags: [admin]
       summary: Edits, promotes, revokes or restores an account. Kind is fixed at creation; the last active admin cannot be demoted or revoked (409).
+      description: >-
+        An admin an extension's API key acts as cannot be demoted or revoked
+        either (409 `conflict` naming the extension) until the extension is
+        removed: the key would stop working for good.
       security:
         - device: [admin]
       requestBody:
@@ -3756,6 +3794,9 @@ paths:
       operationId: deleteAccount
       x-no-api-key: true
       tags: [admin]
+      description: >-
+        The server's only admin answers 409, as does an account an
+        extension's API key acts as, until the extension is removed.
       security:
         - device: [admin]
       responses:
@@ -4023,10 +4064,12 @@ paths:
             (`householdId`) it is, its adult among them, with their places in
             other households. A profile whose own household is another only
             leaves it. Move a profile first with moveAccountHousehold to keep
-            it.
+            it. One an extension's API key acts as answers 409 until the
+            extension is removed.
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
   /households/{householdId}/adults:
     parameters:
@@ -4127,6 +4170,8 @@ paths:
         only the household allowed (see createPlaylistShare). A profile's only household
         answers 409;
         deleting the profile is deleteAccount. A profile not in it is 404.
+        An adult an extension's API key acts as keeps their own household
+        (409) until the extension is removed.
       security:
         - device: [admin]
       responses:
@@ -4359,6 +4404,9 @@ paths:
       operationId: deleteApiKey
       tags: [admin]
       summary: Removes a key, live or expired; its secret stops working at once.
+      description: >-
+        An extension's key (one with `managedBy`) answers 409 `managed`; it
+        goes when its extension is removed.
       security:
         - device: [admin]
       x-no-api-key: true
@@ -4367,6 +4415,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
   /api-keys/{apiKeyId}/rotate:
     parameters:
@@ -4378,7 +4427,9 @@ paths:
       operationId: rotateApiKey
       tags: [admin]
       summary: Gives a key a new secret, shown only here; the old one stops working at once.
-      description: Name, access and expiry stay as they are. An expired key answers 409.
+      description: >-
+        Name, access and expiry stay as they are. An expired key answers
+        409; an extension's key (one with `managedBy`), 409 `managed`.
       security:
         - device: [admin]
       x-no-api-key: true
@@ -4392,6 +4443,354 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+
+  /operations:
+    get:
+      operationId: listOperations
+      tags: [admin]
+      summary: Every operation a scoped API key may be granted, by path then method.
+      description: >-
+        An operation that takes a token and is not marked x-no-api-key. admin
+        says it needs the admin scope.
+      security:
+        - device: [admin]
+      x-no-api-key: true
+      responses:
+        "200":
+          description: Grantable operations.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Operation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /webhooks:
+    get:
+      operationId: listWebhooks
+      tags: [admin]
+      summary: Every webhook, newest first.
+      security:
+        - device: [admin]
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Webhooks.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createWebhook
+      tags: [admin]
+      summary: Makes a webhook; its secret is shown only here.
+      description: >-
+        The server POSTs a WebhookDelivery to its `url` for each event of
+        its `kinds`.
+      security:
+        - device: [admin]
+      callbacks:
+        delivery:
+          "{$request.body#/url}":
+            post:
+              summary: Each event of the webhook's kinds, and each test.
+              requestBody:
+                required: true
+                content:
+                  application/json:
+                    schema: { $ref: "#/components/schemas/WebhookDelivery" }
+              responses:
+                "2XX": { description: Accepted. Any other answer is retried. }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookInput" }
+      responses:
+        "201":
+          description: Created, with its secret.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookSecret" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /webhooks/{webhookId}:
+    parameters:
+      - name: webhookId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+    get:
+      operationId: getWebhook
+      tags: [admin]
+      summary: One webhook, without its secret.
+      security:
+        - device: [admin]
+      responses:
+        "200":
+          description: Webhook.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Webhook" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      operationId: updateWebhook
+      tags: [admin]
+      summary: Replaces a webhook's name, URL, enabled flag and kinds; its secret stays.
+      description: >-
+        An extension's webhook (one with `managedBy`) answers 409 `managed`;
+        it changes only when its extension is updated.
+      security:
+        - device: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookInput" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Webhook" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      operationId: deleteWebhook
+      tags: [admin]
+      summary: Removes a webhook; nothing more is sent to it.
+      description: >-
+        An extension's webhook (one with `managedBy`) answers 409 `managed`;
+        it goes when its extension is removed.
+      security:
+        - device: [admin]
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /webhooks/{webhookId}/rotate:
+    parameters:
+      - name: webhookId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+    post:
+      operationId: rotateWebhookSecret
+      tags: [admin]
+      summary: Gives a webhook a new secret, shown only here; the old one stops signing at once.
+      description: An extension's webhook (one with `managedBy`) answers 409 `managed`.
+      security:
+        - device: [admin]
+      responses:
+        "200":
+          description: Rotated, with its new secret.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookSecret" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /webhooks/{webhookId}/test:
+    parameters:
+      - name: webhookId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+    post:
+      operationId: testWebhook
+      tags: [admin]
+      summary: Sends the webhook one test delivery, without retrying, and reports the answer.
+      description: >-
+        The delivery has `test: true` and no `event`. A receiver that does
+        not answer, or answers outside 2xx, is a 200 here with its `status`
+        and `error`.
+      security:
+        - device: [admin]
+      responses:
+        "200":
+          description: The receiver's answer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookTestResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /extensions/preview:
+    post:
+      operationId: previewExtension
+      tags: [admin]
+      summary: Reads an extension's manifest for an admin to approve before it is registered.
+      description: >-
+        Fetches `{url}/manifest.json`, validates it, and answers it with its
+        SHA-256 `digest`, each requested operation's description, and the
+        requested operations that cannot be granted. An invalid manifest
+        answers 400 `bad_manifest` naming its field; an extension that does
+        not answer, 502 `extension_unreachable`.
+      security:
+        - device: [admin]
+      x-no-api-key: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  maxLength: 2048
+                  pattern: '^https?://[^\s]+$'
+                  description: The extension's base URL, without a user, query or fragment.
+      responses:
+        "200":
+          description: The manifest.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExtensionPreview" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /extensions:
+    get:
+      operationId: listExtensions
+      tags: [admin]
+      summary: Every extension, by slug.
+      security:
+        - device: [admin]
+      x-no-api-key: true
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Extensions.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExtensionPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createExtension
+      tags: [admin]
+      summary: Registers an extension whose manifest the admin approved.
+      description: >-
+        Reads the manifest again and answers 400 `manifest_changed` unless
+        its digest is the previewed one, and 400 `bad_manifest` when it asks
+        for an operation that cannot be granted. It makes the extension, its
+        scoped API key, its webhook and a proxy secret, and POSTs the pairing
+        code, the key, the webhook secret and the proxy secret to the
+        extension's `register` path. A 2xx answer completes registration.
+        Any other answer is 502 `extension_refused`, and none is 502
+        `extension_unreachable`; either leaves nothing behind. An extension
+        already registered under the manifest's `id` answers 409.
+      security:
+        - device: [admin]
+      x-no-api-key: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExtensionInput" }
+      responses:
+        "201":
+          description: Registered.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Extension" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
+  /extensions/{extensionId}:
+    parameters:
+      - name: extensionId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+    get:
+      operationId: getExtension
+      tags: [admin]
+      summary: One extension.
+      security:
+        - device: [admin]
+      x-no-api-key: true
+      responses:
+        "200":
+          description: Extension.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Extension" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      operationId: updateExtension
+      tags: [admin]
+      summary: Re-reads an extension's manifest and applies what the admin approved.
+      description: >-
+        Reads the manifest at the stored base URL and answers 400
+        `manifest_changed` unless its digest is the previewed one. It
+        replaces the key's operations, the webhook's kinds and URL, the
+        sidebar entries, entry, name and version; no credential changes. A
+        manifest whose `id` differs from the extension's answers 400
+        `bad_request`.
+      security:
+        - device: [admin]
+      x-no-api-key: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExtensionUpdate" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Extension" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+    delete:
+      operationId: deleteExtension
+      tags: [admin]
+      summary: Removes an extension with its API key and webhook.
+      description: The extension learns of it from a 401 on its next call.
+      security:
+        - device: [admin]
+      x-no-api-key: true
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /sessions:
     get:
@@ -6968,6 +7367,227 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /discover:
+    get:
+      operationId: getDiscover
+      tags: [discover]
+      summary: The fixed discovery rows of TMDB titles, each marked with what the library and the requests say of it.
+      description: >-
+        Rows are `trending`, `popular_movies`, `popular_shows`,
+        `upcoming_movies` and `upcoming_shows`, refreshed daily and read
+        from the last good answer when TMDB is down. A row TMDB cannot
+        answer and has nothing stored for is left out; with every row
+        gone the answer is 503 `upstream_unavailable`. Kids get 403, and so
+        does everyone, `requests_off`, while requests are off.
+      responses:
+        "200":
+          description: Rows.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiscoverRows" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/UpstreamUnavailable" }
+
+  /discover/search:
+    get:
+      operationId: searchDiscover
+      tags: [discover]
+      summary: Searches TMDB's movies and shows by title.
+      description: >-
+        Each title is marked as getDiscover marks it. 503
+        `upstream_unavailable` when TMDB cannot be asked and has no stored
+        answer. Kids get 403, and so does everyone, `requests_off`, while
+        requests are off.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 100 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 1 }
+      responses:
+        "200":
+          description: One page of titles.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiscoverSearchPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/UpstreamUnavailable" }
+
+  /discover/movies/{tmdbId}:
+    parameters:
+      - $ref: "#/components/parameters/TmdbTitleId"
+    get:
+      operationId: getDiscoverMovie
+      tags: [discover]
+      summary: A movie's page from TMDB, marked as getDiscover marks it.
+      description: A TMDB id TMDB does not know is 404.
+      responses:
+        "200":
+          description: The movie.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiscoverDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/UpstreamUnavailable" }
+
+  /discover/shows/{tmdbId}:
+    parameters:
+      - $ref: "#/components/parameters/TmdbTitleId"
+    get:
+      operationId: getDiscoverShow
+      tags: [discover]
+      summary: A show's page from TMDB with its seasons, specials left out.
+      description: >-
+        Each season says whether the library has an episode of it and
+        whether the title's request holds it. A TMDB id TMDB does not know is
+        404.
+      responses:
+        "200":
+          description: The show.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiscoverDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/UpstreamUnavailable" }
+
+  /requests:
+    get:
+      operationId: listRequests
+      tags: [requests]
+      summary: Requests for titles outside the library, newest first.
+      description: >-
+        An admin reads every request, anyone else only their own. `mine`
+        narrows an admin's to their own too. `requesters` is present only
+        for an admin. Kids get 403, and so does everyone, `requests_off`,
+        while requests are off.
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/MediaRequestStatus" }
+        - name: mine
+          in: query
+          description: Only requests the active profile asked for.
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Requests.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MediaRequestList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createRequest
+      tags: [requests]
+      summary: Asks for a movie, or seasons of a show, the library does not have.
+      description: >-
+        The active profile becomes a requester. A title with a request
+        already answers that request, 200, with the caller added as a
+        requester and any new seasons added; a show gaining seasons, or a
+        movie whose title has left the library after it was `available`,
+        starts again as `approved` for an admin or under automatic approval
+        and `pending` for anyone else. Otherwise the request is new, 201,
+        `approved` for an admin or under automatic approval and `pending`
+        for anyone else. A show needs `seasons`, each one TMDB lists for it
+        and none of them season 0; a movie takes none. Seasons the library
+        already has are dropped. 409 `available` when nothing is left to
+        ask for, and 409 `request_declined` when an admin declined the
+        title's request. 404 when TMDB does not know the title, and 503
+        `upstream_unavailable` when TMDB cannot be asked. Kids get 403, and
+        so does everyone, `requests_off`, while requests are off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MediaRequestInput" }
+      responses:
+        "200":
+          description: The title already had a request; the caller is one of its requesters.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MediaRequest" }
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MediaRequest" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/UpstreamUnavailable" }
+
+  /requests/{requestId}:
+    parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+    get:
+      operationId: getRequest
+      tags: [requests]
+      summary: One request; one the caller neither asked for nor administers is 404.
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MediaRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      operationId: updateRequest
+      tags: [requests]
+      summary: An admin's change to a request's status, reason, external reference or import time.
+      description: >-
+        `status` may be only `approved`, `declined`, `processing` or
+        `failed`; `pending` and `available` are the server's, and 400.
+        `approved` clears `reason` and `importedAt`. `reason`, at most 500
+        characters, is kept only with `declined` and `failed`;
+        `externalRef`, at most 200, is whatever the updater stores.
+      security:
+        - device: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MediaRequestUpdate" }
+      responses:
+        "200":
+          description: The request as it is now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MediaRequest" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteRequest
+      tags: [requests]
+      summary: An admin deletes a request; any other requester withdraws their ask.
+      description: >-
+        A requester's withdrawal deletes the request only when no requester
+        is left and its status is `pending`. Anyone else who is not an admin
+        gets 404.
+      responses:
+        "204": { description: "Deleted, or withdrawn from." }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /events:
     get:
       operationId: listEvents
@@ -7062,8 +7682,9 @@ paths:
         getSyncSnapshot, then catches up from that snapshot's version. It is
         the answer, on any page, when `afterVersion` is absent; when
         `afterVersion` is older than the deletions the server keeps (90 days)
-        or newer than the server's version, as after a restore; when, after
-        `afterVersion`, a device
+        or newer than the server's version, as after a restore; when `after`
+        is not a cursor of this pass, as one kept from before a restore;
+        when, after `afterVersion`, a device
         moved into the household, an occasion's dates changed or one was made
         active or inactive, or the server was upgraded; and, on a first page,
         when more rows changed since `afterVersion` than half the replica
@@ -7142,15 +7763,18 @@ paths:
         shared profiles among them, and its friends, as long as they are not
         revoked and have joined (a kid, or an adult who set a password); plus
         the sender of a friend request to it, and the sender and the profile
-        of a profile offer to it, for that profile alone. A profile is never
+        of a profile offer to it, for that profile alone until it declines
+        the request or offer. A profile is never
         paired with itself. Every read of a person other than the active
         profile, account_card, friend_card, friendship, friend_request_in,
         profile_offer_in, and the households of those people, goes through
         account_visible for the active profile: the client shows a person only
         when the pair (active profile, person) is there, a household only when
-        such a person is in it. account_card, friend_card, friendship and the
-        other households' household rows hold only the household's own
-        profiles and accounts some pair names, so a client that never reads
+        such a person is in it. account_card, friend_card and friendship
+        hold only the household's own profiles and accounts some pair names,
+        and the other household rows only its profiles' households, its
+        profiles' friends' own and those offering its profiles a profile, so
+        a client that never reads
         account_visible holds no one a profile of its household may not see,
         though it may show one profile another's friend. getSyncChanges
         carries account_visible's rows and tombstones as any other table's:
@@ -7245,8 +7869,11 @@ paths:
         revoked, with `not_found`; one refused for its PIN with
         `pin_required`. When an operation fails on the server, a 5xx, the
         batch stops there: that action and every later one are absent from
-        `results`, and the client sends them again later. The client
-        removes from its queue only the actions answered.
+        `results`, and the client sends them again later. An action that
+        has failed so at least five times, over at least a day since its
+        first failure, is rejected with `internal` instead, remembered, and
+        the batch goes on. The client removes from its queue only the
+        actions answered.
 
         The server remembers each answered action's `id` for 90 days per
         device: an action sent again answers its stored result without
@@ -7369,6 +7996,11 @@ components:
       name: offset
       in: query
       schema: { type: integer, minimum: 0, default: 0 }
+    TmdbTitleId:
+      name: tmdbId
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
     ProfileId:
       name: profileId
       in: path
@@ -7616,6 +8248,16 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    UpstreamUnavailable:
+      description: TMDB could not be asked and nothing earlier answers; code `upstream_unavailable`.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    BadGateway:
+      description: An extension did not answer, or refused the request.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     TooManyRequests:
       description: Too many attempts; try again after Retry-After seconds.
       headers:
@@ -7643,7 +8285,7 @@ components:
       pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
       x-go-type: uid.ID
       x-go-type-import:
-        path: github.com/legitimate-enterprises/rabbit-ears/server/internal/uid
+        path: github.com/rabbitears-media/server/server/internal/uid
 
     Error:
       type: object
@@ -7665,6 +8307,15 @@ components:
             - not_implemented
             - internal
             - off_air
+            - requests_off
+            - available
+            - request_declined
+            - upstream_unavailable
+            - managed
+            - manifest_changed
+            - bad_manifest
+            - extension_refused
+            - extension_unreachable
         message: { type: string }
         fields:
           type: array
@@ -7733,6 +8384,50 @@ components:
         provider: { type: string, example: TMDB }
         text: { type: string, description: The notice to show verbatim. }
         url: { type: string, description: Where the provider lives. }
+
+    Credits:
+      type: object
+      required: [sources, extensions]
+      properties:
+        sources:
+          type: array
+          items: { $ref: "#/components/schemas/CreditSource" }
+        extensions:
+          type: array
+          items: { $ref: "#/components/schemas/ExtensionCredits" }
+
+    CreditSource:
+      type: object
+      required: [name, url, notice]
+      properties:
+        name: { type: string, example: TMDB }
+        url: { type: string, description: Where the source lives. }
+        notice: { type: string, description: The text to show verbatim. }
+
+    ExtensionCredits:
+      type: object
+      required: [id, name, credits]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+          description: The extension's id, as listExtensions gives it.
+        name: { type: string }
+        credits:
+          type: array
+          items: { $ref: "#/components/schemas/ExtensionCredit" }
+
+    ExtensionCredit:
+      type: object
+      description: A third-party work an extension uses, as its manifest credits it.
+      required: [name, url, license]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        url: { type: string, maxLength: 500, description: An http or https address. }
+        license:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$'
+          description: The work's SPDX license identifier, such as MIT.
+        notice: { type: string, maxLength: 500, description: Text to show with the credit; absent when none. }
 
     Platform:
       type: string
@@ -7805,7 +8500,14 @@ components:
             kids, the adults invited to it and everything of theirs, those
             another household holds too among them.
             refused: the account is the server's only admin and stays until
-            another account is made an admin.
+            another account is made an admin, or an extension's API key acts
+            as one of the accounts it takes (see `extensionNames`).
+        extensionNames:
+          type: array
+          description: >-
+            The extensions whose API keys act as an account the deletion takes;
+            while there are any the deletion is refused, until each is removed.
+          items: { type: string }
         newOwnerName: { type: string, description: "The adult the household passes to, on transfer." }
         kidNames:
           type: array
@@ -7872,7 +8574,7 @@ components:
 
     Me:
       type: object
-      required: [device, account, activeProfileId, profiles]
+      required: [device, account, activeProfileId, profiles, requests, gravatar]
       properties:
         device: { $ref: "#/components/schemas/Device" }
         account: { $ref: "#/components/schemas/Account" }
@@ -7892,6 +8594,16 @@ components:
         serverKey:
           $ref: "#/components/schemas/ServerKey"
           description: On every Me from 0.40.0.
+        requests:
+          type: boolean
+          description: >-
+            Requests are on and the active profile is an adult. Clients show
+            Discover only while it is true.
+        gravatar:
+          type: boolean
+          description: >-
+            The server's gravatar setting is on. Clients show the "use
+            Gravatar" switch (Account.useGravatar) only while it is true.
 
     ServerKey:
       type: object
@@ -8018,7 +8730,16 @@ components:
             listAccounts, by getAccountAvatar. Present on getMe,
             listProfiles, getProfile, listFriends and listAccounts only, for
             an adult whose email has a Gravatar while the gravatar setting is
-            on; absent for kids. Clients never contact gravatar.com.
+            on and useGravatar is true; absent for kids, and when it is
+            absent a client shows the profile's monogram. Clients never
+            contact gravatar.com.
+        useGravatar:
+          type: boolean
+          description: >-
+            Adults only, always present on them: whether this adult shows
+            their Gravatar picture while the gravatar setting (Me.gravatar)
+            is on; true for every existing and new adult. Set with
+            setProfilePreferences, or by an admin with replaceAccount.
         hideKidsContent:
           type: boolean
           description: >-
@@ -8105,6 +8826,9 @@ components:
         hideKidsContent:
           type: boolean
           description: The active adult's own only; on any other profile it answers 403.
+        useGravatar:
+          type: boolean
+          description: Sets Account.useGravatar. The active adult's own only; on any other profile it answers 403.
         autoplay:
           type: boolean
           description: The active profile's own, or an adult's for a kid of the household.
@@ -8197,6 +8921,9 @@ components:
         email: { type: string, format: email, description: Required for adults. }
         name: { type: string, minLength: 1, maxLength: 100, x-trim: true }
         isAdmin: { type: boolean, default: false }
+        useGravatar:
+          type: boolean
+          description: Adults only; a kid's answers 400. Absent keeps the stored value, and a new adult has it true.
         birthday: { type: string, format: date, description: Absent keeps the stored birthday. }
         filterMode: { $ref: "#/components/schemas/FilterMode", description: Absent keeps the stored mode; ratings for a new account. }
         movieCeiling:
@@ -8666,9 +9393,9 @@ components:
       description: >-
         read: GET operations without the admin scope. write: every operation
         without it. admin: every operation. None reaches one marked
-        x-no-api-key.
-      enum: [read, write, admin]
-      x-enum-varnames: [ReadKey, WriteKey, AdminKey]
+        x-no-api-key. scoped: every operation listed in operations.
+      enum: [read, write, admin, scoped]
+      x-enum-varnames: [ReadKey, WriteKey, AdminKey, ScopedKey]
 
     ApiKey:
       type: object
@@ -8685,6 +9412,11 @@ components:
         modifiedAt: { type: string, format: date-time }
         createdBy: { $ref: "#/components/schemas/Id", description: "The profile that created it; absent when that profile is gone." }
         modifiedBy: { $ref: "#/components/schemas/Id", description: "The profile that last rotated it; absent when that profile is gone." }
+        operations:
+          type: array
+          items: { type: string }
+          description: The operationIds a scoped key may call, sorted; present only for a scoped key.
+        managedBy: { $ref: "#/components/schemas/Id", description: "The extension that owns it, which alone changes it; absent when none does." }
 
     ApiKeyInput:
       type: object
@@ -8698,6 +9430,22 @@ components:
         name: { type: string, minLength: 1, maxLength: 100, x-trim: true }
         access: { $ref: "#/components/schemas/ApiKeyAccess" }
         expiresAt: { type: string, format: date-time, description: "Absent, it never expires. Must be in the future." }
+        operations:
+          type: array
+          items: { type: string }
+          description: >-
+            The operationIds a scoped key may call, each one listOperations
+            lists. Required with scoped and refused with any other access.
+
+    Operation:
+      type: object
+      required: [operationId, method, path, summary, admin]
+      properties:
+        operationId: { type: string }
+        method: { type: string, description: "The HTTP method, upper case." }
+        path: { type: string }
+        summary: { type: string, description: Empty when the spec gives none. }
+        admin: { type: boolean, description: Only an admin may call it. }
 
     ApiKeySecret:
       type: object
@@ -8716,6 +9464,223 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/ApiKey" }
+        nextOffset: { type: integer }
+
+    Webhook:
+      type: object
+      required: [id, name, url, enabled, kinds, lastError, createdAt, modifiedAt]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        name: { type: string }
+        url: { type: string }
+        enabled: { type: boolean }
+        kinds:
+          type: array
+          items: { $ref: "#/components/schemas/EventKind" }
+        lastAttemptAt: { type: string, format: date-time, description: The latest delivery attempt; absent when there has been none. }
+        lastStatus: { type: integer, description: "The receiver's HTTP status at the latest attempt, 0 when nothing answered; absent when there has been no attempt." }
+        lastError:
+          type: string
+          description: >-
+            Why the latest attempt failed, or `queue full` when an event was
+            dropped, or `events missed` when the server could no longer
+            continue from where it was; empty when the latest attempt
+            succeeded.
+        createdAt: { type: string, format: date-time }
+        modifiedAt: { type: string, format: date-time }
+        createdBy: { $ref: "#/components/schemas/Id", description: "The profile that created it; absent when that profile is gone." }
+        modifiedBy: { $ref: "#/components/schemas/Id", description: "The profile that last changed it; absent when that profile is gone." }
+        managedBy: { $ref: "#/components/schemas/Id", description: "The extension that owns it, which alone changes it; absent when none does." }
+
+    WebhookInput:
+      type: object
+      required: [name, url, kinds]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+          description: >-
+            On createWebhook: the new webhook's id, a UUIDv7 the client chose; absent, the
+            server chooses one. An id already in use answers 409. On updateWebhook,
+            an id other than the path's answers 400.
+        name: { type: string, minLength: 1, maxLength: 100, x-trim: true }
+        url:
+          type: string
+          maxLength: 2048
+          pattern: '^https?://[^\s]+$'
+          description: Where deliveries are POSTed; `http` or `https`, without a user or fragment.
+        enabled: { type: boolean, default: true }
+        kinds:
+          type: array
+          uniqueItems: true
+          description: The kinds of event sent; none sends nothing.
+          items: { $ref: "#/components/schemas/EventKind" }
+
+    WebhookSecret:
+      type: object
+      required: [webhook, secret]
+      properties:
+        webhook: { $ref: "#/components/schemas/Webhook" }
+        secret:
+          type: string
+          description: >-
+            The signing secret, `whsec_` and 43 more characters. Shown once
+            and never again.
+          examples: ["whsec_k7Qf2MxD9vT4hLw8ZpB3nR6yUc1eJ5sAoGiX0tKmVqE"]
+
+    WebhookPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Webhook" }
+        nextOffset: { type: integer }
+
+    WebhookTestResult:
+      type: object
+      required: [status]
+      properties:
+        status: { type: integer, description: "The receiver's HTTP status, 0 when nothing answered." }
+        error: { type: string, description: Why it was not delivered; absent when it was. }
+
+    WebhookDelivery:
+      type: object
+      description: >-
+        The JSON body of each POST to a webhook, with headers
+        `X-Rabbit-Ears-Delivery` (the `id`) and `X-Rabbit-Ears-Signature`:
+        `t=<unix seconds>,v1=<hex>`, the HMAC-SHA256 of `<t>.<body>` keyed
+        with the webhook's secret. A receiver answers 2xx to accept it; any
+        other answer, or none, is retried after 5 s and after 30 s more,
+        then dropped. Deliveries are at most a few attempts and are lost
+        across a server restart: a receiver reconciles through the API.
+      required: [id, sentAt]
+      properties:
+        id: { type: string, description: "The event stream's cursor after the event; a test delivery's is unique." }
+        sentAt: { type: string, format: date-time }
+        event: { $ref: "#/components/schemas/Event" }
+        test: { type: boolean, description: "True for a test delivery, which has no `event`." }
+
+    ExtensionNav:
+      type: object
+      required: [title, path]
+      properties:
+        title: { type: string }
+        path: { type: string, description: "The sub-path opened under `/admin/x/{slug}/`." }
+
+    ExtensionManifest:
+      type: object
+      description: >-
+        Version 1 of what an extension serves at `GET {baseUrl}/manifest.json`.
+        Fields it does not know are ignored.
+      required: [manifest, id, name, version, register, webhook, operations, events]
+      properties:
+        manifest: { type: integer, enum: [1] }
+        id: { type: string, pattern: '^[a-z][a-z0-9-]{0,31}$', description: The extension's slug. }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        version: { type: string, minLength: 1, maxLength: 50 }
+        description: { type: string, maxLength: 500 }
+        register: { type: string, description: "The path the registration is POSTed to; starts with `/`." }
+        webhook: { type: string, description: "The path the webhook is POSTed to; starts with `/`." }
+        operations:
+          type: array
+          items: { type: string }
+          description: The operationIds its API key may call.
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/EventKind" }
+          description: The kinds of event its webhook receives.
+        credits:
+          type: array
+          maxItems: 50
+          description: >-
+            The third-party works it uses, which getCredits lists under it.
+            An entry that breaks a rule is a bad_manifest naming it, such as
+            `credits[0].license`.
+          items: { $ref: "#/components/schemas/ExtensionCredit" }
+        admin:
+          type: object
+          description: Its page in the admin app.
+          required: [entry, nav]
+          properties:
+            entry: { type: string, description: The module under `/ui/` the admin imports. }
+            nav:
+              type: array
+              items: { $ref: "#/components/schemas/ExtensionNav" }
+
+    ExtensionPreview:
+      type: object
+      required: [manifest, digest, operations, unknownOperations]
+      properties:
+        manifest: { $ref: "#/components/schemas/ExtensionManifest" }
+        digest: { type: string, description: "The SHA-256 of the manifest, in hex; the approval names it." }
+        operations:
+          type: array
+          items: { $ref: "#/components/schemas/Operation" }
+          description: The requested operations the server can grant, as listOperations describes them.
+        unknownOperations:
+          type: array
+          items: { type: string }
+          description: The requested operations the server does not know or cannot grant; any blocks approval.
+
+    ExtensionInput:
+      type: object
+      required: [url, serverUrl, pairingCode, digest]
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+          pattern: '^https?://[^\s]+$'
+          description: The extension's base URL, without a user, query or fragment.
+        serverUrl:
+          type: string
+          maxLength: 2048
+          pattern: '^https?://[^\s]+$'
+          description: Where the extension reaches this server, without a user, query or fragment; the admin page's origin by default.
+        pairingCode: { type: string, minLength: 1, maxLength: 200, description: The code the extension printed. }
+        digest: { type: string, pattern: '^[0-9a-f]{64}$', description: The digest the preview answered. }
+
+    ExtensionUpdate:
+      type: object
+      required: [digest]
+      properties:
+        digest: { type: string, pattern: '^[0-9a-f]{64}$', description: The digest a preview of the stored base URL answered. }
+
+    Extension:
+      type: object
+      required: [id, slug, name, version, baseUrl, serverUrl, nav, apiKeyId, webhookId, operations, events, createdAt, modifiedAt]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        slug: { type: string, description: The manifest's `id`. }
+        name: { type: string }
+        version: { type: string }
+        baseUrl: { type: string }
+        serverUrl: { type: string }
+        entry: { type: string, description: The module the admin imports; absent when it has no admin page. }
+        nav:
+          type: array
+          items: { $ref: "#/components/schemas/ExtensionNav" }
+        apiKeyId: { $ref: "#/components/schemas/Id" }
+        webhookId: { $ref: "#/components/schemas/Id" }
+        operations:
+          type: array
+          items: { type: string }
+          description: The operationIds its API key may call, sorted.
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/EventKind" }
+          description: The kinds of event its webhook receives.
+        createdAt: { type: string, format: date-time }
+        modifiedAt: { type: string, format: date-time }
+        createdBy: { $ref: "#/components/schemas/Id", description: "The profile that registered it; absent when that profile is gone." }
+        modifiedBy: { $ref: "#/components/schemas/Id", description: "The profile that last updated it; absent when that profile is gone." }
+
+    ExtensionPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Extension" }
         nextOffset: { type: integer }
 
     LibraryKind:
@@ -9067,7 +10032,7 @@ components:
         What an item shows under the metadata settings, each field from the
         local or remote data they pick. provider, providerId and a matched
         status are present only while remote data is in use; releaseDate is
-        absent when the files give only a year.
+        absent when the data gives only a year or a month.
       required: [status]
       properties:
         provider: { type: string, enum: [tmdb], default: tmdb }
@@ -9705,15 +10670,16 @@ components:
         nextEpisodeId:
           $ref: "#/components/schemas/Id"
           description: >-
-            The episode in progress, the latest played of several. Else the
-            first unwatched episode after the latest played watched one, or
-            none and this is absent. With no episode watched or in progress,
-            the first episode. putWatchState and putWatchStates count as
-            playing: marking an episode watched moves this to the first
-            unwatched one after it, unless another is in progress, and
-            marking one unwatched makes it this when it is the first
-            unwatched one after the latest played watched one and none is
-            in progress.
+            Of the show's episodes in play order, its specials (season 0)
+            only when it has no others: the episode in progress, the latest
+            played of several. Else the episode right after the latest
+            played watched one, watched or not. Else, with none watched or
+            the latest played watched one the last, the first unwatched
+            episode, or none and this is absent. putWatchState and
+            putWatchStates count as playing: marking an episode watched
+            moves this to the one after it, unless another is in progress,
+            and marking one unwatched makes it this when it is right after
+            the latest played watched one and none is in progress.
 
     UpNext:
       type: object
@@ -10162,8 +11128,9 @@ components:
       description: |
         Server settings. Only serverName, tasksPaused, gravatar, the
         read-ahead, the transcode limit and cache cap, the metadata source
-        and mode, the write-only TMDB key and email are editable.
-      required: [serverName, tasksPaused, dataDir, port, databasePath, storage, hardware, metadata, maxTranscodes, transcodeCacheCapBytes, readAheadSeconds, email]
+        and mode, the write-only TMDB key, requests, automatic approval and
+        email are editable.
+      required: [serverName, tasksPaused, dataDir, port, databasePath, storage, hardware, metadata, maxTranscodes, transcodeCacheCapBytes, readAheadSeconds, requestsEnabled, requestsAutoApprove, email]
       properties:
         serverName: { type: string }
         tasksPaused:
@@ -10209,6 +11176,18 @@ components:
             Always present. Whether adults with a Gravatar show it as their
             picture (Account.avatarUrl). The server fetches and caches each
             picture; clients never contact gravatar.com.
+        requestsEnabled:
+          type: boolean
+          description: >-
+            Whether adults may browse TMDB and request titles. Starts off. It
+            is on only while an own TMDB key is saved (metadata.ownTmdbKey);
+            removing the key turns it off.
+        requestsAutoApprove:
+          type: boolean
+          description: >-
+            Whether a new request starts approved instead of pending. Starts
+            off. It stands whether or not requests are on, and removing the
+            TMDB key leaves it. Turning it on leaves pending requests pending.
         email: { $ref: "#/components/schemas/EmailSettings" }
 
     SettingsInput:
@@ -10249,6 +11228,15 @@ components:
         metadataMode:
           $ref: "#/components/schemas/MetadataMode"
           description: Absent keeps the setting.
+        requestsEnabled:
+          type: boolean
+          description: >-
+            Absent keeps the setting. True needs a TMDB key saved in Settings,
+            or sent in the same call; otherwise it is a bad_request on
+            requestsEnabled. Removing the key turns requests off.
+        requestsAutoApprove:
+          type: boolean
+          description: Absent keeps the setting. Needs neither requests on nor a TMDB key.
         email: { $ref: "#/components/schemas/EmailSettingsInput" }
 
     EmailSettings:
@@ -10322,11 +11310,14 @@ components:
 
     MetadataSources:
       type: object
-      required: [hasTmdbKey, tmdbConfigured]
+      required: [hasTmdbKey, ownTmdbKey, tmdbConfigured]
       properties:
         hasTmdbKey:
           type: boolean
           description: A TMDB key is in use, saved in Settings or else from the server's environment; the key itself is never served.
+        ownTmdbKey:
+          type: boolean
+          description: A TMDB key is saved in Settings; one from the server's environment does not count. Requests need it.
         tmdbConfigured:
           type: boolean
           deprecated: true
@@ -10907,10 +11898,11 @@ components:
       type: string
       description: |
         title is A to Z; artist and album group by artist or album and keep
-        disc and track order within an album; added is newest first;
-        popular is most played across the server's profiles first.
+        disc and track order within an album; released groups by album too,
+        oldest album year first and undated albums last; added is newest
+        first; popular is most played across the server's profiles first.
         Without albumId the default is title.
-      enum: [title, artist, album, added, popular]
+      enum: [title, artist, album, released, added, popular]
 
     SearchResult:
       type: object
@@ -11635,7 +12627,7 @@ components:
           description: Milliseconds to joinBy at serverTime while waiting, else 0.
         playing: { type: boolean }
         positionMs: { type: integer, format: int64, minimum: 0, description: The shared position at serverTime. }
-        pausedById: { $ref: "#/components/schemas/Id", description: "Who paused last, while paused, as Helga paused." }
+        pausedById: { $ref: "#/components/schemas/Id", description: "Who paused last, while paused, as Helga paused; absent, with pausedByName, outside an admin operation when the active profile does not see them." }
         pausedByName: { type: string }
         version: { type: integer, minimum: 1, description: "Rises on every join, leave, play, pause, seek and end, and on every hold's start, end and status change." }
         serverTime: { type: string, format: date-time, description: When the server answered. }
@@ -12116,6 +13108,195 @@ components:
         nextOffset: { type: integer }
 
     # Live updates and handoff.
+    TitleKind:
+      type: string
+      enum: [movie, show]
+
+    MediaRequestStatus:
+      type: string
+      enum: [pending, approved, declined, processing, failed, available]
+      description: >-
+        `pending` and `approved` start a request, by the server; `declined`,
+        `processing` and `failed`, and `approved` again, are an admin's;
+        `available` is the server's, once its own scan finds the title.
+
+    MediaRequestSeason:
+      type: object
+      required: [number, available]
+      properties:
+        number: { type: integer, minimum: 1 }
+        available: { type: boolean, description: The library has an episode of the season. }
+
+    MediaRequestRequester:
+      type: object
+      required: [accountId, name, requestedAt]
+      properties:
+        accountId: { $ref: "#/components/schemas/Id" }
+        name: { type: string }
+        requestedAt: { type: string, format: date-time }
+
+    TitleCollection:
+      type: object
+      description: A TMDB franchise collection of movies.
+      required: [id, name]
+      properties:
+        id: { type: integer, format: int64, description: TMDB's. }
+        name: { type: string }
+
+    MediaRequest:
+      type: object
+      required: [id, kind, tmdbId, title, status, seasons, mine, createdAt, modifiedAt]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        kind: { $ref: "#/components/schemas/TitleKind" }
+        tmdbId: { type: integer, format: int64 }
+        tvdbId: { type: integer, format: int64, description: Absent when TMDB has none for the show. }
+        title: { type: string, description: "TMDB's, when the request was made." }
+        releaseDate: { type: string, description: "TMDB's, as `YYYY-MM-DD`." }
+        posterUrl: { type: string, description: The server's artwork address of the poster. }
+        status: { $ref: "#/components/schemas/MediaRequestStatus" }
+        reason: { type: string, maxLength: 500, description: Only with `declined` and `failed`. }
+        externalRef: { type: string, maxLength: 200, description: Whatever the updater stored. }
+        importedAt: { type: string, format: date-time }
+        collection:
+          $ref: "#/components/schemas/TitleCollection"
+          description: "The movie's franchise collection, TMDB's when the request was made; absent for a show, a movie in none, and a request made before requests kept it until someone asks for its movie again."
+        seasons:
+          type: array
+          description: A show's requested seasons, by number; empty for a movie.
+          items: { $ref: "#/components/schemas/MediaRequestSeason" }
+        mine: { type: boolean, description: The active profile is a requester. }
+        requesters:
+          type: array
+          description: Present only for an admin.
+          items: { $ref: "#/components/schemas/MediaRequestRequester" }
+        createdAt: { type: string, format: date-time }
+        modifiedAt: { type: string, format: date-time }
+
+    DiscoverTitleRequest:
+      type: object
+      description: The request for a title, as far as the caller may read it.
+      required: [id, status, mine]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        status: { $ref: "#/components/schemas/MediaRequestStatus" }
+        mine: { type: boolean, description: The active profile is a requester. }
+
+    DiscoverTitle:
+      type: object
+      required: [kind, tmdbId, title]
+      properties:
+        kind: { $ref: "#/components/schemas/TitleKind" }
+        tmdbId: { type: integer, format: int64 }
+        title: { type: string }
+        overview: { type: string }
+        releaseDate: { type: string, description: "As TMDB gives it, `YYYY-MM-DD`." }
+        posterUrl: { type: string, description: The server's artwork address of the poster. }
+        backdropUrl: { type: string, description: The server's artwork address of the backdrop. }
+        itemId:
+          $ref: "#/components/schemas/Id"
+          description: The library's item for the title, when it has one matched to it.
+        request: { $ref: "#/components/schemas/DiscoverTitleRequest" }
+
+    DiscoverRow:
+      type: object
+      required: [id, titles]
+      properties:
+        id: { type: string, description: "The feed: `trending`, `popular_movies`, `popular_shows`, `upcoming_movies` or `upcoming_shows`." }
+        titles:
+          type: array
+          items: { $ref: "#/components/schemas/DiscoverTitle" }
+
+    DiscoverRows:
+      type: object
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          items: { $ref: "#/components/schemas/DiscoverRow" }
+
+    DiscoverSearchPage:
+      type: object
+      required: [titles, page, pages]
+      properties:
+        titles:
+          type: array
+          items: { $ref: "#/components/schemas/DiscoverTitle" }
+        page: { type: integer }
+        pages: { type: integer, description: TMDB's count of result pages. }
+
+    DiscoverSeason:
+      type: object
+      required: [number, name, episodes, available, requested]
+      properties:
+        number: { type: integer, minimum: 1 }
+        name: { type: string }
+        episodes: { type: integer }
+        airDate: { type: string, description: "`YYYY-MM-DD`." }
+        available: { type: boolean, description: The library has an episode of the season. }
+        requested: { type: boolean, description: The title's request holds the season. }
+
+    DiscoverCollection:
+      allOf:
+        - $ref: "#/components/schemas/TitleCollection"
+        - type: object
+          required: [parts]
+          properties:
+            parts:
+              type: array
+              description: >-
+                The collection's movies, the movie itself among them, by
+                release date, undated ones last. Each has its library item
+                and request as a title anywhere else does; TMDB gives no
+                runtime here.
+              items: { $ref: "#/components/schemas/DiscoverTitle" }
+
+    DiscoverDetails:
+      allOf:
+        - $ref: "#/components/schemas/DiscoverTitle"
+        - type: object
+          required: [genres, seasons]
+          properties:
+            runtimeMinutes: { type: integer, description: "A movie's, or a show's usual episode's." }
+            genres:
+              type: array
+              items: { type: string }
+            seasons:
+              type: array
+              description: A show's, by number, specials left out; empty for a movie.
+              items: { $ref: "#/components/schemas/DiscoverSeason" }
+            collection:
+              $ref: "#/components/schemas/DiscoverCollection"
+              description: A movie's franchise collection; absent for a show, a movie in none, or when TMDB cannot list the collection's movies.
+
+    MediaRequestList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/MediaRequest" }
+
+    MediaRequestInput:
+      type: object
+      required: [kind, tmdbId]
+      properties:
+        kind: { $ref: "#/components/schemas/TitleKind" }
+        tmdbId: { type: integer, format: int64, minimum: 1 }
+        seasons:
+          type: array
+          description: A show's seasons to ask for; none for a movie.
+          maxItems: 200
+          items: { type: integer, minimum: 0 }
+
+    MediaRequestUpdate:
+      type: object
+      properties:
+        status: { $ref: "#/components/schemas/MediaRequestStatus" }
+        reason: { type: string, maxLength: 500 }
+        externalRef: { type: string, maxLength: 200 }
+        importedAt: { type: string, format: date-time }
+
     EventKind:
       type: string
       description: |
@@ -12133,8 +13314,9 @@ components:
         device household's profiles, a profile's preferences or profile
         offers changed, or the offers made to the profile. progress: the
         profile's progress through `playlistId` or `collectionId` moved or
-        was cleared.
-      enum: [watch_state, playback, station, watch_together, playlist, library, household, progress]
+        was cleared. request: the status of `requestId` changed, heard
+        only by an admin who names the kind.
+      enum: [watch_state, playback, station, watch_together, playlist, library, household, progress, request]
 
     Event:
       type: object
@@ -12161,6 +13343,7 @@ components:
         collectionId: { $ref: "#/components/schemas/Id" }
         watchTogetherId: { $ref: "#/components/schemas/Id" }
         libraryId: { $ref: "#/components/schemas/Id" }
+        requestId: { $ref: "#/components/schemas/Id", description: "The request of a request event; `change` is its new status." }
 
     EventPage:
       type: object
@@ -12257,6 +13440,16 @@ components:
       required: [apiVersion, actions]
       properties:
         apiVersion: { type: string, maxLength: 64, description: "The API version, as info.version, of the spec the client was built from." }
+        sentAt:
+          type: string
+          format: date-time
+          description: >-
+            The device's clock as it sends the batch. With it, the server
+            moves each instant an action's request carries, the `at` of its
+            body or query, by how far this is from the server's clock, so a
+            device whose clock is off records its writes at the server's time
+            of them; without it, they are taken as sent. Either way none is
+            recorded after the server's now.
         actions:
           type: array
           minItems: 1

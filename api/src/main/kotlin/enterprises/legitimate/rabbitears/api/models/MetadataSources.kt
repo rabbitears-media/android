@@ -37,6 +37,7 @@ import kotlinx.serialization.encoding.Encoder
 
 /**
  * @param hasTmdbKey A TMDB key is in use, saved in Settings or else from the server's environment; the key itself is never served.
+ * @param ownTmdbKey A TMDB key is saved in Settings; one from the server's environment does not count. Requests need it.
  * @param tmdbConfigured hasTmdbKey.
  * @param source Always present.
  * @param mode Always present.
@@ -48,6 +49,10 @@ data class MetadataSources (
     /* A TMDB key is in use, saved in Settings or else from the server's environment; the key itself is never served. */
     @SerialName(value = "hasTmdbKey")
     val hasTmdbKey: kotlin.Boolean,
+
+    /* A TMDB key is saved in Settings; one from the server's environment does not count. Requests need it. */
+    @SerialName(value = "ownTmdbKey")
+    val ownTmdbKey: kotlin.Boolean,
 
     /* hasTmdbKey. */
     @SerialName(value = "tmdbConfigured")

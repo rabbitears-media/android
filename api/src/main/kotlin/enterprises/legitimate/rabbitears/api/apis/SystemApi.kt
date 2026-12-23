@@ -29,6 +29,7 @@ import okhttp3.HttpUrl
 
 import enterprises.legitimate.rabbitears.api.models.Attribution
 import enterprises.legitimate.rabbitears.api.models.ClientErrorBatch
+import enterprises.legitimate.rabbitears.api.models.Credits
 import enterprises.legitimate.rabbitears.api.models.Error
 import enterprises.legitimate.rabbitears.api.models.Health
 
@@ -60,8 +61,8 @@ open class SystemApi(basePath: kotlin.String = defaultBasePath, client: Call.Fac
 
     /**
      * GET /attribution
-     * Credit text metadata providers require on an About screen.
-     * 
+     * The notice TMDB&#39;s terms require clients to show.
+     * Answers as before: TMDB, the notice and its address. getCredits carries the same notice with every other source&#39;s.
      * @return Attribution
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
@@ -71,7 +72,9 @@ open class SystemApi(basePath: kotlin.String = defaultBasePath, client: Call.Fac
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    @Deprecated(message = "This operation is deprecated.")
     fun getAttribution() : Attribution {
+        @Suppress("DEPRECATION")
         val localVarResponse = getAttributionWithHttpInfo()
 
         return when (localVarResponse.responseType) {
@@ -91,15 +94,17 @@ open class SystemApi(basePath: kotlin.String = defaultBasePath, client: Call.Fac
 
     /**
      * GET /attribution
-     * Credit text metadata providers require on an About screen.
-     * 
+     * The notice TMDB&#39;s terms require clients to show.
+     * Answers as before: TMDB, the notice and its address. getCredits carries the same notice with every other source&#39;s.
      * @return ApiResponse<Attribution?>
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class)
+    @Deprecated(message = "This operation is deprecated.")
     fun getAttributionWithHttpInfo() : ApiResponse<Attribution?> {
+        @Suppress("DEPRECATION")
         val localVariableConfig = getAttributionRequestConfig()
 
         return request<Unit, Attribution>(
@@ -112,6 +117,7 @@ open class SystemApi(basePath: kotlin.String = defaultBasePath, client: Call.Fac
      *
      * @return RequestConfig
      */
+    @Deprecated(message = "This operation is deprecated.")
     fun getAttributionRequestConfig() : RequestConfig<Unit> {
         val localVariableBody = null
         val localVariableQuery: MultiValueMap = mutableMapOf()
@@ -124,6 +130,76 @@ open class SystemApi(basePath: kotlin.String = defaultBasePath, client: Call.Fac
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = false,
+            body = localVariableBody
+        )
+    }
+
+    /**
+     * GET /credits
+     * The third-party data sources and tools the server uses, and what its extensions credit.
+     * For a credits screen. &#x60;sources&#x60; are the services and programs the server itself calls or runs, ordered by name ignoring case, each with the notice to show verbatim; Gravatar is listed only while the gravatar setting is on. &#x60;extensions&#x60; lists each registered extension that credits anything, ordered by name, with its credits in the order its manifest gives them.
+     * @return Credits
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun getCredits() : Credits {
+        val localVarResponse = getCreditsWithHttpInfo()
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as Credits
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * GET /credits
+     * The third-party data sources and tools the server uses, and what its extensions credit.
+     * For a credits screen. &#x60;sources&#x60; are the services and programs the server itself calls or runs, ordered by name ignoring case, each with the notice to show verbatim; Gravatar is listed only while the gravatar setting is on. &#x60;extensions&#x60; lists each registered extension that credits anything, ordered by name, with its credits in the order its manifest gives them.
+     * @return ApiResponse<Credits?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun getCreditsWithHttpInfo() : ApiResponse<Credits?> {
+        val localVariableConfig = getCreditsRequestConfig()
+
+        return request<Unit, Credits>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation getCredits
+     *
+     * @return RequestConfig
+     */
+    fun getCreditsRequestConfig() : RequestConfig<Unit> {
+        val localVariableBody = null
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.GET,
+            path = "/credits",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
             body = localVariableBody
         )
     }

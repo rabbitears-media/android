@@ -37,6 +37,7 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * @param apiVersion The API version, as info.version, of the spec the client was built from.
  * @param actions
+ * @param sentAt The device's clock as it sends the batch. With it, the server moves each instant an action's request carries, the `at` of its body or query, by how far this is from the server's clock, so a device whose clock is off records its writes at the server's time of them; without it, they are taken as sent. Either way none is recorded after the server's now.
  */
 @Serializable
 
@@ -47,7 +48,11 @@ data class SyncActionBatch (
     val apiVersion: kotlin.String,
 
     @SerialName(value = "actions")
-    val actions: kotlin.collections.List<SyncAction>
+    val actions: kotlin.collections.List<SyncAction>,
+
+    /* The device's clock as it sends the batch. With it, the server moves each instant an action's request carries, the `at` of its body or query, by how far this is from the server's clock, so a device whose clock is off records its writes at the server's time of them; without it, they are taken as sent. Either way none is recorded after the server's now. */
+    @Contextual @SerialName(value = "sentAt")
+    val sentAt: java.time.OffsetDateTime? = null
 
 ) {
 

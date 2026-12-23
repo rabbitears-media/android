@@ -240,7 +240,7 @@ class OfflineWritesTest {
         for ((body, set) in
             bodies.zip(
                 listOf(
-                    """"color":"#2E6B5B","hideKidsContent":null,"autoplay":false""",
+                    """"color":"#2E6B5B","hideKidsContent":null,"useGravatar":null,"autoplay":false""",
                     """"hideKidsContent":true""",
                     """"skipForwardSeconds":30""",
                     """"audioLanguage":"fra","subtitleLanguage":"eng"""",

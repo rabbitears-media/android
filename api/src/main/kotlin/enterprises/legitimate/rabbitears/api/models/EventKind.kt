@@ -34,9 +34,9 @@ import kotlinx.serialization.encoding.Encoder
 
 
 /**
- * watch_state: the profile's position or watched mark on `itemId` changed, by hand, by a video's first position report, seek or end. playback: a video session of the profile `started`, `ended` or was `moved` to another device; any session of it an admin stopped `ended`. station: `stationId`'s settings, schedule or program on air changed; without `stationId`, the stations the profile sees. watch_together: one it finds was `opened`, `joined` or `ended`. playlist: `playlistId` or its entries or shares changed; without `playlistId`, the profile's playlists. library: a scan of `libraryId` finished having added, updated or removed something in it, once per scan. household: the device household's profiles, a profile's preferences or profile offers changed, or the offers made to the profile. progress: the profile's progress through `playlistId` or `collectionId` moved or was cleared. 
+ * watch_state: the profile's position or watched mark on `itemId` changed, by hand, by a video's first position report, seek or end. playback: a video session of the profile `started`, `ended` or was `moved` to another device; any session of it an admin stopped `ended`. station: `stationId`'s settings, schedule or program on air changed; without `stationId`, the stations the profile sees. watch_together: one it finds was `opened`, `joined` or `ended`. playlist: `playlistId` or its entries or shares changed; without `playlistId`, the profile's playlists. library: a scan of `libraryId` finished having added, updated or removed something in it, once per scan. household: the device household's profiles, a profile's preferences or profile offers changed, or the offers made to the profile. progress: the profile's progress through `playlistId` or `collectionId` moved or was cleared. request: the status of `requestId` changed, heard only by an admin who names the kind. 
  *
- * Values: watch_state,playback,station,watch_together,playlist,library,household,progress,unknown_default_open_api
+ * Values: watch_state,playback,station,watch_together,playlist,library,household,progress,request,unknown_default_open_api
  */
 @Serializable(with = EventKindSerializer::class)
 enum class EventKind(val value: kotlin.String) {
@@ -64,6 +64,9 @@ enum class EventKind(val value: kotlin.String) {
 
     @SerialName(value = "progress")
     progress("progress"),
+
+    @SerialName(value = "request")
+    request("request"),
 
     @SerialName(value = "unknown_default_open_api")
     unknown_default_open_api("unknown_default_open_api");
