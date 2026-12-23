@@ -46,9 +46,9 @@ class PreferencesTest {
     }
 
     @Test
-    fun aKidSeesTheirOwnPagesAndAccountAlone() {
+    fun aKidSeesBrowsingPlaybackAndAccountAlone() {
         assertEquals(
-            listOf(listOf(Browsing, Downloads, Playback), listOf(Account)),
+            listOf(listOf(Browsing, Playback), listOf(Account)),
             PreferenceSection.groups(downloads = true, kid = true),
         )
         assertEquals(

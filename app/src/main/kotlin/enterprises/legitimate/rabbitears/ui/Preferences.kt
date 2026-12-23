@@ -90,12 +90,12 @@ enum class PreferenceSection(val title: String, val icon: Int) {
 
     companion object {
         /**
-         * The first two groups of the list: a kid sets only their own pages and Account; a
-         * television has neither Downloads nor Friends, and a kid there lacks This TV as well.
+         * The first two groups of the list: a kid sets only Browsing, Playback and Account; a
+         * television has neither Downloads nor Friends.
          */
         fun groups(downloads: Boolean, kid: Boolean, tv: Boolean = false) =
             listOf(
-                listOfNotNull(Browsing, Downloads.takeIf { downloads && !tv }, Playback),
+                listOfNotNull(Browsing, Downloads.takeIf { downloads && !tv && !kid }, Playback),
                 when {
                     kid -> listOf(Account)
                     tv -> listOf(Account, Household, ThisTv)
