@@ -612,6 +612,14 @@ class MusicModelTest {
     }
 
     @Test
+    fun songsSortByReleaseAlbumByAlbumOldestFirstAndTheUndatedAlbumLast() = runBlocking {
+        val model = model(library())
+        model.loadSongs(SongSort.Released)
+        assertEquals(ids(5, 4, 6, 1, 3, 2, 7), model.songs!!.map { it.id })
+        assertTrue(server.calls.isEmpty())
+    }
+
+    @Test
     fun theDownloadedFilterKeepsWhatIsPlayableHereAlongsideGenre() = runBlocking {
         val replica = library()
         // Weird Fishes (2) is on the device, so In Rainbows, Radiohead and Guest are playable here.

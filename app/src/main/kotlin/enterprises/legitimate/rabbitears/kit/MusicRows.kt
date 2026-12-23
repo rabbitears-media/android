@@ -232,6 +232,8 @@ object MusicRows {
                     "COALESCE(pa.sort_title, pa.parsed_title, ar.sort_title, ar.parsed_title) " +
                         "COLLATE NOCASE, ${sortKey("al")}, al.id, $track",
                 MusicSongSort.album to "${sortKey("al")}, al.id, $track",
+                MusicSongSort.released to
+                    "al.parsed_year IS NULL, al.parsed_year, ${sortKey("al")}, al.id, $track",
                 MusicSongSort.added to "s.added_at DESC, s.id DESC",
                 MusicSongSort.popular to
                     "(SELECT COALESCE(SUM(w.play_count), 0) FROM watch_state w " +

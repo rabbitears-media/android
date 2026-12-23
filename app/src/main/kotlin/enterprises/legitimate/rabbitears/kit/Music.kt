@@ -45,6 +45,7 @@ enum class SongSort(val label: String, val api: MusicSongSort) {
     Title("Title", MusicSongSort.title),
     Artist("Artist", MusicSongSort.artist),
     Album("Album", MusicSongSort.album),
+    Released("Released", MusicSongSort.released),
     Added("Recently added", MusicSongSort.added),
     Popular("Popular", MusicSongSort.popular),
 }
