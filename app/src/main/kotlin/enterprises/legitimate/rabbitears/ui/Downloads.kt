@@ -243,7 +243,8 @@ fun BoxScope.StatusBadges(
     ) {
         statusMarks(downloaded, shared, smart).asReversed().forEach {
             when (it) {
-                StatusMark.Downloaded -> StatusBadge(R.drawable.ic_download, downloadedAs)
+                StatusMark.Downloaded ->
+                    StatusBadge(R.drawable.ic_lucide_circle_arrow_down, downloadedAs)
                 StatusMark.Shared -> StatusBadge(R.drawable.ic_lucide_users, it.label)
                 StatusMark.Smart ->
                     StatusBadge(R.drawable.ic_lucide_sparkles, it.label, Palette.dim)
@@ -255,7 +256,12 @@ fun BoxScope.StatusBadges(
 /** A row's Downloaded mark, beside its trailing text. A tooltip would take the row's long press. */
 @Composable
 fun DownloadedMark(label: String = StatusMark.Downloaded.label) {
-    Icon(painterResource(R.drawable.ic_download), label, Modifier.size(16.dp), tint = Palette.dim)
+    Icon(
+        painterResource(R.drawable.ic_lucide_circle_arrow_down),
+        label,
+        Modifier.size(16.dp),
+        tint = Palette.dim,
+    )
 }
 
 @Composable

@@ -83,7 +83,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
         val waiting = store.state.titles.values.count { it.state in DownloadStore.WAITING }
         val notification =
             NotificationCompat.Builder(applicationContext, channel(applicationContext))
-                .setSmallIcon(R.drawable.ic_download)
+                .setSmallIcon(R.drawable.ic_lucide_download)
                 .setContentTitle(applicationContext.getString(R.string.downloads_notification))
                 .setContentText(
                     applicationContext.resources.getQuantityString(
