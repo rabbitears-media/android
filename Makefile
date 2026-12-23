@@ -153,9 +153,9 @@ format: ## ktfmt and ruff format in place
 	$(GRADLE) :app:ktfmtFormat
 	ruff format scripts
 
-checks: style drift ## ktfmt, ruff, shellcheck, API client drift and Lucide icon drift: every linter but Android lint
+checks: style drift ## ktfmt, ruff, shellcheck, API client drift and Lucide icon drift and use: every linter but Android lint
 	ruff check scripts
-	scripts/lucide_icons.py check
+	scripts/lucide_icons.py check --unused
 	shellcheck -x gradlew scripts/*.sh
 
 android-lint: ## Android lint
