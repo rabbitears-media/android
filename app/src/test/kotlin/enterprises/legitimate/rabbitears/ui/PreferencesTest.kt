@@ -26,7 +26,7 @@ class PreferencesTest {
                 listOf(Browsing, Downloads, Playback),
                 listOf(Account, Friends, Household, ThisPhone),
             ),
-            PreferenceSection.groups(downloads = true, kid = false),
+            PreferenceSection.groups(downloads = true, kid = false, household = true),
         )
         assertEquals(
             listOf(FooterRow.Credits, FooterRow.Troubleshooting, FooterRow.WhatsNew),
@@ -41,7 +41,7 @@ class PreferencesTest {
                 listOf(Browsing, Playback),
                 listOf(Account, Friends, Household, ThisPhone),
             ),
-            PreferenceSection.groups(downloads = false, kid = false),
+            PreferenceSection.groups(downloads = false, kid = false, household = true),
         )
     }
 
@@ -49,11 +49,11 @@ class PreferencesTest {
     fun aKidSeesBrowsingPlaybackAndAccountAlone() {
         assertEquals(
             listOf(listOf(Browsing, Playback), listOf(Account)),
-            PreferenceSection.groups(downloads = true, kid = true),
+            PreferenceSection.groups(downloads = true, kid = true, household = true),
         )
         assertEquals(
             listOf(listOf(Browsing, Playback), listOf(Account)),
-            PreferenceSection.groups(downloads = false, kid = true),
+            PreferenceSection.groups(downloads = false, kid = true, household = false),
         )
     }
 
@@ -61,11 +61,23 @@ class PreferencesTest {
     fun aTelevisionHasNoDownloadsOrFriendsAndAKidThereHasAccountAlone() {
         assertEquals(
             listOf(listOf(Browsing, Playback), listOf(Account, Household, ThisTv)),
-            PreferenceSection.groups(downloads = true, kid = false, tv = true),
+            PreferenceSection.groups(downloads = true, kid = false, household = true, tv = true),
         )
         assertEquals(
             listOf(listOf(Browsing, Playback), listOf(Account)),
-            PreferenceSection.groups(downloads = true, kid = true, tv = true),
+            PreferenceSection.groups(downloads = true, kid = true, household = true, tv = true),
+        )
+    }
+
+    @Test
+    fun householdShowsOnlyForAnAdultWithOne() {
+        assertEquals(
+            listOf(listOf(Browsing, Downloads, Playback), listOf(Account, Friends, ThisPhone)),
+            PreferenceSection.groups(downloads = true, kid = false, household = false),
+        )
+        assertEquals(
+            listOf(listOf(Browsing, Playback), listOf(Account, ThisTv)),
+            PreferenceSection.groups(downloads = true, kid = false, household = false, tv = true),
         )
     }
 

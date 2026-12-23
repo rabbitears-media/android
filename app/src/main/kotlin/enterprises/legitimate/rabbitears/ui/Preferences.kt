@@ -96,15 +96,17 @@ enum class PreferenceSection(val title: String, val icon: Int) {
     companion object {
         /**
          * The first two groups of the list: a kid sets only Browsing, Playback and Account; a
-         * television has neither Downloads nor Friends.
+         * television has neither Downloads nor Friends; Household shows for an adult whose Me has a
+         * household.
          */
-        fun groups(downloads: Boolean, kid: Boolean, tv: Boolean = false) =
+        fun groups(downloads: Boolean, kid: Boolean, household: Boolean, tv: Boolean = false) =
             listOf(
                 listOfNotNull(Browsing, Downloads.takeIf { downloads && !tv && !kid }, Playback),
                 when {
                     kid -> listOf(Account)
-                    tv -> listOf(Account, Household, ThisTv)
-                    else -> listOf(Account, Friends, Household, ThisPhone)
+                    tv -> listOfNotNull(Account, Household.takeIf { household }, ThisTv)
+                    else ->
+                        listOfNotNull(Account, Friends, Household.takeIf { household }, ThisPhone)
                 },
             )
     }
@@ -232,7 +234,13 @@ private fun Sections() {
                 Text(profile.name, style = MaterialTheme.typography.titleMedium)
             }
         Column(verticalArrangement = Arrangement.spacedBy(if (tv) 24.dp else 28.dp)) {
-            val groups = PreferenceSection.groups(nav.downloads != null, app.isKid, tv)
+            val groups =
+                PreferenceSection.groups(
+                    nav.downloads != null,
+                    app.isKid,
+                    household = app.me?.household != null,
+                    tv = tv,
+                )
             groups.zip(listOf(Palette.sky, Palette.accent)).forEach { (sections, tint) ->
                 GroupCard {
                     sections.forEachIndexed { i, s ->
