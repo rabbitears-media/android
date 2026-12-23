@@ -218,7 +218,7 @@ private fun LaunchList(steps: LaunchSteps) {
     }
 }
 
-/** A row's mark: a ring, a spinner over it while it is the current row, a tick once done. */
+/** A row's mark: a ring, a spinner over it while current, a tick on a disc once done. */
 @Composable
 internal fun LaunchMark(spinning: Boolean, done: Boolean, diameter: Dp = 16.dp) {
     val spin by
@@ -244,12 +244,19 @@ internal fun LaunchMark(spinning: Boolean, done: Boolean, diameter: Dp = 16.dp) 
                 },
                 Palette.accent,
             )
-        if (tick > 0f)
+        if (tick > 0f) {
             Icon(
-                painterResource(R.drawable.ic_lucide_circle_check),
+                painterResource(R.drawable.ic_lucide_circle_filled),
                 null,
                 Modifier.fillMaxSize().alpha(tick),
                 Palette.accent,
             )
+            Icon(
+                painterResource(R.drawable.ic_lucide_check),
+                null,
+                Modifier.fillMaxSize().alpha(tick),
+                Palette.onAccent,
+            )
+        }
     }
 }
