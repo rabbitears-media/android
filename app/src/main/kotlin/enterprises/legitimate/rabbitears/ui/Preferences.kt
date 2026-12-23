@@ -122,6 +122,7 @@ enum class AccountRow(val title: String) {
 
 /** The list's last group, in the order it shows them. */
 enum class FooterRow(val title: String, val icon: Int, val route: Route) {
+    Credits("Credits", R.drawable.ic_lucide_scroll_text, Route.Credits),
     Troubleshooting(
         "Troubleshooting",
         R.drawable.ic_lucide_wrench,

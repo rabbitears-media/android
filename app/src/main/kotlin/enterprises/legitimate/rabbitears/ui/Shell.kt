@@ -600,6 +600,8 @@ internal fun Destination(
             Route.Friends -> Friends()
             Route.LinkTV -> LinkTV()
             Route.WhatsNew -> WhatsNew()
+            Route.Credits -> CreditsPage()
+            is Route.License -> LicensePage(route.library)
             Route.Troubleshooting -> TroubleshootingPage()
             else -> if (unavailable) LibraryUnavailable()
         }

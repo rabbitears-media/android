@@ -29,7 +29,7 @@ class PreferencesTest {
             PreferenceSection.groups(downloads = true, kid = false),
         )
         assertEquals(
-            listOf(FooterRow.Troubleshooting, FooterRow.WhatsNew),
+            listOf(FooterRow.Credits, FooterRow.Troubleshooting, FooterRow.WhatsNew),
             FooterRow.entries,
         )
     }

@@ -95,6 +95,12 @@ sealed interface Route {
     /** Settings' What's new. */
     data object WhatsNew : Route
 
+    /** Settings' Credits. */
+    data object Credits : Route
+
+    /** One open-source package's license, which Credits lists; carries it whole. */
+    data class License(val library: enterprises.legitimate.rabbitears.kit.OpenSourcePackage) : Route
+
     /** Settings' Troubleshooting. */
     data object Troubleshooting : Route
 
