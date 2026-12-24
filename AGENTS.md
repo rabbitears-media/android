@@ -12,9 +12,17 @@
 - No Markdown beyond `README.md`, `AGENTS.md`, `memory.md` and
   `docs/manual-checks.md`. No ADRs, no decision logs.
 - Never edit `openapi.yaml` (`make spec` replaces it whole) or
-  `api/src/main/kotlin` (`make generate` regenerates it). The app may assume
-  the API of the spec's `info.version`, the server release it is built and
-  tested against.
+  `api/src/main/kotlin` (`make generate` regenerates it). `API_VERSION` in
+  `BuildConfig` is the spec's `info.version`, the server release the app is
+  built and tested against; the app may assume that release's API.
+- `ActionQueue.REPLAY_VERSION` is the `apiVersion` every queued batch
+  carries: the oldest server release that replays each request the app
+  queues as the app records it, so a server from it to the spec's version
+  takes the queue. `ReplayVersionTest` hashes those requests from the spec
+  and compares `ActionQueue.REPLAY_FINGERPRINT`. When it fails, a queued
+  request changed or the app queues another operation: set `REPLAY_VERSION`
+  to the spec's version and `REPLAY_FINGERPRINT` to the hash it prints.
+  Nothing else changes either; `make spec` leaves both alone.
 - A server release that changes the sync schema or `fixtures/watch-step.json`
   needs `scripts/replica-schema.sh` run after `make spec`: it rewrites
   `kit/ReplicaShipped.kt`, `app/src/test/resources/replica/` and
