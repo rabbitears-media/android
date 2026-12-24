@@ -56,6 +56,13 @@ plus anything a device must show.
   password instead" works with the remote or a phone's keyboard.
 - The Watch Together banner shows on a TV while someone else's Watch Together
   is open, and the remote can join or dismiss it.
+- On a real TV, Settings: the sections in a panel on the left, the focused
+  one's settings dimmed beside them, which focus never reaches. Right or
+  Center moves a level in, to a section's settings, then to a setting's
+  choices; Left or Back moves a level out, focus back on the row it left from;
+  Back from the sections leaves Settings. Center toggles a box and saves a
+  choice, the choices staying open. Monogram color's discs move in two
+  directions, the current one ticked; Left from the first column moves out.
 - The Play Console TV listing shows the banner and the TV screenshots, and
   the app is offered to TV devices only after the form-factor opt-in there.
 
