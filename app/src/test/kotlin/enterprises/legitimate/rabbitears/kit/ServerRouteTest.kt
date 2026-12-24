@@ -2,12 +2,13 @@ package enterprises.legitimate.rabbitears.kit
 
 import java.net.ConnectException
 import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLHandshakeException
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
+import okhttp3.Call
+import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,33 +138,151 @@ class ServerRouteTest {
         assertEquals("GET https://192.168.1.31:8477/api/v2/health", asked.last())
     }
 
+    private fun healthChecks() = synchronized(asked) { asked.count { it.endsWith("/health") } }
+
     @Test
-    fun anAnswerOfAnyStatusIsNoTrigger() = runBlocking {
+    fun theServersOwnErrorStandsOnceHealthProvesItsId() = runBlocking {
         route()
         found = listOf(FoundServer("Den", new, id))
         answering("https://192.168.1.20:8477" to id, "https://192.168.1.31:8477" to id)
-        server.error("GET /me", 500, "internal")
-        assertTrue(runCatching { me().call { auth.getMe() } }.isFailure)
+        for (status in listOf(404, 500)) {
+            server.error("GET /me", status, "internal")
+            val error = runCatching { me().call { auth.getMe() } }.exceptionOrNull()
+            assertEquals(status, ApiError.from(error!!)?.status)
+        }
+        assertEquals(0, browses.get())
+        assertEquals(old, ServerRoute.current?.at)
+        assertEquals("the second failure takes the first one's check", 1, healthChecks())
+
+        now += ServerRoute.VERDICT_MS
+        runCatching { me().call { auth.getMe() } }
+        assertEquals("a check stands for 15 seconds", 2, healthChecks())
         assertEquals(0, browses.get())
     }
 
     @Test
-    fun whatTriggersRediscovery() {
-        assertTrue(ServerRoute.triggers(ConnectException("refused")))
-        assertTrue(ServerRoute.triggers(SocketTimeoutException("connect timed out")))
-        assertTrue(ServerRoute.triggers(UnknownHostException("nas.local")))
-        assertTrue(
-            ServerRoute.triggers(
-                SSLHandshakeException("x").apply { initCause(PinMismatch("h", 1)) },
-            ),
+    fun aCallItsCallerCancelledIsNeitherCheckedNorLookedFor() {
+        route()
+        found = listOf(FoundServer("Den", new, id))
+        lateinit var call: Call
+        server.respond = { request ->
+            synchronized(asked) { asked += "${request.method} ${request.url}" }
+            call.cancel()
+            530 to ""
+        }
+        call =
+            me().http.newCall(Request.Builder().url("http://192.168.1.20:8477/api/v2/me").build())
+        runCatching { call.execute().close() }
+        assertEquals(listOf("GET https://192.168.1.20:8477/api/v2/me"), asked)
+        assertEquals(0, browses.get())
+    }
+
+    private val public = ServerEndpoint("https://media.example.com")
+
+    /** What answers in the server's place at [public]: [answer], as [type], or what it throws. */
+    private class Stranger(
+        val name: String,
+        val type: String = "application/json",
+        val answer: (Request) -> Pair<Int, String>,
+    )
+
+    private val strangers =
+        listOf(
+            Stranger("a dead tunnel's 530", "text/plain") { 530 to "error code: 1033" },
+            Stranger("a captive portal's page", "text/html") { 200 to "<html></html>" },
+            Stranger("a certificate the platform refuses") {
+                throw SSLHandshakeException("certificate expired")
+            },
+            Stranger("another key") {
+                throw SSLHandshakeException("pin").apply { initCause(PinMismatch(it.url.host, 443)) }
+            },
+            Stranger("no answer in time") { throw SocketTimeoutException("timeout") },
+            Stranger("nothing at all") { throw ConnectException("Connection refused") },
         )
-        assertFalse(ServerRoute.triggers(SSLHandshakeException("protocol")))
-        assertFalse(ServerRoute.triggers(ApiError(500, "internal", "no")))
+
+    /** At [public], [stranger] answers every request; at [new], the server answers. */
+    private fun replacedBy(stranger: Stranger) {
+        answering("https://192.168.1.31:8477" to id)
+        val local = server.respond
+        server.respond = { request ->
+            if (request.url.host != public.host) local(request)
+            else {
+                synchronized(asked) { asked += "${request.method} ${request.url}" }
+                stranger.answer(request)
+            }
+        }
+        server.type = { if (it.url.host == public.host) stranger.type else "application/json" }
+    }
+
+    @Test
+    fun aPublicAddressThatIsNotTheServerLeavesEachReadToTheServerFoundLocally() = runBlocking {
+        server.on("GET /me", body = Json.me())
+        for (stranger in strangers) {
+            route(public)
+            found = listOf(FoundServer("Den", new, id))
+            replacedBy(stranger)
+            asked.clear()
+            val me = me(public).call { auth.getMe() }
+            assertEquals(stranger.name, "Helga", me.account.name)
+            assertEquals(stranger.name, new, ServerRoute.current?.at)
+            assertTrue(stranger.name, "GET https://media.example.com/api/v2/health" in asked)
+            assertEquals(stranger.name, "GET https://192.168.1.31:8477/api/v2/me", asked.last())
+        }
+    }
+
+    @Test
+    fun aWriteSomethingElseAnsweredIsNeverSentAgainButTheRouteStillMoves() = runBlocking {
+        server.on("POST /me/lock", 204)
+        server.on("GET /me", body = Json.me())
+        route(public)
+        found = listOf(FoundServer("Den", new, id))
+        replacedBy(strangers.first())
+        val error = runCatching { me(public).call { profiles.lockDevice() } }.exceptionOrNull()
+        assertTrue("$error", error is ServerLost)
+        assertEquals(new, ServerRoute.current?.at)
+        assertEquals(
+            listOf("POST https://media.example.com/api/v2/me/lock"),
+            asked.filter { it.startsWith("POST") },
+        )
+        me(public).call { auth.getMe() }
+        assertEquals("GET https://192.168.1.31:8477/api/v2/me", asked.last())
+    }
+
+    @Test
+    fun aWriteThatFoundNothingAtThePublicAddressIsSentWhereTheServerIsFound() = runBlocking {
+        server.on("POST /me/lock", 204)
+        route(public)
+        found = listOf(FoundServer("Den", new, id))
+        replacedBy(strangers.last())
+        me(public).call { profiles.lockDevice() }
+        assertEquals(
+            listOf(
+                "POST https://media.example.com/api/v2/me/lock",
+                "POST https://192.168.1.31:8477/api/v2/me/lock",
+            ),
+            asked.filter { it.startsWith("POST") },
+        )
+    }
+
+    @Test
+    fun aPublicAddressThatIsNotTheServerAndNoServerLocallyFailsAsNoServer() = runBlocking {
+        server.on("GET /me", body = Json.me())
+        route(public)
+        found = emptyList()
+        replacedBy(strangers.first())
+        var unreachable = 0
+        val error = runCatching {
+            Api(public, "t1", server.http, onUnreachable = { unreachable++ }).call { auth.getMe() }
+        }
+            .exceptionOrNull()
+        assertTrue("$error", error is ServerLost)
+        assertEquals(AppError.Unreachable, AppError.from(error!!, AppError.SignedOut))
+        assertEquals(1, unreachable)
+        assertEquals(public, ServerRoute.current?.at)
     }
 
     @Test
     fun aPublicServerUsesItsLanAddressForNowAndGoesBackOnceThePublicOneAnswers() = runBlocking {
-        val public = ServerEndpoint("https://media.example.com")
         route(public)
         found = listOf(FoundServer("Den", new, id))
         answering("https://192.168.1.31:8477" to id)
@@ -178,6 +297,9 @@ class ServerRouteTest {
             "https://192.168.1.31:8477" to id,
         )
         assertFalse(ServerRoute.current!!.returnToStored(server.http))
+        replacedBy(strangers.first())
+        assertFalse(ServerRoute.current!!.returnToStored(server.http))
+        assertEquals("a dead tunnel's 530 is no return", new, ServerRoute.current?.at)
         answering("https://media.example.com" to id)
         assertTrue(ServerRoute.current!!.returnToStored(server.http))
         assertEquals(public, ServerRoute.current?.at)

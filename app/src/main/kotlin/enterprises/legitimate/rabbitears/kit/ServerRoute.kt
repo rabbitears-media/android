@@ -2,10 +2,6 @@ package enterprises.legitimate.rabbitears.kit
 
 import java.io.IOException
 import java.io.InterruptedIOException
-import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -43,7 +39,9 @@ class ServerRoute(
         private set
 
     private val pinned: Boolean
-        get() = pin != null && !at.encrypted
+        get() = pinnedAt(at)
+
+    private fun pinnedAt(at: ServerEndpoint) = pin != null && !at.encrypted
 
     /** Where requests go now. */
     val origin: ServerEndpoint
@@ -62,28 +60,71 @@ class ServerRoute(
     private var found = false
     private var failedAt: Long? = null
 
+    private val proving = Any()
+    /** By origin: whether its Health last answered [serverId], and when it was asked. */
+    private val verdicts = mutableMapOf<ServerEndpoint, Pair<Boolean, Long>>()
+
     /**
-     * Sends a request addressed to [key] to [origin]. Finding no server there, or another key
-     * there, rediscovers the server, and the request is sent once more where it was found when it
-     * surely never reached a server or is a read; any other failure, and every answer of any
-     * status, is the caller's.
+     * Sends a request addressed to [key] to [origin]. What comes back is the server's when it is a
+     * usable answer, or when Health at that origin answers [serverId]; the caller's giving up is
+     * always its own. Anything else means the server is lost there: rediscovery looks for it, and
+     * the request is sent once more where it was found when it surely never reached a server or is
+     * a read. A write that something else answered is never sent again, since that may have passed
+     * it on, and fails as [ServerLost], as every request does when the server is found nowhere.
      */
     fun send(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (!key.serves(request.url.toString())) return chain.proceed(request)
         val tried = attempts
+        val was = at
+        val sent = toward(request, was)
         try {
-            return chain.proceed(toward(request))
+            val response = chain.proceed(sent)
+            if (
+                usable(response, request) ||
+                    request.cacheControl.onlyIfCached ||
+                    chain.call().isCanceled() ||
+                    proves(was) != false
+            )
+                return response
+            response.close()
         } catch (e: IOException) {
-            if (!triggers(e) || !rediscover(tried)) throw e
+            if (chain.call().isCanceled() || proves(was) != false || !rediscover(tried)) throw e
             // A timeout may come after the server took the request, which a write must not repeat.
-            if (request.method != "GET" && request.method != "HEAD" && timedOut(e)) throw e
-            return chain.proceed(toward(request))
+            if (!request.repeatable && timedOut(e)) throw e
+            return chain.proceed(toward(request, at))
+        }
+        if (!rediscover(tried) || !request.repeatable) throw ServerLost(sent.url.host)
+        return chain.proceed(toward(request, at))
+    }
+
+    private val Request.repeatable: Boolean
+        get() = method == "GET" || method == "HEAD"
+
+    /**
+     * Whether Health at [at]'s origin answers [serverId], with the trust requests there get. A
+     * verdict stands for [VERDICT_MS], and a check under way is waited for. Null, unasked, without
+     * the server's id and pin or outside a session, which has [rediscovery].
+     */
+    private fun proves(at: ServerEndpoint): Boolean? {
+        val rediscovery = rediscovery ?: return null
+        val id = serverId ?: return null
+        val pin = pin ?: return null
+        val where = if (pinnedAt(at)) at.tls else at
+        synchronized(proving) {
+            verdicts[where]?.let { (proved, asked) ->
+                if (clock() - asked < VERDICT_MS) return proved
+            }
+            val proved = runBlocking {
+                rediscovery.proves(where, id, pin.takeIf { pinnedAt(at) })
+            }
+            verdicts[where] = proved to clock()
+            return proved
         }
     }
 
-    private fun toward(request: Request): Request {
-        val to = origin
+    private fun toward(request: Request, at: ServerEndpoint): Request {
+        val to = if (pinnedAt(at)) at.tls else at
         if (to == key) return request
         val url =
             request.url
@@ -144,25 +185,38 @@ class ServerRoute(
         /** How long after a rediscovery that found nothing the next may run. */
         const val RETRY_MS = 30_000L
 
+        /** How long whether an origin answers Health as the server is taken as known. */
+        const val VERDICT_MS = 15_000L
+
         /**
-         * Whether [error] means no server at the address, or another key there: refused, timed out,
-         * no such name, no route, or a pin mismatch.
+         * Whether [response] is one the caller can use: a 2xx whose Content-Type, when it names
+         * one, is one [request]'s Accept, when it has one, takes. A proxy's or captive portal's page
+         * is not.
          */
-        fun triggers(error: Throwable): Boolean =
-            generateSequence(error) { it.cause }
-                .any {
-                    it is ConnectException ||
-                        it is NoRouteToHostException ||
-                        it is UnknownHostException ||
-                        it is SocketTimeoutException ||
-                        it is PinMismatch ||
-                        (it is InterruptedIOException && it.message == "timeout")
-                }
+        fun usable(response: Response, request: Request): Boolean {
+            if (!response.isSuccessful) return false
+            val type = response.header("Content-Type")?.let(::mediaType) ?: return true
+            val accept = request.header("Accept") ?: return true
+            return accept.split(',').map(::mediaType).any { range ->
+                range == "*/*" ||
+                    range == type ||
+                    (range.endsWith("/*") && type.startsWith(range.dropLast(1)))
+            }
+        }
+
+        /** The type/subtype of a media type or range, without its parameters. */
+        private fun mediaType(value: String) = value.substringBefore(';').trim().lowercase()
 
         private fun timedOut(error: Throwable): Boolean =
             generateSequence(error) { it.cause }.any { it is InterruptedIOException }
     }
 }
+
+/**
+ * The server is not at [host], where something else answered or nothing did, and was not found
+ * elsewhere; or a write something else answered, which is not sent again.
+ */
+class ServerLost(host: String) : IOException("$host does not answer as the server")
 
 /** Starts a browse of the local network and reports each server found until the stop it returns. */
 fun interface Browser {
@@ -205,9 +259,16 @@ class Rediscovery(
     }
 
     private suspend fun answers(at: ServerEndpoint, serverId: String, pin: String): Boolean =
+        proves(at.tls, serverId, pin)
+
+    /**
+     * Whether Health at [origin], asked with no token past the route, answers [serverId]; over TLS
+     * with only [pin] trusted when given, else as the platform trusts it.
+     */
+    suspend fun proves(origin: ServerEndpoint, serverId: String, pin: String?): Boolean =
         try {
-            at.tls.health(http.newBuilder().trusting(pinned(pin)).build(), PROBE_MS).serverId ==
-                serverId
+            val client = if (pin == null) http else http.newBuilder().trusting(pinned(pin)).build()
+            origin.health(client, PROBE_MS).serverId == serverId
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

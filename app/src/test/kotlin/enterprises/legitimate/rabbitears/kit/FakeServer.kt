@@ -42,6 +42,9 @@ class FakeServer(base: OkHttpClient = OkHttpClient()) {
      */
     var respond: (Request) -> Pair<Int, String>? = { null }
 
+    /** The Content-Type of the answer to the whole request, from [respond] or the routes. */
+    var type: (Request) -> String = { "application/json" }
+
     /** A file served whole as an SQLite database by the whole request, ahead of [respond]. */
     var file: (Request) -> File? = { null }
 
@@ -93,7 +96,7 @@ class FakeServer(base: OkHttpClient = OkHttpClient()) {
                         .protocol(Protocol.HTTP_1_1)
                         .code(status)
                         .message("fake")
-                        .body(text.toResponseBody("application/json".toMediaType()))
+                        .body(text.toResponseBody(type(request).toMediaType()))
                         .build()
                 },
             )

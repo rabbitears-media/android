@@ -44,7 +44,10 @@ class Api(
     /** Without the device token, for what must never carry it. */
     val base: OkHttpClient = shared,
     private val onLocked: () -> Unit = {},
-    /** Told when a call finds no server: an IOException, never an answer of any status. */
+    /**
+     * Told when a call finds no server: an IOException, which [ServerRoute] also makes of an answer
+     * that is not the server's; never the server's own answer of any status.
+     */
     private val onUnreachable: () -> Unit = {},
 ) {
     /**

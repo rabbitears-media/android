@@ -62,7 +62,7 @@ class PinnedTrustTest {
     }
 
     @Test
-    fun anotherKeyIsRefusedAsAPinMismatchThatRediscoveryTakesAsATrigger() {
+    fun anotherKeyIsRefusedAsAPinMismatch() {
         val server = serving("p384")
         val client =
             OkHttpClient.Builder()
@@ -71,7 +71,6 @@ class PinnedTrustTest {
         val error = runCatching { get(client, server.port) }.exceptionOrNull()
         assertTrue("$error", error is IOException)
         assertTrue("$error", generateSequence(error) { it.cause }.any { it is PinMismatch })
-        assertTrue(ServerRoute.triggers(error!!))
         assertTrue(server.seen.isEmpty())
     }
 

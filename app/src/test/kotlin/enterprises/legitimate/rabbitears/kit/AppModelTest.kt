@@ -25,7 +25,11 @@ class AppModelTest {
     private val app = AppModel(store, "Pixel 9", server.http)
     private val replica = ReplicaFixture()
 
-    @After fun tearDown() = runBlocking { replica.remove() }
+    @After
+    fun tearDown() = runBlocking {
+        ServerRoute.current = null
+        replica.remove()
+    }
 
     @Test
     fun withoutAStoredSessionAsksToSignIn() = runBlocking {
@@ -776,6 +780,83 @@ class AppModelTest {
         server.before = { throw IOException("no route to host") }
         runCatching { app.api!!.call { libraries.listLibraries(limit = 1, offset = 0) } }
         assertFalse(app.offline)
+    }
+
+    private val publicAddress = "https://media.example.com"
+
+    private fun healthOf(serverId: String) =
+        """{"status":"ok","version":"1.0.0","setupRequired":false,"passwordReset":false,""" +
+            """"serverId":"$serverId"}"""
+
+    /**
+     * A device with Dune downloaded, signed in at [publicAddress] with the server's key; [lan] is
+     * what a browse of the local network finds.
+     */
+    private suspend fun signedInPublicly(lan: List<FoundServer>): AppModel {
+        store.server = publicAddress
+        store.token = "t1"
+        store.serverId = PinnedTrustTest.SERVER_ID
+        store.serverPin = TlsServer.FIXTURE_PINS.getValue("p384")
+        store.setProfileMemory("$publicAddress/1", ProfileMemory())
+        server.on("GET /me", body = Json.me())
+        server.on("GET /libraries", body = Json.page())
+        val browser = Browser { _, found ->
+            lan.forEach(found)
+            val stop: () -> Unit = {}
+            stop
+        }
+        return AppModel(store, "Pixel 9", server.http, downloaded(), browser = browser).also {
+            it.restore()
+            assertFalse(it.offline)
+        }
+    }
+
+    /** At [publicAddress], a dead tunnel's 530 answers everything; elsewhere, the server does. */
+    private fun publicTunnelDown() {
+        server.respond = { request ->
+            when {
+                request.url.host == "media.example.com" -> 530 to "error code: 1033"
+                request.url.encodedPath.endsWith("/health") ->
+                    200 to healthOf(PinnedTrustTest.SERVER_ID)
+                else -> null
+            }
+        }
+        server.type = {
+            if (it.url.host == "media.example.com") "text/plain" else "application/json"
+        }
+    }
+
+    @Test
+    fun aPublicAddressThatIsNotTheServerWithNoServerLocallyIsOffline() = runBlocking {
+        val app = signedInPublicly(lan = emptyList())
+        publicTunnelDown()
+        runCatching { app.api!!.call { libraries.listLibraries(limit = 1, offset = 0) } }
+        assertTrue("as when no server answers at all", app.offline)
+    }
+
+    @Test
+    fun aPublicAddressThatIsNotTheServerWithTheServerLocallyStaysOnline() = runBlocking {
+        val den =
+            FoundServer("Den", ServerEndpoint("http://192.168.1.31:8477"), PinnedTrustTest.SERVER_ID)
+        val app = signedInPublicly(lan = listOf(den))
+        publicTunnelDown()
+        app.api!!.call { libraries.listLibraries(limit = 1, offset = 0) }
+        assertFalse(app.offline)
+        assertEquals(den.endpoint, ServerRoute.current?.at)
+    }
+
+    @Test
+    fun theServersOwnErrorAtItsPublicAddressIsNotOffline() = runBlocking {
+        val app = signedInPublicly(lan = emptyList())
+        server.respond = { request ->
+            if (request.url.encodedPath.endsWith("/health"))
+                200 to healthOf(PinnedTrustTest.SERVER_ID)
+            else null
+        }
+        server.error("GET /libraries", 500, "internal")
+        runCatching { app.api!!.call { libraries.listLibraries(limit = 1, offset = 0) } }
+        assertFalse(app.offline)
+        assertEquals(ServerEndpoint(publicAddress), ServerRoute.current?.at)
     }
 
     @Test
