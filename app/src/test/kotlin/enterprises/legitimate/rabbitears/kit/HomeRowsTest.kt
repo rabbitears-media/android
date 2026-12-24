@@ -79,7 +79,7 @@ class HomeRowsTest {
             db.execute("DROP VIEW profile_home_row")
             db.execute(
                 "CREATE VIEW profile_home_row AS SELECT a.id AS account_id, k.kind, k.rank AS position, " +
-                    "1 AS enabled FROM private_account a CROSS JOIN (SELECT 'next_up' AS kind, 0 AS rank " +
+                    "1 AS enabled FROM unfiltered_account a CROSS JOIN (SELECT 'next_up' AS kind, 0 AS rank " +
                     "UNION ALL SELECT 'hologram', 1) k",
             )
         }

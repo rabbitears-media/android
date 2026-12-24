@@ -111,6 +111,22 @@ class ShippedSnapshotTest {
     }
 
     @Test
+    fun aReplicaKeepingItsPeopleUnderTheEarlierPrivateNamesIsDropped() = runBlocking {
+        fixture.v1().close()
+        ReplicaFixture.driver.open(java.io.File(fixture.directory, fixture.current()).path).use { db
+            ->
+            db.execute("PRAGMA legacy_alter_table = ON")
+            for (table in listOf("account", "account_card")) {
+                db.execute("DROP VIEW $table")
+                db.execute("ALTER TABLE unfiltered_$table RENAME TO private_$table")
+            }
+        }
+        val replica = fixture.open()
+        assertTrue(replica.dropOutdated())
+        assertTrue(replica.isEmpty)
+    }
+
+    @Test
     fun aReplicaLackingAViewIsDroppedAndTheQueueKept() = runBlocking {
         val replica = fixture.v1 { it.execute("DROP VIEW profile_art") }
         replica.seed { it.execute(ReplicaFixture.keep("a")) }

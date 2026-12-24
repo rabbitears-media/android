@@ -298,7 +298,7 @@ class SyncEngine(
                 keys.getOrPut(table) { mutableSetOf() } += Replica.key(key)
             }
             for (table in page.tables.orEmpty()) {
-                val stored = Replica.stored(table.name)
+                val stored = ReplicaPeople.stored(table.name)
                 val (columns, key) = shape(stored, db)
                 if (
                     !columns.keys.containsAll(table.columns) ||
@@ -332,7 +332,7 @@ class SyncEngine(
                     }
             }
             for (tombstones in page.tombstones.orEmpty()) {
-                val stored = Replica.stored(tombstones.table)
+                val stored = ReplicaPeople.stored(tombstones.table)
                 val (columns, key) = shape(stored, db)
                 val declared = key.map { columns.getValue(it) }
                 db.prepare(

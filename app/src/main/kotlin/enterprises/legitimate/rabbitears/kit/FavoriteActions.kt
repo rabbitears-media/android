@@ -30,8 +30,7 @@ suspend fun ActionQueue.putFavorite(item: String, profileId: String, kind: Favor
             call = { at -> profiles.putFavorite(profileId = profileId, itemId = item, at = at) },
             apply = { db, at ->
                 db.execute(
-                    "INSERT INTO $table (account_id, $column, created_at) VALUES (?, ?, ?) " +
-                        "ON CONFLICT (account_id, $column) DO NOTHING",
+                    "INSERT OR IGNORE INTO $table (account_id, $column, created_at) VALUES (?, ?, ?)",
                     ReplicaRows.id(profileId),
                     ReplicaRows.id(item),
                     at,

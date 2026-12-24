@@ -307,26 +307,21 @@ suspend fun ActionQueue.putContainerProgress(
             val entry = moved?.entryId?.let(ReplicaRows::id)
             val item = moved?.itemId?.let(ReplicaRows::id)
             val playlist = container is Container.OfPlaylist
+            val arguments = arrayOf(account, target, entry, item, seq.toLong(), at)
             db.execute(
-                "INSERT INTO ${container.table} (account_id, ${container.column}, " +
+                "UPDATE ${container.table} SET " +
+                    (if (playlist) "entry_id = ?3, " else "") +
+                    "item_id = ?4, seq = ?5, changed_at = ?6 " +
+                    "WHERE account_id = ?1 AND ${container.column} = ?2 AND changed_at <= ?6",
+                *arguments,
+            )
+            db.execute(
+                "INSERT OR IGNORE INTO ${container.table} (account_id, ${container.column}, " +
                     (if (playlist) "entry_id, " else "") +
-                    "item_id, seq, started_at, changed_at) VALUES (?, ?, " +
-                    (if (playlist) "?, " else "") +
-                    "?, ?, ?, ?) ON CONFLICT (account_id, ${container.column}) DO UPDATE SET " +
-                    (if (playlist) "entry_id = excluded.entry_id, " else "") +
-                    "item_id = excluded.item_id, seq = excluded.seq, " +
-                    "changed_at = excluded.changed_at " +
-                    "WHERE ${container.table}.changed_at <= excluded.changed_at",
-                *buildList<Any?> {
-                        add(account)
-                        add(target)
-                        if (playlist) add(entry)
-                        add(item)
-                        add(seq.toLong())
-                        add(at)
-                        add(at)
-                    }
-                    .toTypedArray(),
+                    "item_id, seq, started_at, changed_at) VALUES (?1, ?2, " +
+                    (if (playlist) "?3, " else "") +
+                    "?4, ?5, ?6, ?6)",
+                *arguments,
             )
         },
     )

@@ -3,187 +3,235 @@ package enterprises.legitimate.rabbitears.kit
 import androidx.sqlite.SQLiteConnection
 import kotlinx.coroutines.runBlocking
 import org.junit.After
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Household 7 is Avery (1), an adult, and Sam (3), a kid. Fran (9), of household 8, is Avery's
- * friend, whom Sam may not see; Fran owns a playlist shared with Avery. Every read sees people only
- * as account_visible lets the active profile.
+ * The replica's people views: whom each shows is whom account_visible pairs with the active
+ * profile, and nobody else's id is anywhere. Household 7 is Avery (1) and Blake (2); Charlie (30),
+ * of household 9, is Avery's friend, whom Blake does not see.
  */
 class PeopleViewsTest {
     private val fixture = ReplicaFixture()
+    private val charlie = 30
 
     @After fun tearDown() = runBlocking { fixture.remove() }
 
+    /** A profile of household 7, each member of which sees every other. */
+    private fun SQLiteConnection.member(id: Int, name: String, others: List<Int>) {
+        account(id, name)
+        card(id, name, household = 7)
+        visible(id, *others.toIntArray())
+    }
+
     private suspend fun household(): Replica = fixture.v1 { db ->
-        db.account(1, "Avery")
-        db.account(3, "Sam", kind = "kid")
-        db.card(1, "Avery", household = 7)
-        db.card(3, "Sam", household = 7)
-        db.friend(9, "Fran")
-        db.execute("INSERT INTO friend_card VALUES (?, 'fran@example.com')", idBytes(9))
-        db.friendship(1, 9)
-        db.visible(1, 3)
-        db.visible(1, 9)
-        db.visible(3, 1)
-        db.execute(
-            "INSERT INTO household VALUES (?, 'Fran''s', ?, 0, 0, ?, ?)",
-            idBytes(8),
-            idBytes(9),
-            idBytes(9),
-            idBytes(9),
-        )
-        db.execute(
-            "INSERT INTO household_member VALUES (?, ?)",
-            idBytes(8),
-            idBytes(9),
-        )
-        db.playlist(40, "Fran's mix", owner = 9)
-        db.share(40, 1, "read")
-        db.requestIn(50, from = 9, to = 3, created = "2026-01-01T00:00:00Z")
-    }
-
-    private fun SQLiteConnection.visible(profile: Int, account: Int) =
-        execute("INSERT INTO account_visible VALUES (?, ?)", idBytes(profile), idBytes(account))
-
-    private suspend fun ids(replica: Replica, sql: String): List<String> = replica.read { db ->
-        db.rows(sql) { if (it.isNull(0)) "-" else Uid.text(it.getBlob(0)) }
-    }
-
-    @Test
-    fun switchingProfilesChangesWhomTheViewsShow() = runBlocking {
-        val replica = household()
-        replica.profile = uid(1)
-        assertEquals(
-            listOf(uid(1), uid(3), uid(9)),
-            ids(replica, "SELECT id FROM account_card ORDER BY id"),
-        )
-        assertEquals(listOf(uid(9)), ids(replica, "SELECT b_id FROM friendship"))
-        assertEquals(listOf(uid(9)), ids(replica, "SELECT id FROM friend_card"))
-        assertEquals(
-            listOf(uid(8)),
-            ids(replica, "SELECT id FROM household WHERE id = ${sqlId(8)}"),
-        )
-        assertEquals(
-            listOf(uid(3), uid(9)),
-            ids(replica, "SELECT account_id FROM account_visible ORDER BY account_id"),
-        )
-
-        replica.profile = uid(3)
-        assertEquals(
-            listOf(uid(1), uid(3)),
-            ids(replica, "SELECT id FROM account_card ORDER BY id"),
-        )
-        assertEquals(emptyList<String>(), ids(replica, "SELECT b_id FROM friendship"))
-        assertEquals(emptyList<String>(), ids(replica, "SELECT id FROM friend_card"))
-        assertEquals(emptyList<String>(), ids(replica, "SELECT account_id FROM household_member"))
-        assertEquals(
-            emptyList<String>(),
-            ids(replica, "SELECT id FROM household WHERE id = ${sqlId(8)}"),
-        )
-        assertEquals(emptyList<String>(), ids(replica, "SELECT id FROM friend_request_in"))
-        assertEquals(listOf(uid(1)), ids(replica, "SELECT account_id FROM account_visible"))
-        assertEquals(listOf(uid(1)), ids(replica, "SELECT account_id FROM playlist_share"))
-        assertEquals(
-            emptyList<String>(),
-            ids(replica, "SELECT account_id FROM membership WHERE household_id = ${sqlId(8)}"),
-        )
-    }
-
-    @Test
-    fun theIdsOfPeopleTheProfileMayNotSeeAreBlank() = runBlocking {
-        val replica = household()
-        replica.profile = uid(3)
-        assertEquals(
-            listOf("-", "-", "-", uid(0)),
-            replica
-                .read { db ->
-                    db.rows("SELECT owner_id, created_by, modified_by, account_id FROM playlist") {
-                        (0..3).map { i -> if (it.isNull(i)) "-" else Uid.text(it.getBlob(i)) }
-                    }
-                }
-                .single(),
-        )
-        replica.profile = uid(1)
-        assertEquals(
-            listOf(uid(9), uid(9), uid(9), uid(9)),
-            replica
-                .read { db ->
-                    db.rows("SELECT owner_id, created_by, modified_by, account_id FROM playlist") {
-                        (0..3).map { i -> if (it.isNull(i)) "-" else Uid.text(it.getBlob(i)) }
-                    }
-                }
-                .single(),
-        )
-        assertEquals(
-            listOf(uid(9)),
-            ids(replica, "SELECT adult_id FROM household WHERE id = ${sqlId(8)}"),
-        )
-    }
-
-    @Test
-    fun withNoProfileChosenOnlyTheHouseholdsOwnProfilesShow() = runBlocking {
-        val replica = household()
-        assertEquals(listOf(uid(1), uid(3)), ids(replica, "SELECT id FROM account ORDER BY id"))
-        assertEquals(
-            listOf(uid(1), uid(3)),
-            ids(replica, "SELECT id FROM account_card ORDER BY id"),
-        )
-        assertEquals(emptyList<String>(), ids(replica, "SELECT account_id FROM account_visible"))
-    }
-
-    @Test
-    fun theActiveProfilesOwnWritesReachTheRowsBehindTheViews() = runBlocking {
-        val replica = household()
-        replica.profile = uid(1)
-        replica.seed { db ->
-            db.execute("UPDATE account_card SET color = 'teal' WHERE id = ?", idBytes(1))
-            db.execute("DELETE FROM friendship WHERE a_id = ?", idBytes(1))
+        db.member(1, "Avery", listOf(2))
+        db.member(2, "Blake", listOf(1))
+        db.card(charlie, "Charlie", household = 9)
+        db.visible(1, charlie)
+        for ((id, name, adult) in listOf(Triple(7, "Home", 1), Triple(9, "Away", charlie)))
             db.execute(
-                "INSERT OR IGNORE INTO friend_request_decline VALUES (?, ?, 5)",
-                idBytes(1),
-                idBytes(50),
+                "INSERT INTO household(id, name, adult_id, created_at, modified_at) " +
+                    "VALUES (?, ?, ?, 0, 0)",
+                idBytes(id),
+                name,
+                idBytes(adult),
             )
+        db.execute("INSERT INTO friend_card VALUES (?, 'charlie@example.com')", idBytes(charlie))
+        db.friendship(1, charlie)
+        db.playlist(50, "Charlie mix", owner = charlie)
+        db.playlist(51, "Avery mix", owner = 1)
+        db.share(50, 1, "read")
+        db.share(51, charlie, "read")
+        db.execute("INSERT INTO household_member VALUES (?, ?)", idBytes(9), idBytes(charlie))
+        db.householdShare(51, 9, "read")
+        for ((table, column, container) in
+            listOf(
+                Triple("playlist_progress", "playlist_id", 50),
+                Triple("favorite_playlist", "playlist_id", 50),
+                Triple("collection_progress", "collection_id", 60),
+                Triple("favorite_collection", "collection_id", 60),
+            ))
+            db.execute(
+                "INSERT INTO $table (account_id, $column) VALUES (?, ?)",
+                idBytes(charlie),
+                idBytes(container),
+            )
+        db.watch(5, charlie, position = 1000)
+        db.execute(
+            "INSERT INTO favorite(account_id, item_id, created_at) VALUES (?, ?, 0)",
+            idBytes(charlie),
+            idBytes(5),
+        )
+    }
+
+    /** Each row of [sql], its values joined by spaces: a uid(n) id as its n, NULL as nil. */
+    private suspend fun rows(replica: Replica, sql: String): List<String> = replica.read { db ->
+        db.rows(sql) { s ->
+            (0 until s.getColumnCount()).joinToString(" ") { i ->
+                when (val value = s.value(i)) {
+                    null -> "nil"
+                    is ByteArray -> Uid.text(value).takeLast(12).toLong(16).toString()
+                    else -> value.toString()
+                }
+            }
         }
-        assertEquals(
-            listOf("teal"),
-            replica.read { db ->
-                db.rows("SELECT color FROM account_card WHERE id = ?", idBytes(1)) { it.getText(0) }
-            },
-        )
-        assertEquals(emptyList<String>(), ids(replica, "SELECT a_id FROM friendship"))
-        assertEquals(
-            listOf(uid(50)),
-            ids(replica, "SELECT request_id FROM friend_request_decline"),
-        )
-        // A write that leaves a blanked id alone keeps the id behind it.
-        replica.profile = uid(3)
-        replica.seed { db -> db.execute("UPDATE playlist SET name = 'Renamed'") }
+    }
+
+    private suspend fun expect(replica: Replica, sql: String, expected: List<String>) =
+        assertEquals(sql, expected, rows(replica, sql))
+
+    @Test
+    fun switchingProfileChangesWhomTheViewsShow() = runBlocking {
+        val replica = household()
         replica.profile = uid(1)
-        assertEquals(listOf(uid(9)), ids(replica, "SELECT owner_id FROM playlist"))
+        expect(replica, "SELECT id FROM account_card ORDER BY id", listOf("1", "2", "30"))
+        expect(replica, "SELECT id FROM friend_card", listOf("30"))
+        expect(replica, "SELECT a_id, b_id FROM friendship", listOf("1 30"))
+        expect(replica, "SELECT id, adult_id FROM household ORDER BY id", listOf("7 1", "9 30"))
+        expect(
+            replica,
+            "SELECT owner_id, created_by FROM playlist WHERE name = 'Charlie mix'",
+            listOf("30 30"),
+        )
+        expect(
+            replica,
+            "SELECT playlist_id, account_id FROM playlist_share ORDER BY playlist_id",
+            listOf("50 1", "51 30"),
+        )
+
+        replica.profile = uid(2)
+        expect(replica, "SELECT id FROM account_card ORDER BY id", listOf("1", "2"))
+        expect(replica, "SELECT id FROM friend_card", emptyList())
+        expect(replica, "SELECT a_id, b_id FROM friendship", emptyList())
+        expect(replica, "SELECT profile_id, account_id FROM account_visible", listOf("2 1"))
+        expect(replica, "SELECT id, adult_id FROM household ORDER BY id", listOf("7 1"))
+        // An owner unseen is blanked, account_id to the nil id.
+        expect(
+            replica,
+            "SELECT account_id, owner_id, created_by, modified_by FROM playlist " +
+                "WHERE name = 'Charlie mix'",
+            listOf("0 nil nil nil"),
+        )
+        expect(
+            replica,
+            "SELECT playlist_id, account_id FROM playlist_share ORDER BY playlist_id",
+            listOf("50 1"),
+        )
+        expect(replica, "SELECT account_id FROM watch_state", emptyList())
+        expect(replica, "SELECT account_id FROM favorite", emptyList())
+
+        replica.profile = null
+        // Who's watching sees the household.
+        expect(replica, "SELECT id FROM account ORDER BY id", listOf("1", "2"))
+        expect(replica, "SELECT id FROM account_card ORDER BY id", listOf("1", "2"))
+        expect(replica, "SELECT account_id FROM account_visible", emptyList())
+    }
+
+    @Test
+    fun aPersonTheActiveProfileDoesNotSeeIsInNoTableOrViewTheAppReads() = runBlocking {
+        val replica = household()
+        replica.profile = uid(2)
+        val holding = replica.read { db ->
+            val names =
+                db.rows(
+                    "SELECT name FROM sqlite_schema WHERE type IN ('table', 'view') " +
+                        "AND name NOT LIKE 'unfiltered%' AND name NOT LIKE 'sqlite%' " +
+                        "AND name NOT LIKE 'fts%'",
+                ) {
+                    it.getText(0)
+                }
+            assertTrue(names.size > 60)
+            names.flatMap { name ->
+                db.rows("SELECT name FROM pragma_table_info(?)", name) { it.getText(0) }
+                    .filter { column ->
+                        db.rows(
+                                "SELECT EXISTS (SELECT 1 FROM \"$name\" WHERE \"$column\" = ?)",
+                                idBytes(charlie),
+                            ) {
+                                it.getLong(0)
+                            }
+                            .single() == 1L
+                    }
+                    .map { "$name.$it" }
+            }
+        }
+        assertEquals(emptyList<String>(), holding)
+        replica.profile = uid(1)
+        expect(replica, "SELECT COUNT(*) FROM account_card WHERE id = ${sqlId(charlie)}", listOf("1"))
+        expect(replica, "SELECT account_id FROM watch_state", listOf("30"))
+    }
+
+    @Test
+    fun writesGoThroughTheViewsAndKeepWhatTheyHide() = runBlocking {
+        val replica = household()
+        replica.profile = uid(2)
+        replica.seed { db ->
+            db.execute("UPDATE playlist SET name = 'Renamed' WHERE name = 'Charlie mix'")
+            db.execute(
+                "INSERT INTO favorite(account_id, item_id, created_at) VALUES (?, ?, 0)",
+                idBytes(2),
+                idBytes(6),
+            )
+            db.execute("UPDATE account_card SET color = 'teal' WHERE id = ?", idBytes(1))
+        }
+        replica.profile = uid(1)
+        // The hidden owner is kept.
+        expect(
+            replica,
+            "SELECT name, owner_id, created_by FROM playlist WHERE id = ${sqlId(50)}",
+            listOf("Renamed 30 30"),
+        )
+        expect(
+            replica,
+            "SELECT account_id, item_id FROM favorite ORDER BY account_id",
+            listOf("2 6", "30 5"),
+        )
+        expect(replica, "SELECT color FROM account_card WHERE name = 'Avery'", listOf("teal"))
+        replica.seed { db -> db.execute("DELETE FROM friendship") }
+        expect(replica, "SELECT COUNT(*) FROM friendship", listOf("0"))
     }
 
     @Test
     fun aReopenedReplicaShowsPeopleOnlyThroughTheViews() = runBlocking {
         household().close()
         val replica = fixture.open()
-        replica.profile = uid(3)
-        assertEquals(emptyList<String>(), ids(replica, "SELECT id FROM friend_card"))
-        assertArrayEquals(
-            idBytes(3),
-            replica
-                .read { db ->
-                    db.rows("SELECT id FROM account WHERE id = ?", idBytes(3)) { it.getBlob(0) }
-                }
-                .single(),
-        )
-        assertNull(
-            replica
-                .read { db -> db.rows("SELECT owner_id FROM playlist") { it.value(0) } }
-                .single(),
-        )
+        replica.profile = uid(2)
+        expect(replica, "SELECT id FROM friend_card", emptyList())
+        expect(replica, "SELECT id FROM account_card ORDER BY id", listOf("1", "2"))
+        expect(replica, "SELECT owner_id FROM playlist WHERE id = ${sqlId(50)}", listOf("nil"))
+        replica.profile = uid(1)
+        expect(replica, "SELECT owner_id FROM playlist WHERE id = ${sqlId(50)}", listOf("30"))
+    }
+
+    @Test
+    fun aReplicaHeldWithItsPeopleTablesUnmovedIsConvertedInPlaceOnce() = runBlocking {
+        val file = fixture.v1File { db ->
+            db.member(1, "Avery", emptyList())
+            db.card(charlie, "Charlie", household = 9)
+        }
+        val tables = { db: SQLiteConnection ->
+            db.rows(
+                "SELECT type || ' ' || name FROM sqlite_schema WHERE name IN " +
+                    "('account_card', 'unfiltered_account_card', 'active_profile') ORDER BY name",
+            ) {
+                it.getText(0)
+            }
+        }
+        ReplicaFixture.driver.open(file.path).use { db ->
+            assertEquals(listOf("table account_card"), tables(db))
+            assertTrue(db.transaction { ReplicaPeople.install(db) })
+            assertEquals(
+                listOf("view account_card", "table active_profile", "table unfiltered_account_card"),
+                tables(db),
+            )
+            assertEquals(false, db.transaction { ReplicaPeople.install(db) })
+            ReplicaPeople.show(db, idBytes(1))
+            assertEquals(
+                listOf(uid(1)),
+                db.rows("SELECT id FROM account_card") { Uid.text(it.getBlob(0)) },
+            )
+        }
     }
 }

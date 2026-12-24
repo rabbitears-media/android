@@ -252,7 +252,7 @@ class CatalogModelTest {
     fun aFailedReloadKeepsTheLibraryItHas() = runBlocking {
         val replica = household()
         val model = loaded(replica, 1)
-        replica.seed { it.execute("DROP TABLE watch_state") }
+        replica.seed { it.execute("DROP VIEW watch_state") }
         model.load()
         assertEquals("Something went wrong.", model.error)
         assertFalse(model.unavailable)

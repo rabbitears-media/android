@@ -415,22 +415,16 @@ class ReplicaTest {
         val replica = fixture.v1 { db -> db.account(1, "Avery") }
         val changes = heard(replica)
 
-        // Occasions name their editors, whom the views blank.
-        val shown =
-            everything(
-                Replica.Group.Library,
-                Replica.Group.Playlists,
-                Replica.Group.Stations,
-                Replica.Group.Household,
-            )
+        // Each group holds a table that names a person: Library its occasions' editors.
+        val shown = everything(*Replica.Group.entries.toTypedArray())
         replica.profile = uid(1)
-        assertEquals(shown, List(4) { changes.next() }.toSet())
+        assertEquals(shown, List(shown.size) { changes.next() }.toSet())
         replica.profile = uid(1)
         replica.profile = null
         assertEquals(
             "the same profile again changes nothing",
             shown,
-            List(4) { changes.next() }.toSet(),
+            List(shown.size) { changes.next() }.toSet(),
         )
         assertTrue(changes.isEmpty)
         coroutineContext.cancelChildren()

@@ -12,7 +12,6 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -31,8 +30,8 @@ import kotlinx.coroutines.withContext
  * Every connection is used by one thread at a time: the engine is built without SQLite's own
  * locking, so the writer is held under [writing] and each reader is lent out by its pool.
  *
- * Sync keeps each table of [PEOPLE] under a private name. Every connection reads it through a view
- * of its public name that shows [profile] only the people account_visible lets it see.
+ * [ReplicaPeople] keeps each table that names a person behind a view that shows [profile] only the
+ * people account_visible lets it see.
  */
 class Replica(val directory: File) {
     /** What a view reads again when its tables change. */
@@ -116,12 +115,9 @@ class Replica(val directory: File) {
         set(value) {
             if (field == value) return
             field = value
-            for ((group, tables) in GROUPS) if (tables.any { it in PEOPLE })
+            for ((group, tables) in GROUPS) if (tables.any { it in ReplicaPeople.filters })
                 changed.tryEmit(Change(group))
         }
-
-    /** The [profile] each connection's views show, "" for none. */
-    private val shownTo = ConcurrentHashMap<SQLiteConnection, String>()
 
     /** The queue was damaged at open and replaced by an empty one. */
     @Volatile
@@ -194,7 +190,7 @@ class Replica(val directory: File) {
             read { db ->
                 shipped.all { (name, columns) ->
                     val held =
-                        db.rows("SELECT name FROM pragma_table_info(?, 'main')", stored(name)) {
+                        db.rows("SELECT name FROM pragma_table_info(?, 'main')", name) {
                             it.getText(0)
                         }
                     held.containsAll(columns)
@@ -227,6 +223,7 @@ class Replica(val directory: File) {
                             "CREATE TABLE sync_state (version INTEGER NOT NULL, cursor TEXT)",
                         )
                         db.execute("INSERT INTO sync_state VALUES (?, NULL)", version)
+                        ReplicaPeople.install(db)
                         prepare(db)
                     }
                 }
@@ -265,7 +262,6 @@ class Replica(val directory: File) {
         withContext(Dispatchers.IO) {
             val (current, db) = lend()
             try {
-                show(db, reader = true)
                 db.transaction("BEGIN") { body(db) }
             } finally {
                 current.readers.trySend(db)
@@ -273,11 +269,18 @@ class Replica(val directory: File) {
         }
 
     /**
-     * A reader of the current replica; a pool closed by a swap lends none, so the next is asked.
+     * A reader of the current replica, whose views show [profile]; a pool closed by a swap lends
+     * none, so the next is asked.
      */
     private suspend fun lend(): Pair<Store, SQLiteConnection> {
         while (true) {
             val current = current()
+            val wanted = profile
+            // Before a reader is taken: a swap closes the writer only once every reader is back.
+            if (current.shown != wanted) {
+                writing.withLock { withContext(NonCancellable) { show(current, wanted) } }
+                continue
+            }
             try {
                 return current to current.readers.receive()
             } catch (e: ClosedReceiveChannelException) {
@@ -287,14 +290,26 @@ class Replica(val directory: File) {
     }
 
     /**
+     * Writes [wanted] as the profile [store]'s views show, under [writing]; a store a swap already
+     * replaced is left alone.
+     */
+    private fun show(store: Store, wanted: String?) {
+        if (store.shown == wanted || synchronized(lock) { this.store } !== store) return
+        val id = wanted?.let { Uid.bytes(it) ?: throw IllegalArgumentException("A profile id $it") }
+        store.writer.transaction { ReplicaPeople.show(store.writer, id) }
+        store.shown = wanted
+    }
+
+    /**
      * The one writer, for applying the server's changes and this device's actions alike; [body]
      * runs in one `BEGIN IMMEDIATE` transaction, rolled back when it throws. What it reports
      * changed is emitted once committed, and nothing when it throws.
      */
     suspend fun <T> write(body: (SQLiteConnection) -> Written<T>): T = writing.withLock {
         withContext(Dispatchers.IO) {
-            val db = current().writer
-            show(db, reader = false)
+            val current = current()
+            val db = current.writer
+            show(current, profile)
             val written = db.transaction { body(db) }
             emit(written.changed)
             written.value
@@ -380,27 +395,9 @@ class Replica(val directory: File) {
     }
 
     private suspend fun close(old: Store) {
-        writing.withLock { old.writer.also(shownTo::remove).close() }
-        repeat(READERS) { old.readers.receive().also(shownTo::remove).close() }
+        writing.withLock { old.writer.close() }
+        repeat(READERS) { old.readers.receive().close() }
         old.readers.close()
-    }
-
-    /** Points [db]'s people views at [profile] when they show another. */
-    private fun show(db: SQLiteConnection, reader: Boolean) {
-        val id = profile.orEmpty()
-        if (shownTo[db] == id) return
-        if (reader) db.execute("PRAGMA query_only = OFF")
-        try {
-            db.execute("DELETE FROM temp.active_profile")
-            if (id.isNotEmpty())
-                db.execute(
-                    "INSERT INTO temp.active_profile VALUES (?)",
-                    Uid.bytes(id) ?: throw IllegalArgumentException("A profile id $id"),
-                )
-        } finally {
-            if (reader) db.execute("PRAGMA query_only = ON")
-        }
-        shownTo[db] = id
     }
 
     private fun checkedStore(name: String): Store {
@@ -421,13 +418,10 @@ class Replica(val directory: File) {
     private fun store(name: String): Store {
         val path = File(directory, name).path
         val writer = connect(path)
-        val people: Pair<List<String>, List<String>>
         try {
             writer.rows("PRAGMA journal_mode = WAL") {}
-            writer.transaction { hide(writer) }
-            people = peopleViews(writer)
-            people.first.forEach(writer::execute)
-            people.second.forEach(writer::execute)
+            // A replica adopted before its people were filtered moves them now.
+            writer.transaction { ReplicaPeople.install(writer) }
         } catch (e: Exception) {
             writer.close()
             throw e
@@ -436,7 +430,6 @@ class Replica(val directory: File) {
         repeat(READERS) {
             val reader = connect(path)
             try {
-                people.first.forEach(reader::execute)
                 reader.execute("PRAGMA query_only = ON")
             } catch (e: Exception) {
                 reader.close()
@@ -494,7 +487,10 @@ class Replica(val directory: File) {
         val name: String,
         val writer: SQLiteConnection,
         val readers: Channel<SQLiteConnection>,
-    )
+    ) {
+        /** The profile its views show, as last written; [UNSHOWN] before the first write. */
+        @Volatile var shown: String? = UNSHOWN
+    }
 
     companion object {
         /** The sync schemas this build reads. */
@@ -575,59 +571,6 @@ class Replica(val directory: File) {
                 Group.Progress to listOf("playlist_progress", "collection_progress"),
             )
 
-        /**
-         * What each people table, and each server view of people, shows the active profile: the
-         * rows [rows] holds of, with each id of [blank] null, and each of [unseen] [UNSEEN], when
-         * it names someone the profile may not see. A table is kept as `private_` and its name.
-         */
-        class Shown(
-            val rows: String? = null,
-            val blank: List<String> = emptyList(),
-            val unseen: List<String> = emptyList(),
-        )
-
-        private fun seen(vararg columns: String) =
-            columns.joinToString(" AND ") { "\"$it\" IN (SELECT id FROM temp.seen_account)" }
-
-        private val EDITORS = listOf("created_by", "modified_by")
-
-        val PEOPLE: Map<String, Shown> =
-            mapOf(
-                "account" to Shown(seen("id"), EDITORS),
-                "account_card" to Shown(seen("id")),
-                "account_visible" to Shown("profile_id IN (SELECT id FROM temp.active_profile)"),
-                "adult_link" to Shown(seen("a_id", "b_id")),
-                "friend_card" to Shown(seen("id")),
-                "friend_request" to Shown(seen("from_id")),
-                "friend_request_decline" to Shown(seen("account_id")),
-                "friend_request_in" to Shown(seen("to_id", "from_id")),
-                "friendship" to Shown(seen("a_id", "b_id")),
-                "household" to
-                    Shown(
-                        "id IN (SELECT id FROM temp.seen_household)",
-                        listOf("adult_id") + EDITORS,
-                    ),
-                "household_member" to Shown(seen("account_id")),
-                "membership" to Shown(seen("account_id")),
-                "occasion" to Shown(blank = EDITORS),
-                "playlist" to
-                    Shown(blank = listOf("owner_id") + EDITORS, unseen = listOf("account_id")),
-                "playlist_entry" to Shown(blank = EDITORS),
-                "playlist_reach" to Shown(seen("account_id")),
-                "playlist_share" to Shown(seen("account_id")),
-                "profile_offer" to Shown(seen("profile_id"), listOf("from_id", "to_id") + EDITORS),
-                "profile_offer_decline" to Shown(seen("account_id")),
-                "profile_offer_in" to Shown(seen("to_id", "profile_id", "from_id")),
-                "station" to
-                    Shown(blank = listOf("owner_id") + EDITORS, unseen = listOf("account_id")),
-            )
-
-        /** The server's views of [PEOPLE], which stay as they are under the views over them. */
-        private val SERVER_VIEWS = setOf("membership", "playlist_reach")
-
-        /** The id schema 1 puts where a never-NULL owner is one the household may not see. */
-        private const val UNSEEN = "x'00000000000070008000000000000000'"
-
         /** A row's key parts as a change reports them: an id as its canonical string. */
         fun key(parts: List<Any?>): List<Any> = parts.map {
             when (it) {
@@ -635,108 +578,6 @@ class Replica(val directory: File) {
                 is ByteArray -> Uid.text(it)
                 else -> it
             }
-        }
-
-        /** The name sync keeps the table it calls [table] under. */
-        fun stored(table: String) =
-            if (table in PEOPLE && table !in SERVER_VIEWS) "private_$table" else table
-
-        /** Renames each people table a replica keeps under its public name. */
-        private fun hide(db: SQLiteConnection) {
-            val tables =
-                db.rows("SELECT name FROM main.sqlite_schema WHERE type = 'table'") {
-                    it.getText(0)
-                }
-            for (table in PEOPLE.keys - SERVER_VIEWS) {
-                if (table in tables && stored(table) !in tables)
-                    db.execute("ALTER TABLE main.\"$table\" RENAME TO \"${stored(table)}\"")
-            }
-        }
-
-        /**
-         * The statements that lay the people views over [db]'s private tables, for every
-         * connection, then the triggers that pass the writer's writes to them through. A people
-         * table the replica lacks is passed over; the profile's own id is always seen, and with no
-         * profile only the household's own profiles are.
-         */
-        private fun peopleViews(db: SQLiteConnection): Pair<List<String>, List<String>> {
-            val held =
-                db.rows("SELECT name FROM main.sqlite_schema WHERE type IN ('table', 'view')") {
-                        it.getText(0)
-                    }
-                    .toSet()
-            val views =
-                mutableListOf(
-                    "CREATE TEMP TABLE active_profile (id BLOB)",
-                    "CREATE TEMP VIEW seen_account AS " +
-                        listOfNotNull(
-                                "SELECT id FROM temp.active_profile",
-                                ("SELECT v.account_id FROM main.private_account_visible v " +
-                                        "JOIN temp.active_profile p ON v.profile_id = p.id")
-                                    .takeIf { "private_account_visible" in held },
-                                ("SELECT id FROM main.private_account " +
-                                        "WHERE NOT EXISTS (SELECT 1 FROM temp.active_profile)")
-                                    .takeIf { "private_account" in held },
-                            )
-                            .joinToString(" UNION "),
-                    "CREATE TEMP VIEW seen_household AS " +
-                        listOfNotNull(
-                                "SELECT household_id AS id FROM main.replica_meta",
-                                ("SELECT m.household_id FROM main.membership m " +
-                                        "JOIN temp.seen_account s ON s.id = m.account_id")
-                                    .takeIf { "membership" in held },
-                                ("SELECT c.household_id FROM main.private_account_card c " +
-                                        "JOIN temp.seen_account s ON s.id = c.id")
-                                    .takeIf { "private_account_card" in held },
-                            )
-                            .joinToString(" UNION "),
-                )
-            val triggers = mutableListOf<String>()
-            for ((name, shown) in PEOPLE) {
-                val source = stored(name)
-                if (source !in held) continue
-                val columns =
-                    db.rows("SELECT name, pk FROM pragma_table_info(?, 'main')", source) {
-                        "\"${it.getText(0)}\"" to it.getLong(1)
-                    }
-                val select =
-                    columns.joinToString(", ") { (column, _) ->
-                        val bare = column.trim('"')
-                        when (bare) {
-                            in shown.blank -> "CASE WHEN ${seen(bare)} THEN $column END AS $column"
-                            in shown.unseen ->
-                                "CASE WHEN ${seen(bare)} THEN $column ELSE $UNSEEN END AS $column"
-                            else -> column
-                        }
-                    }
-                views +=
-                    "CREATE TEMP VIEW \"$name\" AS SELECT $select FROM main.\"$source\"" +
-                        shown.rows?.let { " WHERE $it" }.orEmpty()
-                if (source == name) continue
-                // A blanked id the write leaves as it read keeps the id behind it.
-                val all = columns.map { it.first }
-                val match =
-                    columns
-                        .filter { it.second > 0 }
-                        .sortedBy { it.second }
-                        .joinToString(" AND ") { "${it.first} = OLD.${it.first}" }
-                val on = "INSTEAD OF %s ON \"$name\" BEGIN"
-                triggers +=
-                    "CREATE TEMP TRIGGER \"${name}_insert\" ${on.format("INSERT")} " +
-                        "INSERT INTO \"$source\" (${all.joinToString(", ")}) " +
-                        "VALUES (${all.joinToString(", ") { "NEW.$it" }}); END"
-                triggers +=
-                    "CREATE TEMP TRIGGER \"${name}_update\" ${on.format("UPDATE")} " +
-                        "UPDATE \"$source\" SET " +
-                        all.joinToString(", ") {
-                            "$it = CASE WHEN NEW.$it IS OLD.$it THEN $it ELSE NEW.$it END"
-                        } +
-                        " WHERE $match; END"
-                triggers +=
-                    "CREATE TEMP TRIGGER \"${name}_delete\" ${on.format("DELETE")} " +
-                        "DELETE FROM \"$source\" WHERE $match; END"
-            }
-            return views to triggers
         }
 
         /** The tables and views of [SHIPPED_SCHEMA] by name, each with its columns. */
@@ -772,6 +613,8 @@ class Replica(val directory: File) {
          */
         const val APPLIED_TABLE = "action_applied"
 
+        /** No profile id: the views of a store just opened show whom its file last named. */
+        private const val UNSHOWN = "unshown"
         private const val POINTER = "current"
         private const val QUEUE = "queue.sqlite"
         private const val READERS = 4

@@ -54,22 +54,27 @@ suspend fun ActionQueue.putWatchState(
             )
         },
         apply = { db, at ->
+            val arguments =
+                arrayOf(
+                    id(profileId),
+                    id(item),
+                    (positionMs ?: 0L).takeIf { it >= MIN_RESUME_MS } ?: 0L,
+                    watched,
+                    at,
+                    edition?.let(::id),
+                )
             db.execute(
-                "INSERT INTO watch_state (account_id, item_id, position_ms, watched, play_count, " +
-                    "last_played_at, changed_at, edition_id) " +
-                    "VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?5, COALESCE(?6, ${ActionQueue.defaultEdition("?2")})) " +
-                    "ON CONFLICT (account_id, item_id) DO UPDATE SET position_ms = excluded.position_ms, " +
-                    "watched = excluded.watched, " +
-                    "play_count = play_count + (excluded.watched AND NOT watched), " +
-                    "last_played_at = excluded.last_played_at, changed_at = excluded.changed_at, " +
-                    "edition_id = excluded.edition_id " +
-                    "WHERE watch_state.changed_at <= excluded.changed_at",
-                id(profileId),
-                id(item),
-                (positionMs ?: 0L).takeIf { it >= MIN_RESUME_MS } ?: 0L,
-                watched,
-                at,
-                edition?.let(::id),
+                "UPDATE watch_state SET position_ms = ?3, watched = ?4, " +
+                    "play_count = play_count + (?4 AND NOT watched), last_played_at = ?5, " +
+                    "changed_at = ?5, edition_id = COALESCE(?6, ${ActionQueue.defaultEdition("?2")}) " +
+                    "WHERE account_id = ?1 AND item_id = ?2 AND changed_at <= ?5",
+                *arguments,
+            )
+            db.execute(
+                "INSERT OR IGNORE INTO watch_state (account_id, item_id, position_ms, watched, " +
+                    "play_count, last_played_at, changed_at, edition_id) " +
+                    "VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?5, COALESCE(?6, ${ActionQueue.defaultEdition("?2")}))",
+                *arguments,
             )
         },
         replacing = replacing,
@@ -144,24 +149,29 @@ suspend fun ActionQueue.recordPlay(item: String, edition: String?, profileId: St
             )
         },
         apply = { db, now ->
+            val arguments =
+                arrayOf(
+                    id(profileId),
+                    id(item),
+                    // The server takes a time ahead of its own as now.
+                    minOf(at.toEpochMilli(), now),
+                    edition?.let(::id),
+                )
             db.execute(
-                "INSERT INTO watch_state (account_id, item_id, position_ms, watched, play_count, " +
-                    "last_played_at, changed_at, edition_id) " +
-                    "VALUES (?1, ?2, 0, 1, 1, ?3, ?3, COALESCE(?4, ${ActionQueue.defaultEdition("?2")})) " +
-                    "ON CONFLICT (account_id, item_id) DO UPDATE SET " +
-                    "play_count = play_count + 1, " +
-                    "last_played_at = MAX(COALESCE(last_played_at, 0), excluded.last_played_at), " +
-                    "watched = CASE WHEN changed_at <= excluded.changed_at THEN 1 ELSE watched END, " +
-                    "position_ms = CASE WHEN changed_at <= excluded.changed_at THEN 0 " +
-                    "ELSE position_ms END, " +
-                    "edition_id = CASE WHEN changed_at <= excluded.changed_at " +
-                    "THEN excluded.edition_id ELSE edition_id END, " +
-                    "changed_at = MAX(changed_at, excluded.changed_at)",
-                id(profileId),
-                id(item),
-                // The server takes a time ahead of its own as now.
-                minOf(at.toEpochMilli(), now),
-                edition?.let(::id),
+                "UPDATE watch_state SET play_count = play_count + 1, " +
+                    "last_played_at = MAX(COALESCE(last_played_at, 0), ?3), " +
+                    "watched = CASE WHEN changed_at <= ?3 THEN 1 ELSE watched END, " +
+                    "position_ms = CASE WHEN changed_at <= ?3 THEN 0 ELSE position_ms END, " +
+                    "edition_id = CASE WHEN changed_at <= ?3 " +
+                    "THEN COALESCE(?4, ${ActionQueue.defaultEdition("?2")}) ELSE edition_id END, " +
+                    "changed_at = MAX(changed_at, ?3) WHERE account_id = ?1 AND item_id = ?2",
+                *arguments,
+            )
+            db.execute(
+                "INSERT OR IGNORE INTO watch_state (account_id, item_id, position_ms, watched, " +
+                    "play_count, last_played_at, changed_at, edition_id) " +
+                    "VALUES (?1, ?2, 0, 1, 1, ?3, ?3, COALESCE(?4, ${ActionQueue.defaultEdition("?2")}))",
+                *arguments,
             )
         },
     )
@@ -178,18 +188,18 @@ internal fun ActionQueue.Companion.mark(
     at: Long,
 ) {
     for (item in items) {
+        val arguments = arrayOf(id(profileId), id(item), watched, at)
         db.execute(
-            "INSERT INTO watch_state (account_id, item_id, position_ms, watched, play_count, " +
-                "last_played_at, changed_at, edition_id) VALUES (?1, ?2, 0, ?3, ?3, ?4, ?4, NULL) " +
-                "ON CONFLICT (account_id, item_id) DO UPDATE SET position_ms = 0, " +
-                "watched = excluded.watched, " +
-                "play_count = play_count + (excluded.watched AND NOT watched), " +
-                "last_played_at = excluded.last_played_at, changed_at = excluded.changed_at " +
-                "WHERE watch_state.changed_at <= excluded.changed_at",
-            id(profileId),
-            id(item),
-            watched,
-            at,
+            "UPDATE watch_state SET position_ms = 0, watched = ?3, " +
+                "play_count = play_count + (?3 AND NOT watched), last_played_at = ?4, " +
+                "changed_at = ?4 WHERE account_id = ?1 AND item_id = ?2 AND changed_at <= ?4",
+            *arguments,
+        )
+        db.execute(
+            "INSERT OR IGNORE INTO watch_state (account_id, item_id, position_ms, watched, " +
+                "play_count, last_played_at, changed_at, edition_id) " +
+                "VALUES (?1, ?2, 0, ?3, ?3, ?4, ?4, NULL)",
+            *arguments,
         )
     }
 }

@@ -29,7 +29,12 @@ class SyncEngineTest {
     private val flushes = AtomicInteger()
     private val signOuts = AtomicInteger()
 
-    @Before fun setUp() = runBlocking { replica = fixture.open() }
+    /** Profile uid(1) is active, whose own rows the people views show. */
+    @Before
+    fun setUp() = runBlocking {
+        replica = fixture.open()
+        replica.profile = uid(1)
+    }
 
     @After fun tearDown() = runBlocking { fixture.remove() }
 
@@ -207,7 +212,7 @@ class SyncEngineTest {
         assertEquals(
             "a people table is written under its private name",
             listOf("2 Robin kid nil"),
-            rows("SELECT * FROM private_account_card"),
+            rows("SELECT * FROM unfiltered_account_card"),
         )
         assertEquals(listOf("8 nil"), state())
         assertEquals(listOf(uid(1)), search("cab"))
@@ -483,7 +488,7 @@ class SyncEngineTest {
         assertEquals(
             "an untyped column",
             listOf("integer"),
-            rows("SELECT typeof(has_pin) FROM account"),
+            rows("SELECT typeof(has_pin) FROM unfiltered_account"),
         )
         assertEquals(listOf("8 nil"), state())
     }
@@ -744,7 +749,7 @@ class SyncEngineTest {
         )
         assertEquals(
             listOf("Robin null"),
-            rows("SELECT name, typeof(color) FROM private_account_card"),
+            rows("SELECT name, typeof(color) FROM unfiltered_account_card"),
         )
     }
 

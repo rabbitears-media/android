@@ -58,8 +58,8 @@ class ReplicaFixture {
         }
 
     /**
-     * A downloaded snapshot at [version] of household uid(7) whose items are [titles], ids from
-     * uid(1).
+     * A downloaded snapshot at [version] of household uid(7), whose profile is uid(1), whose items
+     * are [titles], ids from uid(1).
      */
     fun snapshot(version: Long, schema: Long = 1, titles: List<String> = listOf("Antenna")): File {
         val file = part()
@@ -72,12 +72,16 @@ class ReplicaFixture {
                 CREATE TABLE watch_state(account_id BLOB NOT NULL, item_id BLOB NOT NULL,
                     position_ms INTEGER NOT NULL, PRIMARY KEY (account_id, item_id));
                 CREATE TABLE playlist(id BLOB PRIMARY KEY, account_id BLOB NOT NULL, name TEXT NOT NULL);
+                CREATE TABLE account(id BLOB PRIMARY KEY, household_id BLOB);
+                CREATE TABLE account_visible(profile_id BLOB NOT NULL, account_id BLOB NOT NULL,
+                    PRIMARY KEY (profile_id, account_id));
                 CREATE VIEW item_shown AS SELECT * FROM item;
                 CREATE INDEX item_title ON item(title);
                 """
                     .trimIndent() + "\n",
             )
             db.execute("INSERT INTO replica_meta VALUES (?, ?, ${sqlId(7)})", schema, version)
+            db.execute("INSERT INTO account VALUES (${sqlId(1)}, ${sqlId(7)})")
             titles.forEachIndexed { i, title ->
                 db.execute("INSERT INTO item VALUES (${sqlId(i + 1)}, ?)", title)
             }
