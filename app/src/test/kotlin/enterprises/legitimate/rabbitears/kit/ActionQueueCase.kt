@@ -210,6 +210,50 @@ object Spec {
         found
     }
 
+    /**
+     * Each operation the app queues: the string literals in the first argument of every act call
+     * under app/src/main/kotlin. A call that names its operation by no literal fails.
+     */
+    val queued: Set<String> by lazy {
+        val found = sortedSetOf<String>()
+        for (file in root.resolve("app/src/main/kotlin").walk().filter { it.extension == "kt" }) {
+            val text = file.readText()
+            for (call in Regex("""\bact\(""").findAll(text)) {
+                if (text.startsWith("fun ", call.range.first - 4)) continue
+                val argument = firstArgument(text, call.range.last + 1)
+                val names = Regex(""""(\w+)"""").findAll(argument).map { it.groupValues[1] }
+                check(names.any()) { "${file.name}: an act call names no operation: $argument" }
+                found += names
+            }
+        }
+        found
+    }
+
+    /**
+     * The text from [start] to the first comma or closing parenthesis outside nesting and strings.
+     */
+    private fun firstArgument(text: String, start: Int): String {
+        var depth = 0
+        var i = start
+        while (i < text.length) {
+            when (text[i]) {
+                '"' -> {
+                    i++
+                    while (text[i] != '"') i += if (text[i] == '\\') 2 else 1
+                }
+                '(',
+                '[',
+                '{' -> depth++
+                ')',
+                ']',
+                '}' -> if (depth == 0) break else depth--
+                ',' -> if (depth == 0) break
+            }
+            i++
+        }
+        return text.substring(start, i)
+    }
+
     /** The maxItems of [field] of the schema [name]. */
     fun maxItems(name: String, field: String): Int {
         val schema = text.indexOf("\n    $name:\n")

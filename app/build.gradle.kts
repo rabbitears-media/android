@@ -172,5 +172,7 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18.1")
+    // Reads openapi.yaml whole, for ReplayVersionTest.
+    testImplementation("org.yaml:snakeyaml:2.6")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

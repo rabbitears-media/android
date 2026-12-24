@@ -1,6 +1,5 @@
 package enterprises.legitimate.rabbitears.kit
 
-import enterprises.legitimate.rabbitears.BuildConfig
 import enterprises.legitimate.rabbitears.api.models.PlayInput
 import enterprises.legitimate.rabbitears.api.models.PlaylistEntryInput
 import java.time.OffsetDateTime
@@ -122,7 +121,7 @@ class ActionQueueTest : ActionQueueCase() {
 
         assertEquals(listOf((40..42).map(::path)), batches().map { b -> b.actions.map { it.path } })
         val batch = batches().first()
-        assertEquals(BuildConfig.API_VERSION, batch.apiVersion)
+        assertEquals(ActionQueue.REPLAY_VERSION, batch.apiVersion)
         assertEquals(List(3) { uid(1) }, batch.actions.map { it.actingProfileId })
         assertEquals(List(3) { at }, batch.actions.map { it.at })
         assertEquals(

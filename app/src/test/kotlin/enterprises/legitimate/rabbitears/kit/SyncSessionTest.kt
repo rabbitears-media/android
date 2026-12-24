@@ -491,6 +491,82 @@ class SyncSessionTest {
         assertEquals("Update the Rabbit Ears server to keep this device in sync.", app.live.notice)
     }
 
+    /**
+     * From now on the server replays batches of API versions [min] to [max] alone, answering every
+     * other action unsupported_version as a real one does, and serves version 2 with those ranges.
+     */
+    private fun replaying(min: String, max: String) {
+        replay = { batch ->
+            val within =
+                ReplayFingerprint.compare(min, batch.apiVersion) <= 0 &&
+                    ReplayFingerprint.compare(batch.apiVersion, max) <= 0
+            ActionQueueCase.answer(
+                batch,
+                rejecting =
+                    if (within) emptyMap()
+                    else batch.actions.associate { it.operationId to "unsupported_version" },
+            )
+        }
+        val respond = server.respond
+        server.respond = { request ->
+            if (request.url.encodedPath.endsWith("/sync/changes"))
+                200 to SyncFixture.diff(2, ranges = SyncFixture.ranges(min, max))
+            else respond(request)
+        }
+    }
+
+    private suspend fun queued(sync: SyncSession) =
+        sync.replica.read { db -> db.rows("SELECT uuid FROM queue.action") { it.getText(0) } }
+
+    private suspend fun version(sync: SyncSession) =
+        sync.replica.read { db -> db.rows("SELECT version FROM sync_state") { it.getLong(0) } }
+
+    @Test
+    fun aServerAtTheReplayVersionTakesTheQueueAndKeepsSyncing() = runBlocking {
+        val sync = synced()
+        sync.replica.seed { it.execute(ReplicaFixture.enqueue("a")) }
+        replaying("0.21.0", ActionQueue.REPLAY_VERSION)
+
+        sync.follow()
+        until { queued(sync).isEmpty() && version(sync) == listOf(2L) }
+        sync.unfollow()
+
+        assertEquals(emptyList<String>(), queued(sync))
+        assertEquals(listOf(2L), version(sync))
+        assertNull(app.live.notice)
+        assertFalse(sync.engine.unsupported)
+    }
+
+    @Test
+    fun aServerOlderThanTheReplayVersionStillSyncs() = runBlocking {
+        val sync = synced()
+        replaying("0.21.0", "0.57.9")
+
+        sync.engine.catchUp()
+
+        assertEquals(listOf(2L), version(sync))
+        assertNull(app.live.notice)
+        assertFalse(sync.engine.unsupported)
+    }
+
+    /** No page is applied over the change that waits, which a page could overwrite. */
+    @Test
+    fun aServerOlderThanTheReplayVersionIsToldToBeUpdatedWhenItRefusesAChange() = runBlocking {
+        val sync = synced()
+        sync.replica.seed { it.execute(ReplicaFixture.enqueue("a")) }
+        replaying("0.21.0", "0.57.9")
+
+        sync.follow()
+        until { app.live.notice != null }
+        sync.unfollow()
+
+        assertEquals("Update the Rabbit Ears server to keep this device in sync.", app.live.notice)
+        assertEquals("the change waits", listOf("a"), queued(sync))
+        assertEquals(listOf(1L), version(sync))
+        assertFalse(sync.replica.isEmpty)
+        assertFalse(sync.engine.unsupported)
+    }
+
     @Test
     fun aQueueLostToDamageIsToldAtOpen() = runBlocking {
         fixture.closedWithAKeptValue()

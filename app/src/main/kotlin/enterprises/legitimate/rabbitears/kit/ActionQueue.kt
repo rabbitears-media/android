@@ -1,7 +1,6 @@
 package enterprises.legitimate.rabbitears.kit
 
 import androidx.sqlite.SQLiteConnection
-import enterprises.legitimate.rabbitears.BuildConfig
 import enterprises.legitimate.rabbitears.api.infrastructure.Serializer
 import enterprises.legitimate.rabbitears.api.models.SyncAction
 import enterprises.legitimate.rabbitears.api.models.SyncActionBatch
@@ -239,7 +238,7 @@ class ActionQueue(
                     try {
                         api.call {
                                 sync.replaySyncActions(
-                                    SyncActionBatch(BuildConfig.API_VERSION, batch),
+                                    SyncActionBatch(REPLAY_VERSION, batch),
                                 )
                             }
                             .results
@@ -287,7 +286,7 @@ class ActionQueue(
         Serializer.kotlinxSerializationJson
             .encodeToString(
                 SyncActionBatch.serializer(),
-                SyncActionBatch(BuildConfig.API_VERSION, batch),
+                SyncActionBatch(REPLAY_VERSION, batch),
             )
             .toByteArray()
             .size > BODY_LIMIT
@@ -337,6 +336,21 @@ class ActionQueue(
     }
 
     companion object {
+        /**
+         * The apiVersion every batch carries: the oldest server release whose replaySyncActions
+         * takes each request this build queues as this build records it, which may be older than
+         * BuildConfig.API_VERSION. ReplayVersionTest holds it to openapi.yaml through
+         * [REPLAY_FINGERPRINT].
+         */
+        const val REPLAY_VERSION = "0.58.0"
+
+        /**
+         * What ReplayVersionTest computes from openapi.yaml for the requests this build queues; the
+         * spec of [REPLAY_VERSION] gives the same.
+         */
+        const val REPLAY_FINGERPRINT =
+            "b79fe509e93d84b240a678e527200974f13ca64c601722458c7ba58919a974a8"
+
         /** SyncActionBatch's maxItems. */
         const val BATCH_LIMIT = 100
 

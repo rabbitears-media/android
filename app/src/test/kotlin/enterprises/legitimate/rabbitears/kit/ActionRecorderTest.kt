@@ -209,17 +209,7 @@ class ActionRecorderTest : ActionQueueCase() {
     /** The server replays only what the spec marks; the app names each operation it queues. */
     @Test
     fun everyOperationTheAppQueuesIsReplayable() {
-        val named =
-            Spec.root
-                .resolve("app/src/main/kotlin")
-                .walk()
-                .filter { it.extension == "kt" }
-                .flatMap { file ->
-                    Regex("""\bact\(\s*"(\w+)"""").findAll(file.readText()).map {
-                        it.groupValues[1]
-                    }
-                }
-                .toSet()
+        val named = Spec.queued
         assertTrue("the app queues ${named.size} operations", named.size >= 5)
         // Each that playlist, favorite, friend, offer, station and YouTube writes queue, so none
         // drops
