@@ -45,10 +45,7 @@ internal object PlaylistRows {
         "(SELECT pe.playlist_id, ROW_NUMBER() OVER (PARTITION BY pe.playlist_id ORDER BY x.pos, " +
             "x.entry_id, x.k1, x.k2, x.k3 COLLATE NOCASE, x.k4, x.k5, x.k6, x.k7, " +
             "x.k8 COLLATE NOCASE, x.item_id) - 1 AS seq, x.entry_id, x.item_id, x.edition_id, " +
-            "(SELECT COALESCE(re.runtime_ms, (SELECT f.duration_ms FROM edition_file rf " +
-            "JOIN media_file f ON f.id = rf.media_file_id WHERE rf.edition_id = re.id " +
-            "ORDER BY f.size_bytes DESC, f.id LIMIT 1)) FROM edition re WHERE re.id = x.edition_id) " +
-            "AS runtime_ms FROM (" +
+            "${ActionQueue.runtimeOf("x.edition_id")} AS runtime_ms FROM (" +
             "SELECT e.id AS entry_id, e.rank AS pos, i.id AS item_id, " +
             "COALESCE(e.edition_id, ${edition("i.id")}) AS edition_id, 0 AS k1, 0 AS k2, '' AS k3, " +
             "0 AS k4, 0 AS k5, 0 AS k6, 0 AS k7, '' AS k8 FROM playlist_entry e " +

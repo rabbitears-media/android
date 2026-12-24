@@ -167,9 +167,17 @@ object Json {
             "}"
     }
 
-    fun watch(item: Long, position: Long = 0, watched: Boolean = false, played: String = T) =
+    fun watch(
+        item: Long,
+        position: Long = 0,
+        watched: Boolean = false,
+        played: String = T,
+        step: Int? = null,
+    ) =
         """{"itemId":$item,"positionMs":$position,"watched":$watched,"playCount":0,""" +
-            """"changedAt":"$T","lastPlayedAt":"$played"}"""
+            """"changedAt":"$T","lastPlayedAt":"$played"""" +
+            step?.let { ""","watchStep":$it""" }.orEmpty() +
+            "}"
 
     fun collection(id: String, name: String, movies: Int = 2) =
         """{"id":$id,"tmdbId":1,"name":"$name","movieCount":$movies,"unwatchedCount":$movies,"inProgress":false,""" +

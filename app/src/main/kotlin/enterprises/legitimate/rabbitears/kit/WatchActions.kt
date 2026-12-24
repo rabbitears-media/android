@@ -264,6 +264,22 @@ internal fun ActionQueue.Companion.defaultEdition(item: String): String =
         "ORDER BY NOT EXISTS (SELECT 1 FROM edition_file dp JOIN media_file dpf ON dpf.id = dp.media_file_id " +
         "WHERE dp.edition_id = de.id AND dpf.missing_at IS NULL), de.tag IS NOT NULL, de.id LIMIT 1)"
 
+/**
+ * edition.RuntimeOf: the runtime of the edition whose id is [edition], else that of its largest
+ * file; NULL when neither is known.
+ */
+internal fun ActionQueue.Companion.runtimeOf(edition: String): String =
+    "(SELECT COALESCE(rte.runtime_ms, (SELECT rtm.duration_ms FROM edition_file rtf " +
+        "JOIN media_file rtm ON rtm.id = rtf.media_file_id WHERE rtf.edition_id = rte.id " +
+        "ORDER BY rtm.size_bytes DESC, rtm.id LIMIT 1)) FROM edition rte WHERE rte.id = $edition)"
+
+/**
+ * edition.ResumeRuntimeOf: [runtimeOf] the edition watch_state row [w] resumes in, its own else its
+ * item's default one.
+ */
+internal fun ActionQueue.Companion.resumeRuntimeOf(w: String): String =
+    runtimeOf("COALESCE($w.edition_id, ${defaultEdition("$w.item_id")})")
+
 /** An id as the replica stores it. */
 private fun id(text: String): ByteArray =
     Uid.bytes(text) ?: throw ActionQueue.Failure.Unsendable("an id $text")

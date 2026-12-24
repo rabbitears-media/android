@@ -434,13 +434,27 @@ fun SQLiteConnection.allow(item: Int, profile: Int) =
 fun SQLiteConnection.preferLocal() =
     execute("UPDATE server_info SET metadata_source = 'local', metadata_mode = 'preferred'")
 
-fun SQLiteConnection.edition(id: Int, of: Int, tag: String? = null) =
-    execute("INSERT INTO edition(id, item_id, tag) VALUES (?, ?, ?)", idBytes(id), idBytes(of), tag)
-
-fun SQLiteConnection.file(id: Int, edition: Int, missing: Boolean = false) {
+fun SQLiteConnection.edition(id: Int, of: Int, tag: String? = null, runtimeMs: Long? = null) =
     execute(
-        "INSERT INTO media_file(id, size_bytes, missing_at) VALUES (?, 1000, ?)",
+        "INSERT INTO edition(id, item_id, tag, runtime_ms) VALUES (?, ?, ?, ?)",
         idBytes(id),
+        idBytes(of),
+        tag,
+        runtimeMs,
+    )
+
+fun SQLiteConnection.file(
+    id: Int,
+    edition: Int,
+    missing: Boolean = false,
+    sizeBytes: Long = 1000,
+    durationMs: Long? = null,
+) {
+    execute(
+        "INSERT INTO media_file(id, size_bytes, duration_ms, missing_at) VALUES (?, ?, ?, ?)",
+        idBytes(id),
+        sizeBytes,
+        durationMs,
         if (missing) 1 else null,
     )
     execute(

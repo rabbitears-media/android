@@ -532,6 +532,45 @@ class CatalogModelTest {
         assertTrue("no server call", server.calls.isEmpty())
     }
 
+    /**
+     * Each movie's metadata says 100 minutes; the step is a share of what the server's
+     * edition.ResumeRuntimeOf answers instead: the runtime of the edition the watch state names,
+     * else of the default edition, else that edition's largest file's duration.
+     */
+    @Test
+    fun aTitlesStepIsItsPositionsShareOfTheRuntimeTheServerUses() = runBlocking {
+        val minute = 60_000L
+        val replica = household { db ->
+            for (movie in 40..43) db.item(movie, "movie", "Movie $movie", runtime = 100)
+            db.edition(140, of = 40, runtimeMs = 200 * minute)
+            db.file(150, edition = 140)
+            db.edition(141, of = 40, tag = "Extended", runtimeMs = 400 * minute)
+            db.file(151, edition = 141)
+            db.watch(40, profile = 1, position = 100 * minute, edition = 141)
+            db.edition(142, of = 41, runtimeMs = 200 * minute)
+            db.file(152, edition = 142)
+            db.watch(41, profile = 1, position = 50 * minute)
+            db.edition(143, of = 42)
+            db.file(153, edition = 143, sizeBytes = 1000, durationMs = 400 * minute)
+            db.file(154, edition = 143, sizeBytes = 2000, durationMs = 200 * minute)
+            db.watch(42, profile = 1, position = 50 * minute)
+            db.watch(43, profile = 1, position = 50 * minute)
+        }
+        val model = loaded(replica, 1)
+        fun step(movie: Int) = model.catalog.step(model.catalog.item(uid(movie))!!).percent
+
+        assertEquals("a quarter of the named Extended's 400", 25, step(40))
+        assertEquals("a quarter of the default's 200", 25, step(41))
+        assertEquals("a quarter of the largest file's 200", 25, step(42))
+        assertEquals("no edition, an unknown runtime", 5, step(43))
+
+        replica.seed { db ->
+            db.execute("UPDATE watch_state SET edition_id = NULL WHERE item_id = ?", idBytes(40))
+        }
+        model.refreshWatchState(uid(40))
+        assertEquals("half of the default's 200", 50, step(40))
+    }
+
     @Test
     fun theAudienceIsMarkedAndGivenBackToTheRatingThroughTheQueue() = runBlocking {
         val replica = household()

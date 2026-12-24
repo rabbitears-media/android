@@ -153,7 +153,7 @@ class HomeModel(
                             .toSet()
                     val states =
                         db.rows(
-                                "SELECT * FROM watch_state WHERE account_id = ? " +
+                                "SELECT * FROM ${ReplicaRows.WATCH_STATE} WHERE account_id = ? " +
                                     "AND ${ReplicaRows.inIds("item_id", "?")}",
                                 ReplicaRows.id(profileId),
                                 list,

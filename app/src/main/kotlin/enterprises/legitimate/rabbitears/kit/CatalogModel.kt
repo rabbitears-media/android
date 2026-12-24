@@ -160,7 +160,8 @@ class CatalogModel(
                 try {
                     replica.read { db ->
                         db.rows(
-                                "SELECT * FROM watch_state WHERE account_id = ? AND item_id = ? " +
+                                "SELECT * FROM ${ReplicaRows.WATCH_STATE} WHERE account_id = ? " +
+                                    "AND item_id = ? " +
                                     "AND item_id $SEEN_BY",
                                 profile,
                                 ReplicaRows.id(id),
@@ -575,7 +576,8 @@ class CatalogModel(
             val me = ReplicaRows.id(profile)
             val only = ids?.let { " AND ${ReplicaRows.inIds("item_id", "?")}" }.orEmpty()
             return db.rows(
-                "SELECT * FROM watch_state WHERE account_id = ? AND item_id $BROWSED_BY$only",
+                "SELECT * FROM ${ReplicaRows.WATCH_STATE} WHERE account_id = ? " +
+                    "AND item_id $BROWSED_BY$only",
                 me,
                 me,
                 *listOfNotNull(ids?.let { ReplicaRows.json(it.toList()) }).toTypedArray(),

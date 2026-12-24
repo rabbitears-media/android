@@ -114,16 +114,29 @@ object ReplicaRows {
     /** An item's `audience` column; null unmarked, or for a value this build does not know. */
     fun audience(value: Any?): Audience? = Audience.entries.firstOrNull { it.value == value }
 
-    fun watchState(row: Map<String, Any?>) =
-        WatchState(
+    /**
+     * watch_state with each row's `runtime_ms`, the runtime its position is a share of, as the
+     * server reads it back; [watchState] needs it.
+     */
+    val WATCH_STATE =
+        "(SELECT w.*, ${ActionQueue.resumeRuntimeOf("w")} AS runtime_ms FROM watch_state w)"
+
+    /** A row of [WATCH_STATE], its step the server's for it. */
+    fun watchState(row: Map<String, Any?>): WatchState {
+        val watched = row["watched"] == 1L
+        val positionMs = row["position_ms"] as Long
+        return WatchState(
             itemId = Uid.text(row["item_id"] as ByteArray),
-            positionMs = row["position_ms"] as Long,
-            watched = row["watched"] == 1L,
+            positionMs = positionMs,
+            watched = watched,
             playCount = (row["play_count"] as Long).toInt(),
             changedAt = instant(row["changed_at"] as Long),
             editionId = (row["edition_id"] as ByteArray?)?.let(Uid::text),
             lastPlayedAt = (row["last_played_at"] as Long?)?.let(::instant),
+            watchStep =
+                WatchStep.title(watched, positionMs, row.getValue("runtime_ms") as Long?).percent,
         )
+    }
 
     fun person(row: Map<String, Any?>) =
         Person(

@@ -297,23 +297,26 @@ class CatalogTest {
     private fun Catalog.step(id: String) = step(item(id)!!).percent
 
     @Test
-    fun aTitlesStepIsItsPositionsShareOfItsRuntimeAndAContainersAnyStartedChildMakesFive() {
+    fun aTitlesStepIsItsWatchStatesAndAContainersAnyStartedChildMakesFive() {
         val c =
             catalog(
-                Json.watch(1, position = 60_000L),
-                Json.watch(3, watched = true),
+                Json.watch(1, position = 60_000L, step = 10),
+                Json.watch(3, watched = true, step = 100),
                 Json.watch(301, position = 60_000L),
             )
-        assertEquals("a minute of 166", 5, c.step("1"))
+        assertEquals("not a minute of the metadata's 166", 10, c.step("1"))
         assertEquals(100, c.step("3"))
         assertEquals(0, c.step("2"))
-        assertEquals("no runtime", 5, c.step("301"))
+        assertEquals("no step: an unknown runtime's", 5, c.step("301"))
         assertEquals(0, c.step("11"))
 
         val one =
-            catalog(Json.watch(1, position = 83 * 60_000L), Json.watch(102, position = 1_590_000))
-        assertEquals("half of 166 minutes", 50, one.step("1"))
-        assertEquals("half of 53 minutes", 50, one.step("102"))
+            catalog(
+                Json.watch(1, position = 83 * 60_000L, step = 50),
+                Json.watch(102, position = 1_590_000, step = 50),
+            )
+        assertEquals(50, one.step("1"))
+        assertEquals(50, one.step("102"))
         assertEquals("in progress, none watched", 5, one.step("10"))
         assertEquals(5, one.step("11"))
         assertEquals(0, one.step("12"))

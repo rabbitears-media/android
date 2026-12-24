@@ -295,7 +295,7 @@ class ReplicaRowsTest {
             }
         val states = replica.read { db ->
             db.rows(
-                "SELECT * FROM watch_state WHERE account_id IN (?, ?) ORDER BY item_id",
+                "SELECT * FROM ${ReplicaRows.WATCH_STATE} WHERE account_id IN (?, ?) ORDER BY item_id",
                 idBytes(101),
                 idBytes(103),
             ) {
@@ -306,12 +306,12 @@ class ReplicaRowsTest {
             listOf(
                 decode<WatchState>(
                     """{"itemId":${jsonId(2)},"positionMs":7,"watched":false,"playCount":0,""" +
-                        """"changedAt":"1970-01-01T00:00:00Z"}""",
+                        """"changedAt":"1970-01-01T00:00:00Z","watchStep":5}""",
                 ),
                 decode(
                     """{"itemId":${jsonId(20)},"positionMs":61000,"editionId":${jsonId(6)},""" +
                         """"watched":true,"playCount":3,"lastPlayedAt":"2026-05-01T00:00:00.25Z",""" +
-                        """"changedAt":"2026-05-02T00:00:00Z"}""",
+                        """"changedAt":"2026-05-02T00:00:00Z","watchStep":100}""",
                 ),
             ),
             states,
