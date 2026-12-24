@@ -48,13 +48,24 @@ object ReplicaSearch {
 
     /**
      * Re-indexes after a diff. [changed] holds, by table, the first key part of each row written or
-     * deleted. A change of the server's metadata settings arrives as a snapshot, which [build]s.
+     * deleted. A server from 0.59.0 on sends what an item shows as shown_metadata, and a change of
+     * its metadata settings as a snapshot, which [build]s. An older one sends only item_metadata,
+     * and a settings change as server_info, which can change every shown title.
      */
     fun update(db: SQLiteConnection, changed: Map<String, List<Any?>>) {
-        for (ids in chunks(changed["item"].orEmpty() + changed["shown_metadata"].orEmpty())) {
-            val list = ids.joinToString(", ") { "?" }
-            db.execute("DELETE FROM fts_item WHERE item_id IN ($list)", *ids.toTypedArray())
-            db.execute("$INDEX_ITEMS AND i.id IN ($list)", *ids.toTypedArray())
+        if (changed["server_info"] != null) {
+            db.execute("DELETE FROM fts_item")
+            db.execute(INDEX_ITEMS)
+        } else {
+            val items =
+                changed["item"].orEmpty() +
+                    changed["item_metadata"].orEmpty() +
+                    changed["shown_metadata"].orEmpty()
+            for (ids in chunks(items)) {
+                val list = ids.joinToString(", ") { "?" }
+                db.execute("DELETE FROM fts_item WHERE item_id IN ($list)", *ids.toTypedArray())
+                db.execute("$INDEX_ITEMS AND i.id IN ($list)", *ids.toTypedArray())
+            }
         }
         for (ids in chunks(changed["person"].orEmpty())) {
             val list = ids.joinToString(", ") { "?" }

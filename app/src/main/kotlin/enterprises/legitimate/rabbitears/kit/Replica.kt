@@ -224,6 +224,7 @@ class Replica(val directory: File) {
                         )
                         db.execute("INSERT INTO sync_state VALUES (?, NULL)", version)
                         ReplicaPeople.install(db)
+                        ReplicaShown.install(db)
                         prepare(db)
                     }
                 }
@@ -420,8 +421,12 @@ class Replica(val directory: File) {
         val writer = connect(path)
         try {
             writer.rows("PRAGMA journal_mode = WAL") {}
-            // A replica adopted before its people were filtered moves them now.
-            writer.transaction { ReplicaPeople.install(writer) }
+            // A replica adopted before its people were filtered moves them now, and one of an
+            // older server adopted before it was read through the shown names gets them now.
+            writer.transaction {
+                ReplicaPeople.install(writer)
+                ReplicaShown.install(writer)
+            }
         } catch (e: Exception) {
             writer.close()
             throw e
