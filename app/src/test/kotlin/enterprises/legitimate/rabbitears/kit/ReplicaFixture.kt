@@ -18,9 +18,32 @@ fun sqlId(n: Int): String = "x'00000000000070008000%012x'".format(n)
 /** uid.N(n) as its 16 bytes. */
 fun idBytes(n: Int): ByteArray = Uid.bytes(uid(n))!!
 
-/** A test's own write of rows, which reports nothing changed. */
+/** A test's own write of rows, which reports nothing changed; the shown tables follow, see [reshow]. */
 suspend fun <T> Replica.seed(body: (SQLiteConnection) -> T): T = write {
-    Replica.Written(body(it), Replica.Changed.NONE)
+    val result = body(it)
+    it.reshow()
+    Replica.Written(result, Replica.Changed.NONE)
+}
+
+/**
+ * Fills the shown tables from item_metadata, item_genre, credit, item_keyword and server_info as
+ * the server does when it syncs them, through the deprecated views that still say how; a replica
+ * without them is left as it is.
+ */
+fun SQLiteConnection.reshow() {
+    val tables = listOf("shown_metadata", "shown_genre", "shown_credit", "shown_keyword")
+    val views = listOf("item_shown", "item_genre_shown", "credit_shown", "item_keyword_shown")
+    val names = (tables + views).joinToString(", ") { "'$it'" }
+    if (rows("SELECT 1 FROM sqlite_schema WHERE name IN ($names)") {}.size < 8) return
+    for (table in tables) execute("DELETE FROM $table")
+    execute(
+        "INSERT INTO shown_metadata SELECT item_id, provider, provider_id, status, title, overview, " +
+            "release_date, runtime_minutes, content_rating, poster_path, backdrop_path, external_id, " +
+            "poster_from, backdrop_from FROM item_shown",
+    )
+    execute("INSERT INTO shown_genre SELECT item_id, genre_id FROM item_genre_shown")
+    execute("INSERT INTO shown_credit SELECT id FROM credit_shown")
+    execute("INSERT INTO shown_keyword SELECT item_id, keyword_id FROM item_keyword_shown")
 }
 
 /** Runs each statement of [sql], which ends each with a semicolon at the end of a line. */
@@ -176,6 +199,7 @@ class ReplicaFixture {
                 db.execute("INSERT INTO server_info VALUES (1, 'Home', 'remote', 'only')")
             }
             rows(db)
+            db.reshow()
         }
         return file
     }
@@ -229,11 +253,13 @@ fun ms(instant: String): Long = java.time.Instant.parse(instant).toEpochMilli()
  */
 
 /** Fills item [id]'s shown_audience as the server's triggers do, once its rating is in place. */
-fun SQLiteConnection.shown(id: Int) =
+fun SQLiteConnection.shown(id: Int) {
+    reshow()
     execute(
         "UPDATE item SET shown_audience = ${ReplicaRows.shownAudienceSql("audience")} WHERE id = ?",
         idBytes(id),
     )
+}
 
 /**
  * A catalog item as [Json.item] describes it, its metadata in a matched TMDB row. [audience] is who

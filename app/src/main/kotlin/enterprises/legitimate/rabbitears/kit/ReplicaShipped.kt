@@ -80,6 +80,10 @@ profile_playlist account_id playlist_id
 profile_station account_id station_id
 replica_meta schema version household_id
 server_info id name metadata_source metadata_mode
+shown_credit credit_id
+shown_genre item_id genre_id
+shown_keyword item_id keyword_id
+shown_metadata item_id provider provider_id status title overview release_date runtime_minutes content_rating poster_path backdrop_path external_id poster_from backdrop_from
 smart_list id playlist_id created_at
 station id account_id playlist_id name shuffled visibility rating loop created_at modified_at created_by modified_by timing household_id owner_id owner_household_id
 station_day station_id weekday
