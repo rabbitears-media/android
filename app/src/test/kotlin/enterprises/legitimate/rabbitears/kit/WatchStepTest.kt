@@ -1,11 +1,21 @@
 package enterprises.legitimate.rabbitears.kit
 
 import enterprises.legitimate.rabbitears.api.models.DownloadQuality
+import java.io.File
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** The cases of the server's fixtures/watch-step.json, which every client checks. */
+/**
+ * The cases of the server's fixtures/watch-step.json, which every client checks: its copy in
+ * resources, taken by scripts/replica-schema.sh, and the same cases written out here.
+ */
 class WatchStepTest {
+    @Serializable private class Cases(val titles: List<Title>, val containers: List<Container>)
+
+    @Serializable
     private class Title(
         val name: String,
         val watched: Boolean,
@@ -14,6 +24,7 @@ class WatchStepTest {
         val step: Int,
     )
 
+    @Serializable
     private class Container(
         val name: String,
         val total: Int,
@@ -78,6 +89,39 @@ class WatchStepTest {
                 case.step,
                 WatchStep.container(case.total, case.watched, case.started).percent,
             )
+    }
+
+    private val shared = WatchStepTest::class.java.getResource("/watch-step.json")!!.readText()
+
+    @Test
+    fun everySharedCaseHasItsStep() {
+        val cases = Json.decodeFromString<Cases>(shared)
+        assertEquals(17, cases.titles.size)
+        assertEquals(16, cases.containers.size)
+        for (case in cases.titles)
+            assertEquals(
+                case.name,
+                case.step,
+                WatchStep.title(case.watched, case.positionMs, case.durationMs).percent,
+            )
+        for (case in cases.containers)
+            assertEquals(
+                case.name,
+                case.step,
+                WatchStep.container(case.total, case.watched, case.started).percent,
+            )
+    }
+
+    /** Run by scripts/downloads-e2e.sh, which names the server's fixtures. */
+    @Test
+    fun theSharedCasesAreTheServers() {
+        val fixtures = System.getenv("RABBIT_EARS_FIXTURES")
+        assumeTrue("needs scripts/downloads-e2e.sh", fixtures != null)
+        assertEquals(
+            "run scripts/replica-schema.sh",
+            File(fixtures, "watch-step.json").readText(),
+            shared,
+        )
     }
 
     @Test

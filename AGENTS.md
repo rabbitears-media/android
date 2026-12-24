@@ -15,10 +15,11 @@
   `api/src/main/kotlin` (`make generate` regenerates it). The app may assume
   the API of the spec's `info.version`, the server release it is built and
   tested against.
-- A server release that changes the sync schema needs
-  `scripts/replica-schema.sh` run after `make spec`: it rewrites
-  `kit/ReplicaShipped.kt` and `app/src/test/resources/replica/`, which are
-  never edited by hand. Stale, `make test-e2e` fails on the drift.
+- A server release that changes the sync schema or `fixtures/watch-step.json`
+  needs `scripts/replica-schema.sh` run after `make spec`: it rewrites
+  `kit/ReplicaShipped.kt`, `app/src/test/resources/replica/` and
+  `app/src/test/resources/watch-step.json`, which are never edited by hand.
+  Stale, `make test-e2e` fails on the drift.
 - The app's version is `M.m.N`, its `versionName`. `M.m` is stated once,
   in `versionName` in `app/build.gradle.kts`, and only the owner raises it;
   nothing automated does. `N`, also the `versionCode`, is
