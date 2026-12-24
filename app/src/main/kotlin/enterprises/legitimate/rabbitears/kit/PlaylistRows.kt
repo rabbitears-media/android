@@ -38,8 +38,8 @@ internal object PlaylistRows {
      * a show's episodes by season, specials last, a season's by number, a channel's videos by
      * publish date, the unpublished last, an album's songs by track, an artist's albums' songs then
      * its songs on others' albums, newest album first, and a collection's movies by release. An
-     * item plays its entry's edition, else its default one; a row whose edition has no file is
-     * left out.
+     * item plays its entry's edition, else its default one; a row whose edition has no file is left
+     * out.
      */
     val ROW =
         "(SELECT pe.playlist_id, ROW_NUMBER() OVER (PARTITION BY pe.playlist_id ORDER BY x.pos, " +
@@ -84,8 +84,7 @@ internal object PlaylistRows {
     /** Whether the item in [column] is one the profile bound at ?1 may see. */
     fun seen(column: String) = "$column IN (SELECT item_id FROM profile_item WHERE account_id = ?1)"
 
-    private val SEEN_ROWS =
-        "FROM $ROW r WHERE r.playlist_id = p.id AND ${seen("r.item_id")}"
+    private val SEEN_ROWS = "FROM $ROW r WHERE r.playlist_id = p.id AND ${seen("r.item_id")}"
 
     /**
      * Whether the profile bound at [me] may open playlist `p`, as playlist access decides: one

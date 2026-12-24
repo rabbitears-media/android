@@ -30,8 +30,8 @@ class PeopleViewsTest {
         db.member(2, "Blake", listOf(1))
         db.card(charlie, "Charlie", household = 9)
         db.visible(1, charlie)
-        for ((id, name, adult) in listOf(Triple(7, "Home", 1), Triple(9, "Away", charlie)))
-            db.execute(
+        for ((id, name, adult) in listOf(Triple(7, "Home", 1), Triple(9, "Away", charlie))) db
+            .execute(
                 "INSERT INTO household(id, name, adult_id, created_at, modified_at) " +
                     "VALUES (?, ?, ?, 0, 0)",
                 idBytes(id),
@@ -52,12 +52,11 @@ class PeopleViewsTest {
                 Triple("favorite_playlist", "playlist_id", 50),
                 Triple("collection_progress", "collection_id", 60),
                 Triple("favorite_collection", "collection_id", 60),
-            ))
-            db.execute(
-                "INSERT INTO $table (account_id, $column) VALUES (?, ?)",
-                idBytes(charlie),
-                idBytes(container),
-            )
+            )) db.execute(
+            "INSERT INTO $table (account_id, $column) VALUES (?, ?)",
+            idBytes(charlie),
+            idBytes(container),
+        )
         db.watch(5, charlie, position = 1000)
         db.execute(
             "INSERT INTO favorite(account_id, item_id, created_at) VALUES (?, ?, 0)",
@@ -159,7 +158,11 @@ class PeopleViewsTest {
         }
         assertEquals(emptyList<String>(), holding)
         replica.profile = uid(1)
-        expect(replica, "SELECT COUNT(*) FROM account_card WHERE id = ${sqlId(charlie)}", listOf("1"))
+        expect(
+            replica,
+            "SELECT COUNT(*) FROM account_card WHERE id = ${sqlId(charlie)}",
+            listOf("1"),
+        )
         expect(replica, "SELECT account_id FROM watch_state", listOf("30"))
     }
 
@@ -223,7 +226,11 @@ class PeopleViewsTest {
             assertEquals(listOf("table account_card"), tables(db))
             assertTrue(db.transaction { ReplicaPeople.install(db) })
             assertEquals(
-                listOf("view account_card", "table active_profile", "table unfiltered_account_card"),
+                listOf(
+                    "view account_card",
+                    "table active_profile",
+                    "table unfiltered_account_card",
+                ),
                 tables(db),
             )
             assertEquals(false, db.transaction { ReplicaPeople.install(db) })

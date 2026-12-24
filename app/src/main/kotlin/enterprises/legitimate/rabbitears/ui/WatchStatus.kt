@@ -54,7 +54,8 @@ private val PIES =
 
 /**
  * Unwatched is a full dot, partly watched a ring with a wedge for the share left, watched a bare
- * ring. Amber until watched; watched takes [watchedTint], the color around it as an unset star does.
+ * ring. Amber until watched; watched takes [watchedTint], the color around it as an unset star
+ * does.
  */
 @Composable
 fun StatusGlyph(

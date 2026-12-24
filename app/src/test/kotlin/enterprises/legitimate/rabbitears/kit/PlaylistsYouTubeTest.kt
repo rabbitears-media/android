@@ -305,12 +305,20 @@ class YouTubeTest {
         model.loadChannels()
         assertEquals(
             "Empty has none; the others hold watched, in progress or untouched videos",
-            mapOf(uid(60) to WatchStep(35), uid(61) to WatchStep(5), uid(63) to WatchStep.UNWATCHED),
+            mapOf(
+                uid(60) to WatchStep(35),
+                uid(61) to WatchStep(5),
+                uid(63) to WatchStep.UNWATCHED,
+            ),
             model.steps,
         )
         val detail = model.channel(uid(60))!!
         assertEquals("1 of 3", WatchStep(35), detail.step)
-        assertEquals("a minute of 42", WatchStep(5), detail.videos.first { it.id == uid(70) }.step())
+        assertEquals(
+            "a minute of 42",
+            WatchStep(5),
+            detail.videos.first { it.id == uid(70) }.step(),
+        )
         assertEquals(WatchStep.WATCHED, detail.videos.first { it.id == uid(71) }.step())
         assertEquals(WatchStep.UNWATCHED, detail.videos.first { it.id == uid(72) }.step())
     }
@@ -324,7 +332,11 @@ class YouTubeTest {
         }
         val kid = model(replica, profile = 3)
         kid.loadChannels()
-        assertEquals("1 of 2; Workbench is not the kid's", mapOf(uid(61) to WatchStep(50)), kid.steps)
+        assertEquals(
+            "1 of 2; Workbench is not the kid's",
+            mapOf(uid(61) to WatchStep(50)),
+            kid.steps,
+        )
     }
 
     @Test

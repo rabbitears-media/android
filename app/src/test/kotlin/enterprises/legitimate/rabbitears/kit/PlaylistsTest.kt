@@ -72,8 +72,12 @@ class PlaylistsTest {
             db.playlist(5, "Untouched")
             db.share(4, 2, "read")
             db.entry(30, 3, item = 20, rank = "a")
-            for ((n, movie) in listOf(20, 21, 22, 23).withIndex())
-                db.entry(40 + n, 4, item = movie, rank = "a$n")
+            for ((n, movie) in listOf(20, 21, 22, 23).withIndex()) db.entry(
+                40 + n,
+                4,
+                item = movie,
+                rank = "a$n",
+            )
             db.entry(50, 5, item = 22, rank = "a")
             db.watch(20, 1, watched = true)
             db.watch(21, 1, position = 60_000)

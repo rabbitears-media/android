@@ -51,8 +51,8 @@ class ReplicaViewsTest {
             db.script(resource("v1.sql"))
             fun answers() =
                 db.rows("SELECT use_remote, ${ReplicaRows.USES_REMOTE} FROM metadata_setting") {
-                    it.getLong(0) to it.getLong(1)
-                }
+                        it.getLong(0) to it.getLong(1)
+                    }
                     .single()
             assertEquals("no settings sent", 0L to 0L, answers())
             for (source in listOf("local", "remote", null)) for (mode in
@@ -73,12 +73,13 @@ class ReplicaViewsTest {
     @Test
     fun theShownTablesAnswerAsTheViewsTheyReplace() =
         ReplicaFixture.driver.open(fixture.served().path).use { db ->
-            fun sorted(sql: String) = db.rows(sql) { row ->
-                    (0 until row.getColumnCount()).joinToString("|") {
-                        row.value(it).let { v -> (v as? ByteArray)?.contentToString() ?: "$v" }
+            fun sorted(sql: String) =
+                db.rows(sql) { row ->
+                        (0 until row.getColumnCount()).joinToString("|") {
+                            row.value(it).let { v -> (v as? ByteArray)?.contentToString() ?: "$v" }
+                        }
                     }
-                }
-                .sorted()
+                    .sorted()
             val columns =
                 "item_id, provider, provider_id, status, title, overview, release_date, " +
                     "runtime_minutes, content_rating, poster_path, backdrop_path, external_id, " +

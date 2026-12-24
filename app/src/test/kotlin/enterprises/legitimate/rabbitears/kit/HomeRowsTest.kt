@@ -86,8 +86,10 @@ class HomeRowsTest {
         val model = model()
         model.load()
         assertEquals(
-            listOf(HomeRowSetting(Kind.next_up, true), HomeRowSetting(Kind.unknown_default_open_api, true)) +
-                defaults.drop(1).map { HomeRowSetting(it, true) },
+            listOf(
+                HomeRowSetting(Kind.next_up, true),
+                HomeRowSetting(Kind.unknown_default_open_api, true),
+            ) + defaults.drop(1).map { HomeRowSetting(it, true) },
             model.rows,
         )
         assertEquals("", HomeRows.name(Kind.unknown_default_open_api))

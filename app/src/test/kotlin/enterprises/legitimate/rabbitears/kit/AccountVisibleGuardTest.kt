@@ -17,17 +17,27 @@ class AccountVisibleGuardTest {
     /** The columns of shipped [table] that hold a person's id. */
     private fun personColumns(table: String, columns: Collection<String>): List<String> {
         val ids =
-            setOf("account_id", "profile_id", "owner_id", "from_id", "to_id", "a_id", "b_id", "adult_id")
+            setOf(
+                "account_id",
+                "profile_id",
+                "owner_id",
+                "from_id",
+                "to_id",
+                "a_id",
+                "b_id",
+                "adult_id",
+            )
         val people = setOf("account", "account_card", "friend_card")
-        return columns.filter {
-            it in ids || it.endsWith("_by") || (it == "id" && table in people)
-        }
+        return columns.filter { it in ids || it.endsWith("_by") || (it == "id" && table in people) }
     }
 
     @Test
     fun everyShippedColumnHoldingAPersonIsFilteredOrDerived() {
         val views =
-            Regex("CREATE VIEW (\\w+)").findAll(resource("v1.sql")).map { it.groupValues[1] }.toSet()
+            Regex("CREATE VIEW (\\w+)")
+                .findAll(resource("v1.sql"))
+                .map { it.groupValues[1] }
+                .toSet()
         val unguarded = mutableListOf<String>()
         for ((name, columns) in Replica.shipped) {
             val people = personColumns(name, columns)
@@ -46,7 +56,11 @@ class AccountVisibleGuardTest {
             }
         }
         assertTrue("the shipped schema is too small to trust", Replica.shipped.size > 60)
-        assertEquals("these hold a person the active profile may not see", emptyList<String>(), unguarded)
+        assertEquals(
+            "these hold a person the active profile may not see",
+            emptyList<String>(),
+            unguarded,
+        )
         val tables = Replica.shipped.keys - views
         assertEquals(
             "only a table can be moved behind a view",

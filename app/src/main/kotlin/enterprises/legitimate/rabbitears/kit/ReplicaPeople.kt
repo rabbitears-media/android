@@ -62,10 +62,8 @@ object ReplicaPeople {
             "account" to Filter(rows = listOf("id"), blank = editors),
             "account_card" to Filter(rows = listOf("id")),
             "friend_card" to Filter(rows = listOf("id")),
-            "account_visible" to
-                Filter(rows = listOf("account_id"), only = "profile_id = $ACTIVE"),
-            "household" to
-                Filter(blank = listOf("adult_id") + editors, only = "id IN $households"),
+            "account_visible" to Filter(rows = listOf("account_id"), only = "profile_id = $ACTIVE"),
+            "household" to Filter(blank = listOf("adult_id") + editors, only = "id IN $households"),
             "household_member" to Filter(rows = listOf("account_id")),
             "adult_link" to Filter(rows = listOf("a_id", "b_id")),
             "friendship" to Filter(rows = listOf("a_id", "b_id")),
@@ -86,8 +84,7 @@ object ReplicaPeople {
             "home_row" to Filter(rows = listOf("account_id")),
             "account_allow" to Filter(rows = listOf("account_id")),
             "download" to Filter(blank = listOf("account_id") + editors),
-            "playlist" to
-                Filter(blank = listOf("owner_id") + editors, zero = listOf("account_id")),
+            "playlist" to Filter(blank = listOf("owner_id") + editors, zero = listOf("account_id")),
             "playlist_entry" to Filter(blank = editors),
             "station" to Filter(blank = listOf("owner_id") + editors, zero = listOf("account_id")),
             "occasion" to Filter(blank = editors),
@@ -150,15 +147,13 @@ object ReplicaPeople {
             }
         val key = columns.filter { it.second > 0 }.sortedBy { it.second }.map { it.first }
         val names = columns.map { it.first }
-        val shown =
-            names.map { name ->
-                when (name) {
-                    in filter.blank -> "CASE WHEN $name IN $seen THEN $name END AS $name"
-                    in filter.zero ->
-                        "CASE WHEN $name IN $seen THEN $name ELSE $NIL_ID END AS $name"
-                    else -> name
-                }
+        val shown = names.map { name ->
+            when (name) {
+                in filter.blank -> "CASE WHEN $name IN $seen THEN $name END AS $name"
+                in filter.zero -> "CASE WHEN $name IN $seen THEN $name ELSE $NIL_ID END AS $name"
+                else -> name
             }
+        }
         val conditions =
             filter.rows.filter(names::contains).map { "($it IS NULL OR $it IN $seen)" } +
                 listOfNotNull(filter.only)
@@ -166,20 +161,20 @@ object ReplicaPeople {
         val kept = names.map { "$it = CASE WHEN NEW.$it IS OLD.$it THEN $it ELSE NEW.$it END" }
         db.execute(
             "CREATE VIEW $table AS SELECT ${shown.joinToString(", ")} FROM $raw" +
-                if (conditions.isEmpty()) "" else " WHERE " + conditions.joinToString(" AND ")
+                if (conditions.isEmpty()) "" else " WHERE " + conditions.joinToString(" AND "),
         )
         db.execute(
             "CREATE TRIGGER ${table}_insert INSTEAD OF INSERT ON $table BEGIN " +
                 "INSERT INTO $raw (${names.joinToString(", ")}) " +
-                "VALUES (${names.joinToString(", ") { "NEW.$it" }}); END"
+                "VALUES (${names.joinToString(", ") { "NEW.$it" }}); END",
         )
         db.execute(
             "CREATE TRIGGER ${table}_update INSTEAD OF UPDATE ON $table BEGIN " +
-                "UPDATE $raw SET ${kept.joinToString(", ")} WHERE $matchesOld; END"
+                "UPDATE $raw SET ${kept.joinToString(", ")} WHERE $matchesOld; END",
         )
         db.execute(
             "CREATE TRIGGER ${table}_delete INSTEAD OF DELETE ON $table BEGIN " +
-                "DELETE FROM $raw WHERE $matchesOld; END"
+                "DELETE FROM $raw WHERE $matchesOld; END",
         )
     }
 }

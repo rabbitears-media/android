@@ -35,10 +35,11 @@ object ReplicaRows {
             "JOIN edition_file ef ON ef.edition_id = e.id)"
 
     /**
-     * The card of the account in [column] when it is another the active profile, bound at [me],
-     * may see; none for a deleted account.
+     * The card of the account in [column] when it is another the active profile, bound at [me], may
+     * see; none for a deleted account.
      */
-    fun visibleCard(me: String, column: String) = "account_card c WHERE c.id = $column AND c.id <> $me"
+    fun visibleCard(me: String, column: String) =
+        "account_card c WHERE c.id = $column AND c.id <> $me"
 
     /** The [column] profile_art names for item [key] as the profile bound at [me] is shown it. */
     fun art(column: String, key: String, me: String) =

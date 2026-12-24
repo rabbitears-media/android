@@ -55,12 +55,11 @@ class WatchStepTest {
                 Title("zero duration", false, 600_000, 0, 5),
                 Title("unknown duration, never played", false, 0, null, 0),
                 Title("unknown duration, watched", true, 0, null, 100),
-            ))
-            assertEquals(
-                case.name,
-                case.step,
-                WatchStep.title(case.watched, case.positionMs, case.durationMs).percent,
-            )
+            )) assertEquals(
+            case.name,
+            case.step,
+            WatchStep.title(case.watched, case.positionMs, case.durationMs).percent,
+        )
     }
 
     @Test
@@ -83,12 +82,11 @@ class WatchStepTest {
                 Container("all watched, one rewatching", 3, 3, true, 100),
                 Container("one title, watched", 1, 1, false, 100),
                 Container("one title, started", 1, 0, true, 5),
-            ))
-            assertEquals(
-                case.name,
-                case.step,
-                WatchStep.container(case.total, case.watched, case.started).percent,
-            )
+            )) assertEquals(
+            case.name,
+            case.step,
+            WatchStep.container(case.total, case.watched, case.started).percent,
+        )
     }
 
     private val shared = WatchStepTest::class.java.getResource("/watch-step.json")!!.readText()
@@ -98,18 +96,16 @@ class WatchStepTest {
         val cases = Json.decodeFromString<Cases>(shared)
         assertEquals(17, cases.titles.size)
         assertEquals(16, cases.containers.size)
-        for (case in cases.titles)
-            assertEquals(
-                case.name,
-                case.step,
-                WatchStep.title(case.watched, case.positionMs, case.durationMs).percent,
-            )
-        for (case in cases.containers)
-            assertEquals(
-                case.name,
-                case.step,
-                WatchStep.container(case.total, case.watched, case.started).percent,
-            )
+        for (case in cases.titles) assertEquals(
+            case.name,
+            case.step,
+            WatchStep.title(case.watched, case.positionMs, case.durationMs).percent,
+        )
+        for (case in cases.containers) assertEquals(
+            case.name,
+            case.step,
+            WatchStep.container(case.total, case.watched, case.started).percent,
+        )
     }
 
     /** Run by scripts/downloads-e2e.sh, which names the server's fixtures. */
