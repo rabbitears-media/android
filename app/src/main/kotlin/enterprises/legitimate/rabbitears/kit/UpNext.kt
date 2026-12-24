@@ -132,7 +132,7 @@ internal object UpNext {
         class Row(val item: String, val edition: ByteArray?, val gone: Boolean)
         val rows =
             db.rows(
-                "SELECT r.item_id, r.edition_id, ${ReplicaRows.unavailable("r.item_id")} AS gone FROM playlist_row r " +
+                "SELECT r.item_id, r.edition_id, ${ReplicaRows.unavailable("r.item_id")} AS gone FROM ${PlaylistRows.ROW} r " +
                     "WHERE r.playlist_id = ? AND r.item_id $SEEN_BY ORDER BY r.seq",
                 ReplicaRows.id(playlist),
                 ReplicaRows.id(profile),

@@ -751,7 +751,7 @@ class MusicModelTest {
         replica.seed { it.album(55, "Rainbow Road", artist = 41) }
         model.loadAlbums()
         assertEquals("kept", 5, model.albums!!.size)
-        replica.seed { it.execute("DROP VIEW music_artist") }
+        replica.seed { it.execute("DROP VIEW profile_audience") }
         model.loadArtists()
         assertNotNull(model.error)
         assertNull(model.artists)

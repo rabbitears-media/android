@@ -64,7 +64,7 @@ internal object DownloadRows {
                 ) {}
             if (opens.isEmpty()) throw notFound()
             return db.rows(
-                    "$COLUMNS, r.edition_id FROM playlist_row r JOIN item ON item.id = r.item_id " +
+                    "$COLUMNS, r.edition_id FROM ${PlaylistRows.ROW} r JOIN item ON item.id = r.item_id " +
                         "WHERE r.playlist_id = ?2 AND $OPEN ORDER BY r.seq",
                     me,
                     ReplicaRows.id(id),

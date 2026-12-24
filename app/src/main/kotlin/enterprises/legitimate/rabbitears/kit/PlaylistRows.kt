@@ -20,11 +20,75 @@ internal object PlaylistRows {
     /** Sync schema 1's id of an owner the household may not see, which names no row. */
     const val NOBODY = "00000000-0000-7000-8000-000000000000"
 
+    private fun edition(item: String) = ActionQueue.defaultEdition(item)
+
+    /** A song's keys within its album: disc, numbered tracks first by number, then title. */
+    private const val TRACK =
+        "COALESCE(s.disc_number, 1), s.track_number IS NULL, s.track_number, " +
+            "COALESCE(s.sort_title, s.parsed_title)"
+
+    /** An artist's song's keys: its album newest first, the undated last, then [TRACK]. */
+    private const val ALBUM_TRACK =
+        "al.parsed_year IS NULL, -al.parsed_year, COALESCE(al.sort_title, al.parsed_title), al.id, " +
+            TRACK
+
+    /**
+     * Each playlist's play order, a row per item each entry stands for, as `playlist_id`, `seq`
+     * from 0, `entry_id`, `item_id`, `edition_id` and `runtime_ms`: entries by rank, and within one
+     * a show's episodes by season, specials last, a season's by number, a channel's videos by
+     * publish date, the unpublished last, an album's songs by track, an artist's albums' songs then
+     * its songs on others' albums, newest album first, and a collection's movies by release. An
+     * item plays its entry's edition, else its default one; a row whose edition has no file is
+     * left out.
+     */
+    val ROW =
+        "(SELECT pe.playlist_id, ROW_NUMBER() OVER (PARTITION BY pe.playlist_id ORDER BY x.pos, " +
+            "x.entry_id, x.k1, x.k2, x.k3 COLLATE NOCASE, x.k4, x.k5, x.k6, x.k7, " +
+            "x.k8 COLLATE NOCASE, x.item_id) - 1 AS seq, x.entry_id, x.item_id, x.edition_id, " +
+            "(SELECT COALESCE(re.runtime_ms, (SELECT f.duration_ms FROM edition_file rf " +
+            "JOIN media_file f ON f.id = rf.media_file_id WHERE rf.edition_id = re.id " +
+            "ORDER BY f.size_bytes DESC, f.id LIMIT 1)) FROM edition re WHERE re.id = x.edition_id) " +
+            "AS runtime_ms FROM (" +
+            "SELECT e.id AS entry_id, e.rank AS pos, i.id AS item_id, " +
+            "COALESCE(e.edition_id, ${edition("i.id")}) AS edition_id, 0 AS k1, 0 AS k2, '' AS k3, " +
+            "0 AS k4, 0 AS k5, 0 AS k6, 0 AS k7, '' AS k8 FROM playlist_entry e " +
+            "CROSS JOIN item i ON i.id = e.item_id " +
+            "WHERE i.kind IN ('movie', 'episode', 'song', 'video') " +
+            "UNION ALL SELECT e.id, e.rank, v.id, ${edition("v.id")}, yv.published_at IS NULL, " +
+            "COALESCE(yv.published_at, 0), '', v.added_at, 0, 0, 0, '' FROM playlist_entry e " +
+            "CROSS JOIN item v ON v.parent_id = e.item_id AND v.kind = 'video' " +
+            "LEFT JOIN item_metadata yv ON yv.item_id = v.id " +
+            "UNION ALL SELECT e.id, e.rank, ep.id, ${edition("ep.id")}, " +
+            "COALESCE(se.season_number, 0) = 0, se.season_number, '', se.id, 0, 0, " +
+            "ep.episode_number, '' FROM playlist_entry e " +
+            "CROSS JOIN item se ON se.parent_id = e.item_id AND se.kind = 'season' " +
+            "CROSS JOIN item ep ON ep.parent_id = se.id AND ep.kind = 'episode' " +
+            "UNION ALL SELECT e.id, e.rank, ep.id, ${edition("ep.id")}, 0, 0, '', 0, 0, 0, " +
+            "ep.episode_number, '' FROM playlist_entry e " +
+            "CROSS JOIN item ep ON ep.parent_id = e.item_id AND ep.kind = 'episode' " +
+            "UNION ALL SELECT e.id, e.rank, s.id, ${edition("s.id")}, 0, 0, '', 0, $TRACK " +
+            "FROM playlist_entry e CROSS JOIN item s ON s.parent_id = e.item_id AND s.kind = 'song' " +
+            "UNION ALL SELECT e.id, e.rank, s.id, ${edition("s.id")}, $ALBUM_TRACK " +
+            "FROM playlist_entry e " +
+            "CROSS JOIN item al ON al.parent_id = e.item_id AND al.kind = 'album' " +
+            "CROSS JOIN item s ON s.parent_id = al.id AND s.kind = 'song' " +
+            "UNION ALL SELECT e.id, e.rank, s.id, ${edition("s.id")}, $ALBUM_TRACK " +
+            "FROM playlist_entry e CROSS JOIN item s ON s.artist_id = e.item_id AND +s.kind = 'song' " +
+            "CROSS JOIN item al ON al.id = s.parent_id AND al.parent_id != e.item_id " +
+            "UNION ALL SELECT e.id, e.rank, item.id, ${edition("item.id")}, 0, 0, " +
+            "COALESCE(COALESCE((SELECT md.release_date FROM item_shown md " +
+            "WHERE md.item_id = item.id), CAST(item.parsed_year AS TEXT)), '~'), 0, 0, 0, 0, " +
+            "item.sort_title FROM playlist_entry e " +
+            "CROSS JOIN collection_movie cm ON cm.collection_id = e.collection_id " +
+            "CROSS JOIN item ON item.id = cm.item_id" +
+            ") x CROSS JOIN playlist_entry pe ON pe.id = x.entry_id WHERE (x.edition_id IS NULL " +
+            "OR EXISTS (SELECT 1 FROM edition_file vf WHERE vf.edition_id = x.edition_id)))"
+
     /** Whether the item in [column] is one the profile bound at ?1 may see. */
     fun seen(column: String) = "$column IN (SELECT item_id FROM profile_item WHERE account_id = ?1)"
 
     private val SEEN_ROWS =
-        "FROM playlist_row r WHERE r.playlist_id = p.id AND ${seen("r.item_id")}"
+        "FROM $ROW r WHERE r.playlist_id = p.id AND ${seen("r.item_id")}"
 
     /**
      * Whether the profile bound at [me] may open playlist `p`, as playlist access decides: one
@@ -143,7 +207,7 @@ internal object PlaylistRows {
         val totals =
             db.rows(
                     "SELECT r.entry_id, COUNT(*) AS n, COALESCE(SUM(r.runtime_ms), 0) AS ms " +
-                        "FROM playlist_row r WHERE r.playlist_id = ?2 AND ${seen("r.item_id")} " +
+                        "FROM $ROW r WHERE r.playlist_id = ?2 AND ${seen("r.item_id")} " +
                         "GROUP BY r.entry_id",
                     profile,
                     playlist,
@@ -244,7 +308,7 @@ internal object PlaylistRows {
     ): List<PlaylistPlayOrderItem> {
         val rows =
             db.rows(
-                "SELECT r.entry_id, r.item_id, i.kind, r.edition_id, r.runtime_ms FROM playlist_row r " +
+                "SELECT r.entry_id, r.item_id, i.kind, r.edition_id, r.runtime_ms FROM $ROW r " +
                     "JOIN item i ON i.id = r.item_id " +
                     "WHERE r.playlist_id = ?2 AND ${seen("r.item_id")} ORDER BY r.seq",
                 profile,
@@ -322,7 +386,7 @@ internal object PlaylistRows {
                     "al.added_at, ma.artist_name, ma.song_count, ma.duration_ms, ma.lossless, " +
                     "${MusicRows.lastPlayed("al.id", "?1")}, " +
                     "${ReplicaRows.art("poster_url", "al.id", "?1")} AS poster_url " +
-                    "FROM music_album ma JOIN item al ON al.id = ma.item_id " +
+                    "FROM ${MusicRows.ALBUM} ma JOIN item al ON al.id = ma.item_id " +
                     "WHERE ${ReplicaRows.inIds("ma.item_id", "?2")}",
                 profile,
                 ReplicaRows.json(ids.map(Uid::text)),
@@ -346,7 +410,7 @@ internal object PlaylistRows {
                 "SELECT a.id, a.library_id, a.parsed_title, a.sort_title, a.added_at, " +
                     "mr.album_count, mr.song_count, " +
                     "${ReplicaRows.art("poster_url", "a.id", "?1")} AS poster_url " +
-                    "FROM music_artist mr JOIN item a ON a.id = mr.item_id " +
+                    "FROM ${MusicRows.ARTIST} mr JOIN item a ON a.id = mr.item_id " +
                     "WHERE ${ReplicaRows.inIds("mr.item_id", "?2")}",
                 profile,
                 ReplicaRows.json(ids.map(Uid::text)),

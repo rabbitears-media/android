@@ -14,10 +14,79 @@ import enterprises.legitimate.rabbitears.api.models.MusicSongSort
 
 /**
  * The music listings as the server's item.Repo pages them (Artists, Albums, Songs) over the
- * replica's music views, for one profile: what profile_item lets it hear, counted clean while it is
+ * replica's music rows, for one profile: what profile_item lets it hear, counted clean while it is
  * a kid.
  */
 object MusicRows {
+    /** Song [song] counts while it is clean, or always when [clean] is false. */
+    private fun counted(song: String, clean: Boolean) = if (clean) " AND $song.explicit = 0" else ""
+
+    private fun artistSongs(clean: Boolean) =
+        "((SELECT COUNT(*) FROM item al JOIN item s ON s.parent_id = al.id " +
+            "WHERE al.parent_id = a.id AND +s.kind = 'song'${counted("s", clean)}) " +
+            "+ (SELECT COUNT(*) FROM item s JOIN item al ON al.id = s.parent_id " +
+            "WHERE s.artist_id = a.id AND +s.kind = 'song' AND al.parent_id IS NOT a.id" +
+            "${counted("s", clean)}))"
+
+    private fun albumDuration(clean: Boolean) =
+        "(SELECT COALESCE(SUM(f.duration_ms), 0) FROM item s JOIN ${ReplicaRows.ITEM_FILE} x " +
+            "ON x.item_id = s.id JOIN media_file f ON f.id = x.media_file_id " +
+            "WHERE s.parent_id = al.id${counted("s", clean)})"
+
+    /**
+     * Each artist, as `item_id`, with whether a kid hears any of its songs, and its albums and
+     * songs counted all and clean: its own albums' songs, and its songs on others' albums.
+     */
+    val ARTIST =
+        "(SELECT a.id AS item_id, EXISTS (SELECT 1 FROM item vs WHERE vs.explicit = 0 " +
+            "AND +vs.kind = 'song' " +
+            "AND (vs.artist_id = a.id OR vs.parent_id IN " +
+            "(SELECT va.id FROM item va WHERE va.parent_id = a.id))) AS clean, " +
+            "(SELECT COUNT(*) FROM item al WHERE al.parent_id = a.id AND al.kind = 'album') " +
+            "AS album_count, ${artistSongs(false)} AS song_count, " +
+            "(SELECT COUNT(*) FROM item al WHERE al.parent_id = a.id AND al.kind = 'album' " +
+            "AND EXISTS (SELECT 1 FROM item vs WHERE vs.parent_id = al.id AND vs.explicit = 0)) " +
+            "AS clean_album_count, ${artistSongs(true)} AS clean_song_count " +
+            "FROM item a WHERE a.kind = 'artist')"
+
+    /**
+     * Each album, as `item_id`, with its artist's name, whether a kid hears any of it, its songs
+     * and their files' length counted all and clean, and whether every song has a lossless audio
+     * track.
+     */
+    val ALBUM =
+        "(SELECT al.id AS item_id, ar.parsed_title AS artist_name, " +
+            "EXISTS (SELECT 1 FROM item vs WHERE vs.parent_id = al.id AND vs.explicit = 0) AS clean, " +
+            "(SELECT COUNT(*) FROM item s WHERE s.parent_id = al.id) AS song_count, " +
+            "${albumDuration(false)} AS duration_ms, " +
+            "(SELECT COUNT(*) FROM item s WHERE s.parent_id = al.id AND s.explicit = 0) " +
+            "AS clean_song_count, ${albumDuration(true)} AS clean_duration_ms, " +
+            "(EXISTS (SELECT 1 FROM item s WHERE s.parent_id = al.id) AND NOT EXISTS " +
+            "(SELECT 1 FROM item s WHERE s.parent_id = al.id AND NOT EXISTS " +
+            "(SELECT 1 FROM ${ReplicaRows.ITEM_FILE} x JOIN track t ON t.media_file_id = x.media_file_id " +
+            "WHERE x.item_id = s.id AND t.kind = 'audio' " +
+            "AND (t.codec IN ('flac', 'alac', 'wavpack') OR substr(t.codec, 1, 4) = 'pcm_')))) " +
+            "AS lossless FROM item al JOIN item ar ON ar.id = al.parent_id WHERE al.kind = 'album')"
+
+    /**
+     * Each song, as `item_id`, with its album's title and artist, its performer, its own artist
+     * else the album's, by id and name, its first file's length, its year else the album's, its
+     * first audio codec, whether its files are all gone, and whether a kid hears it.
+     */
+    val SONG =
+        "(SELECT s.id AS item_id, al.parsed_title AS album_title, al.parent_id AS album_artist_id, " +
+            "COALESCE(s.artist_id, al.parent_id) AS performer_id, " +
+            "COALESCE(pa.parsed_title, ar.parsed_title) AS artist_name, " +
+            "(SELECT f.duration_ms FROM ${ReplicaRows.ITEM_FILE} x JOIN media_file f " +
+            "ON f.id = x.media_file_id WHERE x.item_id = s.id ORDER BY f.id LIMIT 1) AS duration_ms, " +
+            "COALESCE(s.parsed_year, al.parsed_year) AS year, " +
+            "(SELECT t.codec FROM ${ReplicaRows.ITEM_FILE} x JOIN track t " +
+            "ON t.media_file_id = x.media_file_id WHERE x.item_id = s.id AND t.kind = 'audio' " +
+            "ORDER BY x.media_file_id, t.stream_index LIMIT 1) AS codec, " +
+            "${ReplicaRows.unavailable("s.id")} AS unavailable, s.explicit = 0 AS clean " +
+            "FROM item s JOIN item al ON al.id = s.parent_id JOIN item ar ON ar.id = al.parent_id " +
+            "LEFT JOIN item pa ON pa.id = s.artist_id WHERE s.kind = 'song')"
+
     /** item.MusicFilter: null is no constraint, and [sort] null is the listing's default. */
     data class Filter(
         val artistId: String? = null,
@@ -260,7 +329,7 @@ object MusicRows {
     ): Map<String, MusicSong> {
         if (ids.isEmpty()) return emptyMap()
         return db.rows(
-                "SELECT ${songColumns("?1")} FROM music_song m JOIN item s ON s.id = m.item_id " +
+                "SELECT ${songColumns("?1")} FROM $SONG m JOIN item s ON s.id = m.item_id " +
                     "WHERE ${ReplicaRows.inIds("m.item_id", "?2")}",
                 ReplicaRows.id(profile),
                 ReplicaRows.json(ids),
@@ -271,7 +340,7 @@ object MusicRows {
     }
 
     /**
-     * The columns a song row maps from, `s` the song's item and `m` its music_song, its art as the
+     * The columns a song row maps from, `s` the song's item and `m` its [SONG] row, its art as the
      * profile bound at [me] is shown it.
      */
     fun songColumns(me: String) =
@@ -327,16 +396,16 @@ object MusicRows {
         Genre(Uid.text(row["id"] as ByteArray), row["name"] as String, row["tmdb_id"] as Long?)
 
     private fun artistsFrom() =
-        "FROM item a JOIN music_artist m ON m.item_id = a.id JOIN profile_audience k ON k.account_id = ?1 " +
+        "FROM item a JOIN $ARTIST m ON m.item_id = a.id JOIN profile_audience k ON k.account_id = ?1 " +
             "WHERE a.kind = 'artist' AND ${common("a", "a")}"
 
     private fun albumsFrom() =
-        "FROM item al JOIN music_album m ON m.item_id = al.id JOIN item ar ON ar.id = al.parent_id " +
+        "FROM item al JOIN $ALBUM m ON m.item_id = al.id JOIN item ar ON ar.id = al.parent_id " +
             "JOIN profile_audience k ON k.account_id = ?1 " +
             "WHERE al.kind = 'album' AND (?2 IS NULL OR al.parent_id = ?2) AND ${common("al", "al")}"
 
     private fun songsFrom() =
-        "FROM item s JOIN music_song m ON m.item_id = s.id JOIN item al ON al.id = s.parent_id " +
+        "FROM item s JOIN $SONG m ON m.item_id = s.id JOIN item al ON al.id = s.parent_id " +
             "JOIN item ar ON ar.id = al.parent_id LEFT JOIN item pa ON pa.id = s.artist_id " +
             "WHERE s.kind = 'song' AND (?2 IS NULL OR al.parent_id = ?2 OR s.artist_id = ?2) " +
             "AND (?3 IS NULL OR s.parent_id = ?3) AND ${common("s", "al")}"
