@@ -273,7 +273,7 @@ class OccasionsTest {
         val model = model(replica)
         assertEquals(26, model.members(Uid.text(CHRISTMAS))?.size)
         assertNull(model.error)
-        replica.seed { it.execute("DROP VIEW occasion_member") }
+        replica.seed { it.execute("DROP TABLE occasion_exclusion") }
         assertNull(model.members(Uid.text(CHRISTMAS)))
         assertNotNull(model.error)
     }

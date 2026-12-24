@@ -131,6 +131,19 @@ class OccasionsModel(
         private const val SHELF = 20
 
         /**
+         * The ids, as `id`, of the titles occasion [occasion] holds: its movies and shows added to
+         * it or tagged with one of its keywords, less those excluded from it.
+         */
+        internal fun memberIds(occasion: String) =
+            "SELECT om.id FROM item om WHERE om.kind IN ('movie', 'show') " +
+                "AND EXISTS (SELECT 1 FROM occasion o WHERE o.id = $occasion) " +
+                "AND om.id NOT IN (SELECT ox.item_id FROM occasion_exclusion ox " +
+                "WHERE ox.occasion_id = $occasion) " +
+                "AND (om.id IN (SELECT oa.item_id FROM occasion_item oa WHERE oa.occasion_id = $occasion) " +
+                "OR om.id IN (SELECT ik.item_id FROM item_keyword_shown ik JOIN occasion_keyword ok " +
+                "ON ok.keyword_id = ik.keyword_id WHERE ok.occasion_id = $occasion))"
+
+        /**
          * A row of each occasion's titles the profile browses, in the order given; one left with no
          * title but [excluding] is left out. A row's titles, and which of them it holds, are
          * shuffled by [day], so they stay put through a day and turn over with the next.
@@ -146,7 +159,7 @@ class OccasionsModel(
                 .map { occasion ->
                     val browsed =
                         db.rows(
-                            "SELECT item_id FROM occasion_member WHERE occasion_id = ? AND item_id $BROWSED_BY",
+                            "SELECT m.id FROM (${memberIds("?1")}) m WHERE m.id $BROWSED_BY",
                             ReplicaRows.id(occasion.id),
                             ReplicaRows.id(profile),
                         ) {
@@ -172,7 +185,8 @@ class OccasionsModel(
         ): List<Item> =
             ReplicaRows.items(
                 db,
-                "i.id IN (SELECT item_id FROM occasion_member WHERE occasion_id = ?) AND i.id $BROWSED_BY " +
+                // ITEM_SQL binds the first two.
+                "i.id IN (${memberIds("?3")}) AND i.id $BROWSED_BY " +
                     "ORDER BY ${ReplicaSearch.TITLE_ORDER} LIMIT ? OFFSET ?",
                 listOf(ReplicaRows.id(occasion), ReplicaRows.id(profile), limit, offset),
                 profile,
@@ -218,8 +232,8 @@ class OccasionsModel(
                     } ?: continue
                 val held =
                     db.rows(
-                        "SELECT 1 FROM occasion_member WHERE occasion_id = ?1 AND (?2 IS NULL OR item_id = ?2) " +
-                            "AND item_id $BROWSED_BY LIMIT 1",
+                        "SELECT 1 FROM (${memberIds("?1")}) m WHERE (?2 IS NULL OR m.id = ?2) " +
+                            "AND m.id $BROWSED_BY LIMIT 1",
                         ReplicaRows.id(id),
                         holding?.let(ReplicaRows::id),
                         ReplicaRows.id(profile),
