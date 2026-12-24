@@ -41,6 +41,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param changedAt The instant of the write that set it, as the client gave it; the latest wins.
  * @param editionId The edition positionMs belongs to; startPlayback resumes only when it plays this edition. A position put by putWatchState belongs to the default edition.
  * @param lastPlayedAt
+ * @param watchStep The title's step, its position a share of the runtime of the edition editionId names, else of the default edition. A title with no watch state is at 0. Always sent; optional so a copy a client stored before the field existed still reads.
  */
 @Serializable
 
@@ -69,7 +70,11 @@ data class WatchState (
     val editionId: kotlin.String? = null,
 
     @Contextual @SerialName(value = "lastPlayedAt")
-    val lastPlayedAt: java.time.OffsetDateTime? = null
+    val lastPlayedAt: java.time.OffsetDateTime? = null,
+
+    /* The title's step, its position a share of the runtime of the edition editionId names, else of the default edition. A title with no watch state is at 0. Always sent; optional so a copy a client stored before the field existed still reads. */
+    @SerialName(value = "watchStep")
+    val watchStep: kotlin.Int? = null
 
 ) {
 

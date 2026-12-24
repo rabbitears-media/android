@@ -43,6 +43,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param shownAudience Always present: who the channel is for, to show and filter by. It is audience when set, else adults. It decides no visibility.
  * @param addedAt
  * @param overview
+ * @param watchStep The active profile's, over its videos, a video with a resume position counting as started. Always sent; optional so a copy a client stored before the field existed still reads.
  * @param lastVideoOn Publish date of its newest video in the library.
  * @param externalId The YouTube channel id (UC...) or playlist id (PL...) the folder follows, when its tvshow.nfo names one.
  * @param sourceUrl The channel or playlist on YouTube, for Open on YouTube.
@@ -80,6 +81,10 @@ data class YouTubeChannel (
 
     @SerialName(value = "overview")
     val overview: kotlin.String? = null,
+
+    /* The active profile's, over its videos, a video with a resume position counting as started. Always sent; optional so a copy a client stored before the field existed still reads. */
+    @SerialName(value = "watchStep")
+    val watchStep: kotlin.Int? = null,
 
     /* Publish date of its newest video in the library. */
     @Contextual @SerialName(value = "lastVideoOn")

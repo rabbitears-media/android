@@ -46,6 +46,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param durationMs
  * @param publishedOn
  * @param height The video's height, for the 1080p tag.
+ * @param watchStep The active profile's, its position a share of durationMs. Always sent; optional so a copy a client stored before the field existed still reads.
  * @param lastPlayedAt
  * @param externalId YouTube's video id, when a sidecar names it.
  * @param sourceUrl The video on YouTube, for Open on YouTube.
@@ -96,6 +97,10 @@ data class YouTubeVideo (
     /* The video's height, for the 1080p tag. */
     @SerialName(value = "height")
     val height: kotlin.Int? = null,
+
+    /* The active profile's, its position a share of durationMs. Always sent; optional so a copy a client stored before the field existed still reads. */
+    @SerialName(value = "watchStep")
+    val watchStep: kotlin.Int? = null,
 
     @Contextual @SerialName(value = "lastPlayedAt")
     val lastPlayedAt: java.time.OffsetDateTime? = null,

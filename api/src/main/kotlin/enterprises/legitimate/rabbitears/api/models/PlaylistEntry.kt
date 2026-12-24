@@ -58,6 +58,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param collectionId Present for a collection only.
  * @param editionId The edition a movie, episode or song entry plays; absent for a container.
  * @param editionName The name of that edition; present only while its title has more than one edition with files.
+ * @param watchStep The active profile's: a movie, episode or video entry's is its WatchState.watchStep, a container's is over the rows itemCount counts, and either is 100 while itemCount is 0. Absent for a song, album or artist. Always sent otherwise; optional so a copy a client stored before the field existed still reads.
  * @param item
  * @param show
  * @param artist
@@ -122,6 +123,10 @@ data class PlaylistEntry (
     /* The name of that edition; present only while its title has more than one edition with files. */
     @SerialName(value = "editionName")
     val editionName: kotlin.String? = null,
+
+    /* The active profile's: a movie, episode or video entry's is its WatchState.watchStep, a container's is over the rows itemCount counts, and either is 100 while itemCount is 0. Absent for a song, album or artist. Always sent otherwise; optional so a copy a client stored before the field existed still reads. */
+    @SerialName(value = "watchStep")
+    val watchStep: kotlin.Int? = null,
 
     @SerialName(value = "item")
     val item: Item? = null,

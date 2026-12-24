@@ -64,6 +64,7 @@ import enterprises.legitimate.rabbitears.api.models.ProfileInput
 import enterprises.legitimate.rabbitears.api.models.ProfileOfferInput
 import enterprises.legitimate.rabbitears.api.models.ProfileOfferList
 import enterprises.legitimate.rabbitears.api.models.ProfilePreferences
+import enterprises.legitimate.rabbitears.api.models.ShowProgress
 import enterprises.legitimate.rabbitears.api.models.ShowProgressPage
 import enterprises.legitimate.rabbitears.api.models.UnlockRequest
 import enterprises.legitimate.rabbitears.api.models.UpNext
@@ -1825,6 +1826,82 @@ open class ProfilesApi(basePath: kotlin.String = defaultBasePath, client: Call.F
         return RequestConfig(
             method = RequestMethod.GET,
             path = "/profiles/{profileId}/avatar".replace("{"+"profileId"+"}", encodeURIComponent(profileId.toString())),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
+     * GET /profiles/{profileId}/show-progress/{showId}
+     * The profile&#39;s progress through one show, with each of its seasons&#39;.
+     * As listShowProgress has the show, with seasonProgress. A show the profile may not see, or an item that is not a show, answers 404.
+     * @param profileId 
+     * @param showId 
+     * @return ShowProgress
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun getShowProgress(profileId: kotlin.String, showId: kotlin.String) : ShowProgress {
+        val localVarResponse = getShowProgressWithHttpInfo(profileId = profileId, showId = showId)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as ShowProgress
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * GET /profiles/{profileId}/show-progress/{showId}
+     * The profile&#39;s progress through one show, with each of its seasons&#39;.
+     * As listShowProgress has the show, with seasonProgress. A show the profile may not see, or an item that is not a show, answers 404.
+     * @param profileId 
+     * @param showId 
+     * @return ApiResponse<ShowProgress?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun getShowProgressWithHttpInfo(profileId: kotlin.String, showId: kotlin.String) : ApiResponse<ShowProgress?> {
+        val localVariableConfig = getShowProgressRequestConfig(profileId = profileId, showId = showId)
+
+        return request<Unit, ShowProgress>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation getShowProgress
+     *
+     * @param profileId 
+     * @param showId 
+     * @return RequestConfig
+     */
+    fun getShowProgressRequestConfig(profileId: kotlin.String, showId: kotlin.String) : RequestConfig<Unit> {
+        val localVariableBody = null
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.GET,
+            path = "/profiles/{profileId}/show-progress/{showId}".replace("{"+"profileId"+"}", encodeURIComponent(profileId.toString())).replace("{"+"showId"+"}", encodeURIComponent(showId.toString())),
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = true,

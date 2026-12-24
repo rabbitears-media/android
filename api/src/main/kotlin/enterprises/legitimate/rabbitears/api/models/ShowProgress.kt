@@ -23,6 +23,7 @@
 
 package enterprises.legitimate.rabbitears.api.models
 
+import enterprises.legitimate.rabbitears.api.models.SeasonProgress
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
@@ -41,6 +42,8 @@ import kotlinx.serialization.encoding.Encoder
  * @param inProgress An episode has a resume position, watched or not.
  * @param lastPlayedAt Latest across the show's episodes; absent when none was played.
  * @param nextEpisodeId Of the show's episodes in play order, its specials (season 0) only when it has no others: the episode in progress, the latest played of several. Else the episode right after the latest played watched one, watched or not. Else, with none watched or the latest played watched one the last, the first unwatched episode, or none and this is absent. putWatchState and putWatchStates count as playing: marking an episode watched moves this to the one after it, unless another is in progress, and marking one unwatched makes it this when it is right after the latest played watched one and none is in progress.
+ * @param watchStep Over episodes and inProgress. Always sent; optional so a copy a client stored before the field existed still reads.
+ * @param seasonProgress Each season the profile may see, specials included, by season number with specials (season 0 or none) last. Present only on getShowProgress.
  */
 @Serializable
 
@@ -70,7 +73,15 @@ data class ShowProgress (
 
     /* Of the show's episodes in play order, its specials (season 0) only when it has no others: the episode in progress, the latest played of several. Else the episode right after the latest played watched one, watched or not. Else, with none watched or the latest played watched one the last, the first unwatched episode, or none and this is absent. putWatchState and putWatchStates count as playing: marking an episode watched moves this to the one after it, unless another is in progress, and marking one unwatched makes it this when it is right after the latest played watched one and none is in progress. */
     @SerialName(value = "nextEpisodeId")
-    val nextEpisodeId: kotlin.String? = null
+    val nextEpisodeId: kotlin.String? = null,
+
+    /* Over episodes and inProgress. Always sent; optional so a copy a client stored before the field existed still reads. */
+    @SerialName(value = "watchStep")
+    val watchStep: kotlin.Int? = null,
+
+    /* Each season the profile may see, specials included, by season number with specials (season 0 or none) last. Present only on getShowProgress. */
+    @SerialName(value = "seasonProgress")
+    val seasonProgress: kotlin.collections.List<SeasonProgress>? = null
 
 ) {
 

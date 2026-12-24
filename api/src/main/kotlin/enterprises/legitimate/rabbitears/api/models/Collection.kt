@@ -43,6 +43,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param createdAt
  * @param modifiedAt
  * @param overview TMDB's overview.
+ * @param watchStep The active profile's, over movieCount, unwatchedCount and inProgress. Always sent; optional so a copy a client stored before the field existed still reads.
  * @param posterUrl Server-relative URL of the collection's poster: its own TMDB image, else its first movie's in listCollectionMovies order for the active profile, served by getArtwork; it changes exactly when the image does. Absent when there is none.
  * @param backdropUrl Server-relative URL of the collection's backdrop, as posterUrl, served by getArtwork; it changes exactly when the image does. Absent when there is none.
  */
@@ -81,6 +82,10 @@ data class Collection (
     /* TMDB's overview. */
     @SerialName(value = "overview")
     val overview: kotlin.String? = null,
+
+    /* The active profile's, over movieCount, unwatchedCount and inProgress. Always sent; optional so a copy a client stored before the field existed still reads. */
+    @SerialName(value = "watchStep")
+    val watchStep: kotlin.Int? = null,
 
     /* Server-relative URL of the collection's poster: its own TMDB image, else its first movie's in listCollectionMovies order for the active profile, served by getArtwork; it changes exactly when the image does. Absent when there is none. */
     @SerialName(value = "posterUrl")
