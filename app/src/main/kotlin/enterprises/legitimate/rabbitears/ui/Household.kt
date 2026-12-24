@@ -1,12 +1,10 @@
 package enterprises.legitimate.rabbitears.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -20,7 +18,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -41,9 +38,8 @@ import kotlinx.coroutines.launch
 fun HouseholdBadge() {
     val nav = LocalNav.current
     val model = nav.friends
-    val tv = LocalTv.current
-    if (!tv) FriendsLoad(model)
-    if (!nav.app.visiting && !tv) ToAnswer(model.offerBadge)
+    FriendsLoad(model)
+    if (!nav.app.visiting) ToAnswer(model.offerBadge)
 }
 
 /**
@@ -62,9 +58,8 @@ internal fun HouseholdPage() {
     var error by remember { mutableStateOf<String?>(null) }
     var sharing by remember { mutableStateOf(false) }
     val members = app.householdMembers
-    val tv = LocalTv.current
-    val owns = !app.visiting && !tv
-    if (!tv) FriendsLoad(model)
+    val owns = !app.visiting
+    FriendsLoad(model)
     Page(PreferenceSection.Household.title, error ?: model.error.takeIf { owns }) {
         if (owns)
             HouseholdName(app.householdName.orEmpty(), !app.offline) { name ->
@@ -76,8 +71,6 @@ internal fun HouseholdPage() {
         Heading("Kids")
         if (members.kids.isEmpty()) Text("No kids yet.", color = Palette.dim)
         members.kids.forEach { Member(it, null) }
-        if (tv)
-            Text("Renamed and managed on a phone, a tablet or the web.", color = Palette.secondary)
         if (!owns) return@Page
         Heading("Pending offers")
         model.notice?.let { Text(it, color = Palette.secondary) }
@@ -164,29 +157,15 @@ private fun HouseholdName(current: String, online: Boolean, save: suspend (Strin
 
 @Composable
 private fun Member(profile: Account, note: String?) {
-    val tv = LocalTv.current
-    var focused by remember { mutableStateOf(false) }
-    // A television's page has nothing else to focus, so each row takes it, to scroll by and leave.
-    val lit = tv && focused
     Row(
-        Modifier.fillMaxWidth()
-            .then(
-                if (tv)
-                    Modifier.onFocusChanged { focused = it.isFocused }
-                        .tvLift(true, row = true)
-                        .focusable()
-                        .padding(vertical = 6.dp, horizontal = 14.dp)
-                else Modifier,
-            ),
+        Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Avatar(profile, 40.dp)
-        LitContent(lit) {
-            Column(Modifier.weight(1f)) {
-                Text(profile.name, style = MaterialTheme.typography.titleMedium)
-                note?.let { Text(it, color = rowDetail()) }
-            }
+        Column(Modifier.weight(1f)) {
+            Text(profile.name, style = MaterialTheme.typography.titleMedium)
+            note?.let { Text(it, color = Palette.secondary) }
         }
     }
 }

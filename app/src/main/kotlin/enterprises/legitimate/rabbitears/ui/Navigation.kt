@@ -119,7 +119,8 @@ fun List<Route>.beneathPlayer(): Route? = lastOrNull { !it.isPlayer }
 
 /**
  * Whether a television never shows [this]: the screens of editing stations, friends, the account's
- * password and PIN, linking a TV and what a device keeps. A phone's Settings pages are among them.
+ * password and PIN, linking a TV, and a section's page of Settings, which a television's Settings
+ * shows in place.
  */
 val Route.hiddenOnTv: Boolean
     get() =
@@ -129,13 +130,7 @@ val Route.hiddenOnTv: Boolean
             Route.LinkTV,
             Route.Password,
             Route.Pin -> true
-            is Route.Preferences ->
-                section in
-                    setOf(
-                        PreferenceSection.Downloads,
-                        PreferenceSection.ThisPhone,
-                        PreferenceSection.Friends,
-                    )
+            is Route.Preferences -> section != null
             else -> false
         }
 

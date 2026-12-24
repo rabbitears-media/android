@@ -1,14 +1,22 @@
 package enterprises.legitimate.rabbitears.ui
 
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.DpRect
 import enterprises.legitimate.rabbitears.kit.ActionQueue
 import enterprises.legitimate.rabbitears.kit.AppModel
@@ -19,14 +27,21 @@ import enterprises.legitimate.rabbitears.kit.MemoryCredentialStore
 import enterprises.legitimate.rabbitears.kit.Replica
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
 
-/** A television's Settings, Account and Credits stand beside a left column; a phone's do not. */
+/**
+ * A television's Settings move through three levels in panels, as Roku's; a phone's stay a list of
+ * pages.
+ */
+@OptIn(ExperimentalTestApi::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w960dp-h540dp")
 class SettingsPageTest {
@@ -53,33 +68,83 @@ class SettingsPageTest {
         rule.setContent {
             CompositionLocalProvider(LocalNav provides nav, LocalTv provides tv) { content() }
         }
+        rule.waitForIdle()
     }
 
     private fun bounds(text: String): DpRect = rule.onNodeWithText(text).getBoundsInRoot()
 
-    private fun assertBeside(side: String, title: String) {
-        assertTrue("$side stands left of $title", bounds(side).right <= bounds(title).left)
+    private fun press(key: Key) {
+        rule.onRoot().performKeyInput { pressKey(key) }
+        rule.waitForIdle()
+    }
+
+    private fun focusedRow(text: String) =
+        rule.onNode(hasText(text) and hasClickAction()).assertIsFocused()
+
+    private fun back() {
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
     }
 
     @Test
-    fun aTelevisionPageHasItsAsideOnTheLeftAndAPhonePageNone() {
-        show(tv = true) { Page("Credits", null, aside = { Text("Glyph") }) { Text("Rows") } }
-        assertBeside("Glyph", "Credits")
-        assertBeside("Glyph", "Rows")
-    }
-
-    @Test
-    fun aPhonePageLeavesTheAsideOut() {
-        show(tv = false) { Page("Credits", null, aside = { Text("Glyph") }) { Text("Rows") } }
-        rule.onNodeWithText("Glyph").assertDoesNotExist()
-        rule.onNodeWithText("Rows").assertExists()
-    }
-
-    @Test
-    fun aTelevisionsSettingsShowTheProfileOnceInTheLeftColumn() {
+    fun aTelevisionsSettingsOpenOnTheSectionsWithTheFocusedOnesRowsBeside() {
         show(tv = true) { Preferences(null) }
+        focusedRow("Browsing")
         rule.onAllNodesWithText("Helga").assertCountEquals(1)
-        assertBeside("Helga", "Settings")
+        assertTrue(bounds("Helga").top >= bounds("Settings").bottom)
+        assertTrue(bounds("Browsing").right <= bounds("Hide kids’ content").left)
+        press(Key.DirectionDown)
+        focusedRow("Playback")
+        rule.onNodeWithText("Hide kids’ content").assertDoesNotExist()
+        rule.onNodeWithText("Autoplay").assertExists()
+    }
+
+    @Test
+    fun theDimmedPanelTakesNoFocus() {
+        show(tv = true) { Preferences(null) }
+        rule.onNodeWithText("Hide kids’ content").assertExists()
+        // Right moves a level in rather than across into the panel beside.
+        press(Key.DirectionRight)
+        focusedRow("Hide kids’ content")
+        rule.onNodeWithText("Helga").assertDoesNotExist()
+    }
+
+    @Test
+    fun rightMovesInAndBackMovesOutALevelAtATimeReturningFocus() {
+        show(tv = true) { Preferences(null) }
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        focusedRow("Autoplay")
+        assertTrue(bounds("Settings").right <= bounds("Playback").left)
+        press(Key.DirectionDown)
+        focusedRow("Skip forward")
+        press(Key.DirectionRight)
+        rule.onNode(hasText("10 seconds") and hasContentDescription("Chosen")).assertIsFocused()
+        rule.onAllNodesWithText("Skip forward").assertCountEquals(3)
+
+        back()
+        focusedRow("Skip forward")
+        press(Key.DirectionLeft)
+        focusedRow("Playback")
+        press(Key.DirectionRight)
+        assertTrue(rule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+        back()
+        focusedRow("Playback")
+        // Back from the sections is the shell's, which leaves Settings.
+        assertFalse(rule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+    }
+
+    @Test
+    fun aTelevisionsAccountHeadsItsRowsWithTheProfile() {
+        show(tv = true) { Preferences(null) }
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        focusedRow("Account")
+        press(Key.DirectionRight)
+        focusedRow("Monogram color")
+        rule.onAllNodesWithText("Helga").assertCountEquals(1)
+        val row = rule.onNode(hasText("Monogram color") and hasClickAction()).getBoundsInRoot()
+        assertTrue(bounds("Helga").bottom <= row.top)
     }
 
     @Test
@@ -87,14 +152,6 @@ class SettingsPageTest {
         show(tv = false) { Preferences(null) }
         rule.onAllNodesWithText("Helga").assertCountEquals(1)
         assertTrue(bounds("Helga").top >= bounds("Settings").bottom)
-    }
-
-    @Test
-    fun aTelevisionsAccountShowsTheProfileInTheLeftColumnAndNotOnTheCard() {
-        show(tv = true) { Preferences(PreferenceSection.Account) }
-        rule.onAllNodesWithText("Helga").assertCountEquals(1)
-        assertBeside("Helga", "Account")
-        assertBeside("Helga", "Monogram color")
     }
 
     @Test

@@ -9,13 +9,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -54,10 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import enterprises.legitimate.rabbitears.BuildConfig
 import enterprises.legitimate.rabbitears.R
 import enterprises.legitimate.rabbitears.api.models.Account
@@ -138,11 +133,11 @@ enum class FooterRow(val title: String, val icon: Int, val route: Route) {
     WhatsNew("What’s new", R.drawable.ic_lucide_sparkles, Route.WhatsNew),
 }
 
-/** The list of sections, or one section's page. */
+/** The list of sections, or one section's page; a television has every section on one screen. */
 @Composable
 fun Preferences(section: PreferenceSection?) {
     when (section) {
-        null -> Sections()
+        null -> if (LocalTv.current) TvSettings() else Sections()
         PreferenceSection.Browsing -> BrowsingPage()
         PreferenceSection.Playback -> PlaybackPage()
         PreferenceSection.Downloads -> DownloadsPage()
@@ -161,61 +156,19 @@ private suspend fun failure(block: suspend () -> Unit): String? = runCatching {
     .exceptionOrNull()
     ?.let { AppError.from(it).message }
 
-/**
- * A page of Settings under its [title]. On a television an [aside] stands in a column on its left,
- * as on the other television apps; elsewhere there is none.
- */
 @Composable
-internal fun Page(
-    title: String,
-    error: String?,
-    aside: (@Composable ColumnScope.() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
+internal fun Page(title: String, error: String?, content: @Composable ColumnScope.() -> Unit) {
     val tv = LocalTv.current
-    val page =
-        @Composable { modifier: Modifier ->
-            Column(
-                // The scroll clips a focused row's lift at the page's edge, so the page keeps room
-                // for it.
-                modifier.tvBleed(tv).verticalScroll(rememberScrollState()).tvSideRoom(tv),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                BackBar("Back")
-                Text(title, style = MaterialTheme.typography.headlineMedium)
-                error?.let { Text(it, color = Palette.accent) }
-                content()
-            }
-        }
-    if (!tv || aside == null) return page(Modifier.fillMaxSize())
-    // The Apple TV app's Settings, its points halved to dp.
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(45.dp)) {
-        Column(
-            Modifier.width(310.dp).padding(top = 30.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            content = aside,
-        )
-        page(Modifier.weight(1f).fillMaxHeight())
+    Column(
+        // The scroll clips a focused row's lift at the page's edge, so the page keeps room for it.
+        Modifier.fillMaxSize().tvBleed(tv).verticalScroll(rememberScrollState()).tvSideRoom(tv),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        BackBar("Back")
+        Text(title, style = MaterialTheme.typography.headlineMedium)
+        error?.let { Text(it, color = Palette.accent) }
+        content()
     }
-}
-
-/** A television page's left column: the profile's avatar, large, over their name. */
-@Composable
-internal fun ProfileAside(profile: Account) {
-    Avatar(profile, 140.dp)
-    Text(
-        profile.name,
-        fontSize = 22.sp,
-        fontWeight = FontWeight.SemiBold,
-        textAlign = TextAlign.Center,
-    )
-}
-
-/** A television page's left column for a page that is not the profile's: its own glyph. */
-@Composable
-internal fun GlyphAside(icon: Int) {
-    Icon(painterResource(icon), null, Modifier.size(100.dp), tint = Palette.secondary)
 }
 
 @Composable
@@ -223,23 +176,20 @@ private fun Sections() {
     val nav = LocalNav.current
     val app = nav.app
     val profile = app.activeProfile ?: return
-    val tv = LocalTv.current
-    Page("Settings", null, aside = { ProfileAside(profile) }) {
-        if (!tv)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Avatar(profile, 56.dp)
-                Text(profile.name, style = MaterialTheme.typography.titleMedium)
-            }
-        Column(verticalArrangement = Arrangement.spacedBy(if (tv) 24.dp else 28.dp)) {
+    Page("Settings", null) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Avatar(profile, 56.dp)
+            Text(profile.name, style = MaterialTheme.typography.titleMedium)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
             val groups =
                 PreferenceSection.groups(
                     nav.downloads != null,
                     app.isKid,
                     household = app.me?.household != null,
-                    tv = tv,
                 )
             groups.zip(listOf(Palette.sky, Palette.accent)).forEach { (sections, tint) ->
                 GroupCard {
@@ -328,7 +278,7 @@ internal class OpenedLinks {
         titles[screen] == title && titles.remove(screen) != null
 }
 
-private val tvOpenedLinks = OpenedLinks()
+internal val tvOpenedLinks = OpenedLinks()
 
 /** Whether the rows around sit on a [GroupCard], which insets them and rules them apart. */
 private val LocalCard = staticCompositionLocalOf { false }
@@ -551,12 +501,10 @@ private fun ThisDevicePage(section: PreferenceSection) {
     val nav = LocalNav.current
     val app = nav.app
     val memory = app.profileMemory
-    val tv = LocalTv.current
-    val device = if (tv) "TV" else "phone"
     Page(section.title, null) {
         Toggle(
             "Remember profile",
-            "Opens this $device as the profile last watching, without Who’s watching.",
+            "Opens this phone as the profile last watching, without Who’s watching.",
             memory.remember,
         ) {
             app.rememberProfiles(memory.copy(remember = it))
@@ -569,7 +517,7 @@ private fun ThisDevicePage(section: PreferenceSection) {
             ) {
                 app.rememberProfiles(memory.copy(skipPin = it))
             }
-        if (!app.isKid && !tv)
+        if (!app.isKid)
             LinkRow("Link a TV", "Sign in a TV with the code it shows.") { nav.open(Route.LinkTV) }
     }
 }
@@ -587,29 +535,24 @@ internal data class AvatarControls(val gravatarSwitch: Boolean, val colors: Bool
     }
 }
 
-/**
- * The avatar and name, the Gravatar switch and the monogram's color, on a card. A television has
- * the avatar and name in the page's left column instead.
- */
+/** The avatar and name, the Gravatar switch and the monogram's color, on a card. */
 @Composable
 private fun AvatarCard(profile: Account, error: (String?) -> Unit) {
     val app = LocalNav.current.app
-    val tv = LocalTv.current
     val scope = rememberCoroutineScope()
     val controls = AvatarControls.of(app.me?.gravatar == true, app.isKid, profile.useGravatar)
     GroupCard {
-        if (!tv)
-            Row(
-                Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Avatar(profile, 56.dp)
-                Text(profile.name, style = MaterialTheme.typography.titleMedium)
-            }
+        Row(
+            Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Avatar(profile, 56.dp)
+            Text(profile.name, style = MaterialTheme.typography.titleMedium)
+        }
         if (controls.gravatarSwitch) {
-            if (!tv) HorizontalDivider(color = Palette.divider)
-            Column(Modifier.padding(horizontal = if (LocalTv.current) 0.dp else 16.dp)) {
+            HorizontalDivider(color = Palette.divider)
+            Column(Modifier.padding(horizontal = 16.dp)) {
                 Toggle("Use Gravatar", null, profile.useGravatar != false) {
                     scope.launch {
                         error(failure { app.setPreferences(profile, useGravatar = it) })
@@ -618,7 +561,7 @@ private fun AvatarCard(profile: Account, error: (String?) -> Unit) {
             }
         }
         if (controls.colors) {
-            if (!tv || controls.gravatarSwitch) HorizontalDivider(color = Palette.divider)
+            HorizontalDivider(color = Palette.divider)
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Monogram color", style = MaterialTheme.typography.titleMedium)
                 Swatches(profile.color) {
@@ -629,10 +572,7 @@ private fun AvatarCard(profile: Account, error: (String?) -> Unit) {
     }
 }
 
-/**
- * The avatar card; an adult on a phone or a tablet has their account's rows after it. A television
- * and a kid have the card alone.
- */
+/** The avatar card; an adult has their account's rows after it, a kid the card alone. */
 @Composable
 private fun AccountPage() {
     val nav = LocalNav.current
@@ -641,9 +581,9 @@ private fun AccountPage() {
     val uri = LocalUriHandler.current
     var error by remember { mutableStateOf<String?>(null) }
     val admin = app.adminUrl
-    Page(PreferenceSection.Account.title, error, aside = { ProfileAside(profile) }) {
+    Page(PreferenceSection.Account.title, error) {
         AvatarCard(profile) { error = it }
-        if (app.isKid || LocalTv.current) return@Page
+        if (app.isKid) return@Page
         val rows = AccountRow.shown(app.visiting, admin != null)
         val kept = rows - AccountRow.Delete
         GroupCard {
@@ -697,7 +637,6 @@ private fun AccountPage() {
 private fun HomeRowsPreferences() {
     val nav = LocalNav.current
     val model = nav.homeRows
-    val tv = LocalTv.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(model, nav.app.live.household) { model.load() }
     if (model.rows.isEmpty()) return
@@ -716,38 +655,21 @@ private fun HomeRowsPreferences() {
     Column {
         model.rows.forEachIndexed rows@{ index, row ->
             if (row.kind == HomeRowSetting.Kind.unknown_default_open_api) return@rows
-            // On a television, the focus on a Move button stays with its row as the row moves.
-            key(if (tv) row.kind else index) {
+            key(index) {
                 val name = HomeRows.name(row.kind)
                 OrderRow(order, row, row.kind.value, index, model.rows.size, name) {
                     Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    if (tv)
-                        FocusLift(
-                            { scope.launch { model.toggle(row.kind) } },
-                            Modifier.semantics { contentDescription = "Show $name" },
-                            shape = MaterialTheme.shapes.small,
-                        ) {
-                            Text(
-                                if (row.enabled) "On" else "Off",
-                                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            )
-                        }
-                    else
-                        Switch(
-                            row.enabled,
-                            { scope.launch { model.toggle(row.kind) } },
-                            Modifier.semantics { contentDescription = "Show $name" },
-                            colors = SwitchDefaults.colors(checkedTrackColor = Palette.accent),
-                        )
+                    Switch(
+                        row.enabled,
+                        { scope.launch { model.toggle(row.kind) } },
+                        Modifier.semantics { contentDescription = "Show $name" },
+                        colors = SwitchDefaults.colors(checkedTrackColor = Palette.accent),
+                    )
                 }
             }
         }
     }
-    Text(
-        (if (tv) "Move rows with the arrows." else "Drag to reorder.") +
-            " Continue watching is always first.",
-        color = Palette.secondary,
-    )
+    Text("Drag to reorder. Continue watching is always first.", color = Palette.secondary)
 }
 
 @Composable
@@ -818,11 +740,6 @@ internal fun Swatches(selected: String?, onPick: (String) -> Unit) {
             val chosen = hex.equals(selected, ignoreCase = true)
             Row(
                 Modifier.size(44.dp)
-                    .then(
-                        if (LocalTv.current)
-                            Modifier.focusLift(Tv.LIFT_SMALL, CircleShape, false, false)
-                        else Modifier,
-                    )
                     .background(Color(ProfileColors.argb(hex)), CircleShape)
                     .then(
                         if (chosen) Modifier.border(3.dp, Palette.accent, CircleShape)

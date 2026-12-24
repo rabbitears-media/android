@@ -55,14 +55,15 @@ class NavigatorTest {
                 Route.Preferences(PreferenceSection.Downloads),
                 Route.Preferences(PreferenceSection.ThisPhone),
                 Route.Preferences(PreferenceSection.Friends),
-            )
-        val shown =
-            listOf(
-                Route.Preferences(),
                 Route.Preferences(PreferenceSection.Playback),
                 Route.Preferences(PreferenceSection.Account),
                 Route.Preferences(PreferenceSection.ThisTv),
                 Route.Preferences(PreferenceSection.Household),
+            )
+        val shown =
+            listOf(
+                Route.Preferences(),
+                Route.Credits,
                 Route.WhatsNew,
                 Route.Troubleshooting,
             )

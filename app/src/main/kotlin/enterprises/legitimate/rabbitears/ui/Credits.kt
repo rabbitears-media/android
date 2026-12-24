@@ -50,7 +50,7 @@ fun CreditsPage() {
             }
         }
     val packages = remember { OpenSource.read { resources.openRawResource(R.raw.aboutlibraries) } }
-    Page("Credits", error, aside = { CreditsAside() }) { CreditsLists(sources, packages) }
+    Page("Credits", error) { CreditsLists(sources, packages) }
 }
 
 /** A section with no rows is left out. */
@@ -113,11 +113,8 @@ internal fun host(url: String): String = runCatching { java.net.URI(url).host }.
 /** One package: its version and license, and the license's full text. */
 @Composable
 fun LicensePage(library: OpenSourcePackage) {
-    Page(library.name, null, aside = { CreditsAside() }) { LicenseBody(library) }
+    Page(library.name, null) { LicenseBody(library) }
 }
-
-/** Credits' glyph, beside its pages on a television. */
-@Composable private fun CreditsAside() = GlyphAside(FooterRow.Credits.icon)
 
 @Composable
 internal fun ColumnScope.LicenseBody(library: OpenSourcePackage) {
