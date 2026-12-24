@@ -102,4 +102,15 @@ class AvatarPreferencesTest {
         assertTrue("${action.body}", """"useGravatar":false""" in "${action.body}")
         assertTrue("${action.body}", """"color":null""" in "${action.body}")
     }
+
+    @Test
+    fun anAdultTurnsGravatarOffAndOnAgainWithTheServerOutOfReach() = runBlocking {
+        val app = app(active = 1)
+
+        app.setPreferences(app.activeProfile!!, useGravatar = false)
+        assertEquals(false, app.activeProfile!!.useGravatar)
+
+        app.setPreferences(app.activeProfile!!, useGravatar = true)
+        assertEquals(true, app.activeProfile!!.useGravatar)
+    }
 }

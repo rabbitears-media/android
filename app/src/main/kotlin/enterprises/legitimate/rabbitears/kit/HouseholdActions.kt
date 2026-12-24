@@ -61,11 +61,13 @@ suspend fun ActionQueue.setProfilePreferences(preferences: ProfilePreferences, p
                 "UPDATE account SET color = COALESCE(?, color), " +
                     "hide_kids_content = COALESCE(?, hide_kids_content), " +
                     "no_autoplay = COALESCE(?, no_autoplay), " +
+                    "no_gravatar = COALESCE(?, no_gravatar), " +
                     "skip_forward_seconds = COALESCE(?, skip_forward_seconds), " +
                     "skip_back_seconds = COALESCE(?, skip_back_seconds) WHERE id = ?",
                 preferences.color,
                 preferences.hideKidsContent,
                 preferences.autoplay?.not(),
+                preferences.useGravatar?.not(),
                 preferences.skipForwardSeconds?.value?.toLong(),
                 preferences.skipBackSeconds?.value?.toLong(),
                 id,

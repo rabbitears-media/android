@@ -610,9 +610,7 @@ private fun AvatarCard(profile: Account, error: (String?) -> Unit) {
         if (controls.gravatarSwitch) {
             if (!tv) HorizontalDivider(color = Palette.divider)
             Column(Modifier.padding(horizontal = if (LocalTv.current) 0.dp else 16.dp)) {
-                // The picture comes from the server's reading of Gravatar, so offline it cannot
-                // change.
-                Toggle("Use Gravatar", null, profile.useGravatar != false, !app.offline) {
+                Toggle("Use Gravatar", null, profile.useGravatar != false) {
                     scope.launch {
                         error(failure { app.setPreferences(profile, useGravatar = it) })
                     }

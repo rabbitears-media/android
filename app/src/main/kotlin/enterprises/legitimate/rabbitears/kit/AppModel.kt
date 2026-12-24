@@ -811,9 +811,8 @@ class AppModel(
 
     /**
      * Saves a profile's color, as the server's uppercase hex, its Autoplay, its skip amounts or,
-     * for an adult's own, whether kids' content is hidden: here at once, offline too, and queued.
-     * An adult's own [useGravatar] is the server's to apply, so it needs the server. Then reads the
-     * household again so every avatar shows it.
+     * for an adult's own, whether kids' content is hidden and [useGravatar]: here at once, offline
+     * too, and queued. Then reads the household again so every avatar shows it.
      */
     suspend fun setPreferences(
         profile: Account,
@@ -908,6 +907,7 @@ class AppModel(
             val color: String?,
             val hide: Boolean,
             val autoplay: Boolean,
+            val gravatar: Boolean,
             val forward: Long?,
             val back: Long?,
             val audio: String?,
@@ -923,7 +923,7 @@ class AppModel(
                             db.rows(
                                     "SELECT color, hide_kids_content, no_autoplay, " +
                                         "skip_forward_seconds, skip_back_seconds, " +
-                                        "audio_language, subtitle_language " +
+                                        "audio_language, subtitle_language, no_gravatar " +
                                         "FROM account WHERE id = ?",
                                     id,
                                 ) {
@@ -931,6 +931,7 @@ class AppModel(
                                         if (it.isNull(0)) null else it.getText(0),
                                         !it.isNull(1) && it.getLong(1) != 0L,
                                         it.isNull(2) || it.getLong(2) == 0L,
+                                        it.isNull(7) || it.getLong(7) == 0L,
                                         if (it.isNull(3)) null else it.getLong(3),
                                         if (it.isNull(4)) null else it.getLong(4),
                                         if (it.isNull(5)) null else it.getText(5),
@@ -947,6 +948,7 @@ class AppModel(
         fun skip(seconds: Long?) = SkipSeconds.entries.firstOrNull { it.value.toLong() == seconds }
         fun settle(profile: Account): Account {
             val row = rows[profile.id] ?: return profile
+            val adult = profile.kind == AccountKind.adult
             return profile.copy(
                 color = row.color?.takeIf { it.isNotEmpty() } ?: profile.color,
                 autoplay = row.autoplay,
@@ -954,8 +956,10 @@ class AppModel(
                 skipBackSeconds = skip(row.back) ?: profile.skipBackSeconds,
                 audioLanguage = row.audio?.takeIf { it.isNotEmpty() },
                 subtitleLanguage = row.subtitle?.takeIf { it.isNotEmpty() },
-                hideKidsContent =
-                    if (profile.kind == AccountKind.adult) row.hide else profile.hideKidsContent,
+                hideKidsContent = if (adult) row.hide else profile.hideKidsContent,
+                useGravatar = if (adult) row.gravatar else profile.useGravatar,
+                // Off here at once; on again waits for the server to say where the picture is.
+                avatarUrl = if (adult && !row.gravatar) null else profile.avatarUrl,
             )
         }
         return me.copy(account = settle(me.account), profiles = me.profiles.map(::settle))
