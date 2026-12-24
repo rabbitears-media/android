@@ -1,6 +1,7 @@
 package enterprises.legitimate.rabbitears.kit
 
 import enterprises.legitimate.rabbitears.api.models.ItemKind
+import enterprises.legitimate.rabbitears.api.models.ProfilePreferences
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -14,7 +15,8 @@ import org.junit.Test
  * A real server of any release, older than this build or not, at RE_COMPAT_SERVER_URL, signed in to
  * as RE_COMPAT_USER with RE_COMPAT_PASSWORD; skipped unless all three are set. Its first snapshot
  * fills the replica, and TV, Movies, Music and YouTube list from it. Never point it at a server
- * whose library matters: it marks a movie watched, and back.
+ * whose library matters: it changes a profile's watch state, favorites and autoplay, and puts them
+ * back.
  */
 class LiveServerCompatTest {
     private val base = System.getenv("RE_COMPAT_SERVER_URL")
@@ -71,11 +73,12 @@ class LiveServerCompatTest {
     }
 
     /**
-     * Marks an unwatched movie watched and flushes, printing what the queue answers, what is left
-     * queued, the notice shown and what the server holds; then marks it unwatched again.
+     * A watched mark, a favorite and a profile preference, each queued and flushed, are accepted:
+     * the queue empties and the server holds the change. After them a favorite made on the server
+     * reaches the replica. Everything changed is put back through the API at the end.
      */
     @Test
-    fun aQueuedWriteReachesTheServerOrWaits() = runBlocking {
+    fun queuedWritesReachTheServerAndItsChangesStillArrive() = runBlocking {
         assumeTrue("needs RE_COMPAT_SERVER_URL, _USER and _PASSWORD", base != null)
         val directory = Files.createTempDirectory("compat-replica").toFile()
         try {
@@ -89,37 +92,78 @@ class LiveServerCompatTest {
             session.engine.catchUp()
             val profile = app.me!!.account.id
             val api = app.api!!
-            val catalog = CatalogModel(api, session.replica, session.queue, profile)
+            val queue = session.queue
+            val catalog = CatalogModel(api, session.replica, queue, profile)
             catalog.load()
-            val movie =
-                catalog.catalog.grid(ItemKind.movie).first { !catalog.catalog.isWatched(it.id) }
+            val movies = catalog.catalog.grid(ItemKind.movie)
+            val movie = movies.first { !catalog.catalog.isWatched(it.id) }
+            val other = movies.first { it.id != movie.id }
+            val autoplay = api.call { profiles.getProfile(profile) }.autoplay!!
 
-            suspend fun report(step: String) {
-                val flushed = session.queue.flush()
+            suspend fun accepted(step: String) {
+                val flushed = queue.flush()
                 val queued =
                     session.replica.read { db ->
                         db.rows("SELECT operation_id FROM queue.action") { it.getText(0) }
                     }
-                // A title with no watch state is a 404 before server 0.59.0.
-                val held = runCatching {
-                    api.call { profiles.getWatchState(profile, movie.id) }.watched
-                }
-                    .getOrElse { "unread (${ApiError.from(it)?.status})" }
-                catalog.load()
                 println(
-                    "LIVE $step ${Catalog.title(movie)}: flush=$flushed queued=$queued " +
-                        "server.watched=$held local.watched=" +
-                        "${catalog.catalog.isWatched(movie.id)} error=${catalog.error} " +
-                        "notice=${app.live.notice} unsupported=${session.engine.unsupported}",
+                    "LIVE $step: flush=$flushed queued=$queued notice=${app.live.notice} " +
+                        "unsupported=${session.engine.unsupported}",
                 )
+                assertEquals(step, ActionQueue.Flush.Done, flushed)
+                assertEquals(step, emptyList<String>(), queued)
+                assertNull(step, app.live.notice)
             }
-            catalog.setWatched(true, movie)
-            report("marked")
-            val caught = runCatching { session.engine.catchUp() }.exceptionOrNull()
-            report("after a catch-up that threw $caught")
-            catalog.setWatched(false, movie)
-            report("unmarked")
-            assertEquals(movie.id, catalog.catalog.item(movie.id)?.id)
+            suspend fun favorite(id: String) = runCatching {
+                api.call { profiles.getFavorite(profile, id) }
+            }
+                .isSuccess
+            suspend fun starred(id: String) =
+                session.replica
+                    .read { db ->
+                        db.rows(
+                            "SELECT 1 FROM favorite WHERE account_id = ? AND item_id = ?",
+                            ReplicaRows.id(profile),
+                            ReplicaRows.id(id),
+                        ) {
+                            it.getLong(0)
+                        }
+                    }
+                    .isNotEmpty()
+
+            try {
+                catalog.setWatched(true, movie)
+                accepted("watched ${Catalog.title(movie)}")
+                assertEquals(true, api.call { profiles.getWatchState(profile, movie.id) }.watched)
+
+                assertFalse(favorite(movie.id))
+                queue.putFavorite(movie.id, profile)
+                accepted("favorite ${Catalog.title(movie)}")
+                assertTrue("the server holds the favorite", favorite(movie.id))
+
+                queue.setProfilePreferences(ProfilePreferences(autoplay = !autoplay), profile)
+                accepted("autoplay ${!autoplay}")
+                assertEquals(!autoplay, api.call { profiles.getProfile(profile) }.autoplay)
+
+                assertFalse(starred(other.id))
+                api.call { profiles.putFavorite(profile, other.id) }
+                session.engine.catchUp()
+                println(
+                    "LIVE server favorite ${Catalog.title(other)}: replica=${starred(other.id)}",
+                )
+                assertTrue("a favorite made on the server reaches the replica", starred(other.id))
+                assertFalse("unsupported", session.engine.unsupported)
+            } finally {
+                api.call {
+                    profiles.deleteWatchState(profile, movie.id)
+                    profiles.deleteFavorite(profile, movie.id)
+                    profiles.deleteFavorite(profile, other.id)
+                    profiles.setProfilePreferences(profile, ProfilePreferences(autoplay = autoplay))
+                }
+            }
+            session.engine.catchUp()
+            assertFalse("put back", starred(other.id) || favorite(movie.id) || favorite(other.id))
+            assertEquals(autoplay, api.call { profiles.getProfile(profile) }.autoplay)
             app.signOut()
         } finally {
             directory.deleteRecursively()
