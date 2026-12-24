@@ -18,7 +18,9 @@ fun sqlId(n: Int): String = "x'00000000000070008000%012x'".format(n)
 /** uid.N(n) as its 16 bytes. */
 fun idBytes(n: Int): ByteArray = Uid.bytes(uid(n))!!
 
-/** A test's own write of rows, which reports nothing changed; the shown tables follow, see [reshow]. */
+/**
+ * A test's own write of rows, which reports nothing changed; the shown tables follow, see [reshow].
+ */
 suspend fun <T> Replica.seed(body: (SQLiteConnection) -> T): T = write {
     val result = body(it)
     it.reshow()
@@ -28,13 +30,19 @@ suspend fun <T> Replica.seed(body: (SQLiteConnection) -> T): T = write {
 /**
  * Fills the shown tables from item_metadata, item_genre, credit, item_keyword and server_info as
  * the server does when it syncs them, through the deprecated views that still say how; a replica
- * without them is left as it is.
+ * without them as tables, as server 0.58.0's, is left as it is.
  */
 fun SQLiteConnection.reshow() {
     val tables = listOf("shown_metadata", "shown_genre", "shown_credit", "shown_keyword")
     val views = listOf("item_shown", "item_genre_shown", "credit_shown", "item_keyword_shown")
-    val names = (tables + views).joinToString(", ") { "'$it'" }
-    if (rows("SELECT 1 FROM sqlite_schema WHERE name IN ($names)") {}.size < 8) return
+    fun held(type: String, names: List<String>) =
+        rows(
+                "SELECT 1 FROM sqlite_schema WHERE type = ? AND name IN " +
+                    names.joinToString(", ", "(", ")") { "'$it'" },
+                type,
+            ) {}
+            .size == names.size
+    if (!held("table", tables) || !held("view", views)) return
     for (table in tables) execute("DELETE FROM $table")
     execute(
         "INSERT INTO shown_metadata SELECT item_id, provider, provider_id, status, title, overview, " +
@@ -54,9 +62,9 @@ fun SQLiteConnection.script(sql: String) {
         .forEach { execute(it) }
 }
 
-/** A test resource under replica/. */
-fun resource(name: String): String =
-    ReplicaFixture::class.java.getResource("/replica/$name")!!.readText()
+/** A test resource under [schema], [ReplicaFixture.SCHEMA] unless named. */
+fun resource(name: String, schema: String = ReplicaFixture.SCHEMA): String =
+    ReplicaFixture::class.java.getResource("/$schema/$name")!!.readText()
 
 /**
  * A replica directory of its own, and snapshots shaped as the server ships them: tables with
@@ -112,10 +120,10 @@ class ReplicaFixture {
         return file
     }
 
-    /** The server's real snapshot of its seeded test fixture, as downloaded. */
-    fun served(): File =
+    /** The server's real snapshot of its seeded test fixture in [schema], as downloaded. */
+    fun served(schema: String = SCHEMA): File =
         part().also { file ->
-            GZIPInputStream(javaClass.getResourceAsStream("/replica/snapshot.sqlite.gz")!!).use {
+            GZIPInputStream(javaClass.getResourceAsStream("/$schema/snapshot.sqlite.gz")!!).use {
                 file.outputStream().use(it::copyTo)
             }
         }
@@ -178,22 +186,30 @@ class ReplicaFixture {
     }
 
     /**
-     * A replica in sync schema 1, as adopted from a snapshot: its search index built and [rows]
-     * written first. Without [sample] it holds only `server_info`, whose settings show TMDB's
-     * metadata alone; with it, the server's seeded test fixture.
+     * A replica in sync schema 1, as adopted from a snapshot of [schema]: its search index built
+     * and [rows] written first. Without [sample] it holds only `server_info`, whose settings show
+     * TMDB's metadata alone; with it, the server's seeded test fixture.
      */
-    suspend fun v1(sample: Boolean = false, rows: (SQLiteConnection) -> Unit = {}): Replica {
+    suspend fun v1(
+        sample: Boolean = false,
+        schema: String = SCHEMA,
+        rows: (SQLiteConnection) -> Unit = {},
+    ): Replica {
         val replica = open()
-        replica.adopt(v1File(sample, rows), ReplicaSearch::build)
+        replica.adopt(v1File(sample, schema, rows), ReplicaSearch::build)
         return replica
     }
 
     /** The snapshot [v1] adopts, at version 1, as the server serves it. */
-    fun v1File(sample: Boolean = false, rows: (SQLiteConnection) -> Unit = {}): File {
+    fun v1File(
+        sample: Boolean = false,
+        schema: String = SCHEMA,
+        rows: (SQLiteConnection) -> Unit = {},
+    ): File {
         val file = part()
         driver.open(file.path).use { db ->
-            db.script(resource("v1.sql"))
-            if (sample) db.script(resource("sample.sql"))
+            db.script(resource("v1.sql", schema))
+            if (sample) db.script(resource("sample.sql", schema))
             else {
                 db.execute("INSERT INTO replica_meta VALUES (1, 1, ${sqlId(7)})")
                 db.execute("INSERT INTO server_info VALUES (1, 'Home', 'remote', 'only')")
@@ -211,6 +227,18 @@ class ReplicaFixture {
 
     companion object {
         val driver = BundledSQLiteDriver()
+
+        /**
+         * The resources of the sync schema the server at openapi.yaml's version ships, which
+         * scripts/replica-schema.sh writes.
+         */
+        const val SCHEMA = "replica"
+
+        /**
+         * Those server 0.58.0 shipped, kept as it wrote them: its deprecated item_shown,
+         * item_genre_shown, credit_shown and item_keyword_shown, and none of the shown tables.
+         */
+        const val SCHEMA_0_58 = "replica-0.58.0"
 
         fun enqueue(uuid: String) =
             "INSERT INTO queue.action(uuid, operation_id, method, path, body, profile_id, at) " +

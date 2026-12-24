@@ -59,7 +59,7 @@ class SyncedReplica private constructor(val fixture: ReplicaFixture, val replica
     companion object {
         /** With [sample], over the server's seeded test fixture. */
         suspend fun open(sample: Boolean = false, rows: (SQLiteConnection) -> Unit = {}) =
-            ReplicaFixture().let { SyncedReplica(it, it.v1(sample, rows)) }
+            ReplicaFixture().let { SyncedReplica(it, it.v1(sample, rows = rows)) }
     }
 }
 
