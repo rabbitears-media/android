@@ -20,6 +20,11 @@ import java.time.ZoneOffset
  * carry them for the same rows, once this client has decoded them.
  */
 object ReplicaRows {
+    /** Each item's files by edition, as the server's item_file view lists them. */
+    const val ITEM_FILE =
+        "(SELECT e.item_id, ef.edition_id, ef.media_file_id FROM edition e " +
+            "JOIN edition_file ef ON ef.edition_id = e.id)"
+
     /**
      * The card of the account in [column] when it is another the active profile, bound at [me],
      * may see; none for a deleted account.
@@ -42,7 +47,7 @@ object ReplicaRows {
             "m.item_id IS NOT NULL AS described, m.provider, m.provider_id, m.status, m.title, " +
             "m.overview, m.release_date, m.runtime_minutes, m.content_rating, m.poster_path, " +
             "m.backdrop_path, m.fetched_at, " +
-            "(SELECT COUNT(*) > 0 AND COUNT(*) = COUNT(uf.missing_at) FROM item_file ux " +
+            "(SELECT COUNT(*) > 0 AND COUNT(*) = COUNT(uf.missing_at) FROM $ITEM_FILE ux " +
             "JOIN media_file uf ON uf.id = ux.media_file_id WHERE ux.item_id = i.id) AS unavailable " +
             "FROM item i LEFT JOIN item_shown m ON m.item_id = i.id " +
             "WHERE i.kind IN ('movie', 'show', 'season', 'episode')"

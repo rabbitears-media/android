@@ -315,7 +315,7 @@ class CatalogModel(
             val file =
                 fileId?.let(ReplicaRows::id)
                     ?: db.rows(
-                            "SELECT f.id FROM item_file x " +
+                            "SELECT f.id FROM ${ReplicaRows.ITEM_FILE} x " +
                                 "JOIN media_file f ON f.id = x.media_file_id " +
                                 "WHERE x.item_id = ? AND x.item_id $SEEN_BY " +
                                 "ORDER BY f.size_bytes DESC, f.id LIMIT 1",

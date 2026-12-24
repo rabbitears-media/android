@@ -42,7 +42,7 @@ internal const val VIDEO_ORDER = "m.published_at IS NULL, m.published_at, item.a
 
 /** Whether [id]'s files are all gone, as the server's unavailable; one with none is not. */
 internal fun ReplicaRows.unavailable(id: String) =
-    "(SELECT COUNT(*) > 0 AND COUNT(*) = COUNT(uf.missing_at) FROM item_file ux " +
+    "(SELECT COUNT(*) > 0 AND COUNT(*) = COUNT(uf.missing_at) FROM ${ReplicaRows.ITEM_FILE} ux " +
         "JOIN media_file uf ON uf.id = ux.media_file_id WHERE ux.item_id = $id)"
 
 /**
