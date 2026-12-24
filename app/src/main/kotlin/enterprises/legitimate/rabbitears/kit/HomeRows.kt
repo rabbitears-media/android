@@ -22,22 +22,36 @@ object HomeRows {
             HomeRowSetting.Kind.unknown_default_open_api -> ""
         }
 
+    /** Home's own order of the kinds, in which each one a profile stored nothing for follows. */
+    private val KINDS = listOf("next_up", "on_now", "occasion", "recently_added", "new_videos")
+
     /**
-     * Every kind of the profile's rows, in its order, as profile_home_row holds them; a kind this
-     * build does not know is kept as unknown, so a save can be refused rather than drop it.
+     * Every kind of the profile's rows, in its order: those it stored by position, then each of
+     * [KINDS] it stored nothing for, shown; none for a profile the replica does not show. A stored
+     * kind this build does not know is kept as unknown, so a save can be refused rather than drop
+     * it.
      */
-    fun read(db: SQLiteConnection, profileId: String): List<HomeRowSetting> =
-        db.rows(
-            "SELECT kind, enabled FROM profile_home_row WHERE account_id = ? ORDER BY position",
-            ReplicaRows.id(profileId),
-        ) {
-            val raw = it.getText(0)
-            HomeRowSetting(
-                HomeRowSetting.Kind.entries.firstOrNull { kind -> kind.value == raw }
-                    ?: HomeRowSetting.Kind.unknown_default_open_api,
-                it.getLong(1) == 1L,
-            )
-        }
+    fun read(db: SQLiteConnection, profileId: String): List<HomeRowSetting> {
+        val id = ReplicaRows.id(profileId)
+        if (db.rows("SELECT 1 FROM account WHERE id = ?", id) {}.isEmpty()) return emptyList()
+        val stored =
+            db.rows("SELECT kind, position, enabled FROM home_row WHERE account_id = ?", id) {
+                Triple(it.getText(0), it.getLong(1), it.getLong(2) == 1L)
+            }
+        val unstored =
+            KINDS.withIndex()
+                .filter { (_, kind) -> stored.none { it.first == kind } }
+                .map { (rank, kind) -> Triple(kind, 100L + rank, true) }
+        return (stored + unstored)
+            .sortedBy { it.second }
+            .map { (raw, _, enabled) ->
+                HomeRowSetting(
+                    HomeRowSetting.Kind.entries.firstOrNull { kind -> kind.value == raw }
+                        ?: HomeRowSetting.Kind.unknown_default_open_api,
+                    enabled,
+                )
+            }
+    }
 
     /**
      * [rows] in the order [settings] give, without those they turn off; occasion rows move together

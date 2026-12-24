@@ -71,16 +71,12 @@ class HomeRowsTest {
         )
     }
 
-    /**
-     * A server that has a Home row this build lacks: its view lists the row, which no kind names.
-     */
+    /** A server that has a Home row this build lacks, which the profile stored second. */
     private suspend fun newServerRow() =
         synced.replica.seed { db ->
-            db.execute("DROP VIEW profile_home_row")
             db.execute(
-                "CREATE VIEW profile_home_row AS SELECT a.id AS account_id, k.kind, k.rank AS position, " +
-                    "1 AS enabled FROM unfiltered_account a CROSS JOIN (SELECT 'next_up' AS kind, 0 AS rank " +
-                    "UNION ALL SELECT 'hologram', 1) k",
+                "INSERT INTO home_row (account_id, kind, position, enabled) " +
+                    "VALUES (${sqlId(1)}, 'next_up', 0, 1), (${sqlId(1)}, 'hologram', 1, 1)",
             )
         }
 
@@ -90,10 +86,8 @@ class HomeRowsTest {
         val model = model()
         model.load()
         assertEquals(
-            listOf(
-                HomeRowSetting(Kind.next_up, true),
-                HomeRowSetting(Kind.unknown_default_open_api, true),
-            ),
+            listOf(HomeRowSetting(Kind.next_up, true), HomeRowSetting(Kind.unknown_default_open_api, true)) +
+                defaults.drop(1).map { HomeRowSetting(it, true) },
             model.rows,
         )
         assertEquals("", HomeRows.name(Kind.unknown_default_open_api))
