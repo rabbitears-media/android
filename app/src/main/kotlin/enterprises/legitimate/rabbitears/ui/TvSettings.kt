@@ -2,6 +2,7 @@ package enterprises.legitimate.rabbitears.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -553,15 +554,26 @@ private fun SwatchGrid(
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 discs.forEachIndexed { column, choice ->
                     val i = line * GRID_COLUMNS + column
+                    var focused by remember { mutableStateOf(false) }
+                    // An avatar's lift, as Who's watching and the profile button take it, and a
+                    // ring round the disc, apart from the tick that marks the current color.
                     Box(
-                        Modifier.size(52.dp)
+                        Modifier.size(60.dp)
                             .then(
                                 if (active && i == focus) Modifier.focusRequester(target)
                                 else Modifier,
                             )
                             .focusProperties { canFocus = active }
-                            .onFocusChanged { if (it.isFocused) onFocused(i) }
-                            .focusLift(Tv.LIFT_TILE, CircleShape, fills = false)
+                            .onFocusChanged {
+                                focused = it.isFocused
+                                if (it.isFocused) onFocused(i)
+                            }
+                            .focusLift(Tv.LIFT_HEADER, CircleShape, fills = false)
+                            .then(
+                                if (focused) Modifier.border(3.dp, Palette.text, CircleShape)
+                                else Modifier,
+                            )
+                            .padding(6.dp)
                             .background(Color(ProfileColors.argb(choice.swatch)), CircleShape)
                             .semantics {
                                 contentDescription = choice.label
