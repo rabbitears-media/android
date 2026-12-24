@@ -83,19 +83,55 @@ class FilledTest(unittest.TestCase):
         self.assertIsNone(ET.fromstring(li.drawable(self.CONTRAST, "1.0.0")).find("group"))
 
     def test_entries_name_their_forms(self):
-        self.assertEqual(li.parse("play"), ("play", False, False))
-        self.assertEqual(li.parse("play:filled"), ("play", True, False))
-        self.assertEqual(li.parse("contrast:filled:mirrored"), ("contrast", True, True))
+        self.assertEqual(li.parse("play"), ("play", False, False, None))
+        self.assertEqual(li.parse("play:filled"), ("play", True, False, None))
+        self.assertEqual(li.parse("contrast:filled:mirrored"), ("contrast", True, True, None))
+        self.assertEqual(li.parse("circle:pie-35"), ("circle", False, False, 35))
         self.assertEqual(li.file_name("play"), "ic_lucide_play.xml")
         self.assertEqual(li.file_name("play:filled"), "ic_lucide_play_filled.xml")
         self.assertEqual(
             li.file_name("contrast:filled:mirrored"), "ic_lucide_contrast_filled_mirrored.xml"
         )
+        self.assertEqual(li.file_name("circle:pie-5"), "ic_lucide_circle_pie_5.xml")
 
     def test_rejects_unknown_or_misordered_forms(self):
-        for entry in ("play:solid", "contrast:mirrored:filled", "play:filled:filled"):
+        for entry in (
+            "play:solid",
+            "contrast:mirrored:filled",
+            "play:filled:filled",
+            "circle:pie-0",
+            "circle:pie-7",
+            "circle:pie-05",
+            "circle:pie-100",
+            "circle:filled:pie-5",
+            "circle:pie-5:pie-10",
+        ):
             with self.subTest(entry), self.assertRaises(ValueError):
                 li.parse(entry)
+
+
+class PieTest(unittest.TestCase):
+    CIRCLE = svg('<circle cx="12" cy="12" r="10"/>')
+
+    def test_adds_a_filled_unstroked_wedge_of_the_share_left_over_the_ring(self):
+        ring, wedge = paths(li.drawable(self.CIRCLE, "1.0.0", pie=25))
+        self.assertEqual(ring["strokeColor"], "#FFFFFFFF")
+        self.assertNotIn("fillColor", ring)
+        self.assertEqual(wedge["pathData"], "M12 12 L22 12 A10 10 0 1 1 12 2 Z")
+        self.assertEqual(wedge["fillColor"], "#FFFFFFFF")
+        self.assertNotIn("strokeColor", wedge)
+        self.assertNotIn("strokeWidth", wedge)
+
+    def test_the_wedge_takes_the_short_arc_once_half_or_more_is_cleared(self):
+        cases = {
+            5: "M12 12 L15.0902 2.4894 A10 10 0 1 1 12 2 Z",
+            50: "M12 12 L12 22 A10 10 0 0 1 12 2 Z",
+            75: "M12 12 L2 12 A10 10 0 0 1 12 2 Z",
+        }
+        for step, data in cases.items():
+            with self.subTest(step):
+                wedge = paths(li.drawable(self.CIRCLE, "1.0.0", pie=step))[-1]
+                self.assertEqual(wedge["pathData"], data)
 
 
 class CheckTest(unittest.TestCase):
