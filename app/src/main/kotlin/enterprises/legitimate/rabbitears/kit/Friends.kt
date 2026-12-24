@@ -120,9 +120,8 @@ class FriendsModel(
                     db.rows(
                         "SELECT r.id, r.from_id, c.name, c.color, r.created_at, r.expires_at " +
                             "FROM friend_request_in r " +
-                            "JOIN account_visible v ON v.profile_id = ?1 AND v.account_id = r.from_id " +
                             "JOIN account_card c ON c.id = r.from_id AND c.revoked_at IS NULL " +
-                            "WHERE r.to_id = ?1 AND r.expires_at > ?2 " +
+                            "WHERE r.to_id = ?1 AND r.from_id <> ?1 AND r.expires_at > ?2 " +
                             "AND NOT EXISTS (SELECT 1 FROM friend_request_decline d " +
                             "WHERE d.account_id = ?1 AND d.request_id = r.id) " +
                             "AND NOT EXISTS (SELECT 1 FROM friendship f " +
@@ -158,9 +157,8 @@ class FriendsModel(
                     db.rows(
                         "SELECT c.id, c.name, c.color, fc.email, f.created_at FROM friendship f " +
                             "JOIN account_card c ON c.id = CASE WHEN f.a_id = ?1 THEN f.b_id ELSE f.a_id END " +
-                            "JOIN account_visible v ON v.profile_id = ?1 AND v.account_id = c.id " +
                             "LEFT JOIN friend_card fc ON fc.id = c.id " +
-                            "WHERE (f.a_id = ?1 OR f.b_id = ?1) AND c.revoked_at IS NULL " +
+                            "WHERE (f.a_id = ?1 OR f.b_id = ?1) AND c.id <> ?1 AND c.revoked_at IS NULL " +
                             "AND NOT COALESCE(c.pending, 0) ORDER BY c.name COLLATE NOCASE, c.id",
                         me,
                     ) {
@@ -180,8 +178,6 @@ class FriendsModel(
                                 "JOIN account_card p ON p.id = o.profile_id AND p.revoked_at IS NULL " +
                                 "AND NOT COALESCE(p.pending, 0) " +
                                 "JOIN account_card f ON f.id = o.from_id " +
-                                "JOIN account_visible vp ON vp.profile_id = ?1 AND vp.account_id = p.id " +
-                                "JOIN account_visible vf ON vf.profile_id = ?1 AND vf.account_id = f.id " +
                                 "LEFT JOIN household h ON h.id = o.household_id AND h.id IN " +
                                 "(SELECT household_id FROM membership WHERE account_id = ?1 " +
                                 "UNION SELECT c.household_id FROM account_visible hv " +
@@ -189,7 +185,7 @@ class FriendsModel(
                                 "UNION SELECT m.household_id FROM account_visible hv " +
                                 "JOIN account_card c ON c.id = hv.account_id " +
                                 "JOIN membership m ON m.account_id = c.id WHERE hv.profile_id = ?1) " +
-                                "WHERE o.to_id = ?1 AND o.expires_at > ?2 " +
+                                "WHERE o.to_id = ?1 AND p.id <> ?1 AND f.id <> ?1 AND o.expires_at > ?2 " +
                                 "AND NOT EXISTS (SELECT 1 FROM profile_offer_decline d " +
                                 "WHERE d.account_id = ?1 AND d.offer_id = o.id) " +
                                 "ORDER BY o.created_at DESC, o.id DESC",
@@ -222,10 +218,7 @@ class FriendsModel(
                                 "SELECT o.id, o.profile_id, p.name, p.kind, o.from_id, " +
                                     "COALESCE(f.name, ''), o.email, o.created_at, o.expires_at " +
                                     "FROM profile_offer o JOIN account p ON p.id = o.profile_id " +
-                                    "AND (p.id = ?1 OR p.id IN " +
-                                    "(SELECT account_id FROM account_visible WHERE profile_id = ?1)) " +
-                                    "LEFT JOIN account f ON f.id = o.from_id AND (f.id = ?1 OR f.id IN " +
-                                    "(SELECT account_id FROM account_visible WHERE profile_id = ?1)) " +
+                                    "LEFT JOIN account f ON f.id = o.from_id " +
                                     "WHERE o.expires_at > ?2 ORDER BY o.created_at DESC, o.id DESC",
                                 me,
                                 now,
@@ -251,10 +244,7 @@ class FriendsModel(
                             "SELECT id, name, color FROM account WHERE revoked_at IS NULL " +
                                 "AND NOT COALESCE(pending, 0) AND (kind = 'kid' " +
                                 "OR household_id = (SELECT household_id FROM replica_meta)) " +
-                                "AND (id = ?1 OR id IN " +
-                                "(SELECT account_id FROM account_visible WHERE profile_id = ?1)) " +
                                 "ORDER BY name COLLATE NOCASE, id",
-                            me,
                         ) {
                             val id = it.getBlob(0)
                             FriendCard(

@@ -21,12 +21,10 @@ import java.time.ZoneOffset
  */
 object ReplicaRows {
     /**
-     * The card of the account in [column] when the profile bound at [me] may see it through
-     * account_visible, which never pairs a profile with itself; none for a deleted account.
+     * The card of the account in [column] when it is another the active profile, bound at [me],
+     * may see; none for a deleted account.
      */
-    fun visibleCard(me: String, column: String) =
-        "account_card c JOIN account_visible v ON v.account_id = c.id " +
-            "WHERE v.profile_id = $me AND c.id = $column"
+    fun visibleCard(me: String, column: String) = "account_card c WHERE c.id = $column AND c.id <> $me"
 
     /** The [column] profile_art names for item [key] as the profile bound at [me] is shown it. */
     fun art(column: String, key: String, me: String) =

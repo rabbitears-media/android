@@ -214,8 +214,7 @@ class PlaylistSharesModel(
                     "(SELECT household_id FROM account WHERE id = ?2), " +
                     "mh.created_at, m.household_id LIMIT 1), c.household_id) " +
                     "FROM playlist_share s JOIN account_card c ON c.id = s.account_id " +
-                    "JOIN account_visible v ON v.profile_id = ?2 AND v.account_id = c.id " +
-                    "WHERE s.playlist_id = ?1 ORDER BY c.name COLLATE NOCASE, c.id",
+                    "WHERE s.playlist_id = ?1 AND c.id <> ?2 ORDER BY c.name COLLATE NOCASE, c.id",
                 ReplicaRows.id(playlistId),
                 ReplicaRows.id(profileId),
             ) {
