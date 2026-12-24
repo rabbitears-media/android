@@ -82,6 +82,9 @@ class WatchStepTest {
                 Container("all watched, one rewatching", 3, 3, true, 100),
                 Container("one title, watched", 1, 1, false, 100),
                 Container("one title, started", 1, 0, true, 5),
+                Container("no rows, counts that disagree", 0, -1, true, 100),
+                Container("fewer rows than unwatched", 4, -2, true, 5),
+                Container("fewer rows than unwatched, none started", 4, -2, false, 0),
             )) assertEquals(
             case.name,
             case.step,

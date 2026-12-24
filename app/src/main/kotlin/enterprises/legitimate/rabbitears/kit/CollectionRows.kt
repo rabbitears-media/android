@@ -152,16 +152,11 @@ internal object CollectionRows {
 
     /**
      * [c] holding [count] movies, its step over them as the server's toCollection takes it. A
-     * playlist entry counts only movies with a file, so [count] may be below the unwatched; at 0
-     * with one started the rule divides by zero and the server has no answer, so neither does this.
+     * playlist entry counts only movies with a file, so [count] may be below the unwatched.
      */
-    fun counted(c: Collection, count: Int): Collection {
-        val watched = count - c.unwatchedCount
-        return c.copy(
+    fun counted(c: Collection, count: Int): Collection =
+        c.copy(
             movieCount = count,
-            watchStep =
-                if (count == 0 && watched < 0 && c.inProgress) null
-                else WatchStep.container(count, watched, c.inProgress).percent,
+            watchStep = WatchStep.container(count, count - c.unwatchedCount, c.inProgress).percent,
         )
-    }
 }

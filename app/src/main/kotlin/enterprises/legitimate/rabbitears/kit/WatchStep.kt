@@ -37,9 +37,9 @@ value class WatchStep(val percent: Int) {
          */
         fun container(total: Int, watched: Int, started: Boolean): WatchStep =
             when {
-                watched >= total -> WATCHED
+                total <= 0 || watched >= total -> WATCHED
                 watched <= 0 && !started -> UNWATCHED
-                else -> partly(watched.toLong(), total.toLong())
+                else -> partly(watched.coerceAtLeast(0).toLong(), total.toLong())
             }
 
         /** [n]'s share of [of] as a percent rounded up to a multiple of 5, held to 5..95. */
