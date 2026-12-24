@@ -90,6 +90,19 @@ class CollectionsTest {
     }
 
     @Test
+    fun eachCollectionCarriesTheWatchTheServerAnswers() = runBlocking {
+        assertEquals(
+            listOf(Triple(2, false, 35), Triple(2, true, 5), Triple(2, false, 0)),
+            model.collections.map { Triple(it.unwatchedCount, it.inProgress, it.watchStep) },
+        )
+        assertEquals(
+            "the movie's collections are counted alike",
+            listOf(35, 5, 0),
+            model.ofMovie(uid(11)).map { it.watchStep },
+        )
+    }
+
+    @Test
     fun beforeTheFirstSnapshotNothingIsLoaded() = runBlocking {
         val empty = ReplicaFixture()
         try {

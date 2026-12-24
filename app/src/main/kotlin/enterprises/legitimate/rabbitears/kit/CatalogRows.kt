@@ -103,6 +103,7 @@ internal val COLLECTION_SQL =
     "SELECT c.id, c.tmdb_id, c.name, c.overview, c.created_at, c.modified_at, " +
         "(SELECT COUNT(*) FROM collection_movie cm WHERE cm.collection_id = c.id " +
         "AND cm.item_id IN (SELECT item_id FROM profile_item WHERE account_id = a.account_id)) AS movie_count, " +
+        "${CollectionRows.watch("a.account_id")}, " +
         "${CollectionRows.art("poster_url", "a.account_id")} AS poster_url, " +
         "${CollectionRows.art("backdrop_url", "a.account_id")} AS backdrop_url " +
         "FROM collection c JOIN profile_audience a ON a.account_id = ?"

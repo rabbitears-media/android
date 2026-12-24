@@ -47,6 +47,8 @@ object YouTubeRows {
                     "(SELECT COUNT(*) FROM item v WHERE v.parent_id = c.id) AS video_count, " +
                     "(SELECT COUNT(*) FROM item v WHERE v.parent_id = c.id AND NOT EXISTS (SELECT 1 FROM watch_state w " +
                     "WHERE w.item_id = v.id AND w.account_id = ?1 AND w.watched = 1)) AS unwatched_count, " +
+                    "EXISTS (SELECT 1 FROM item v JOIN watch_state w ON w.item_id = v.id AND w.account_id = ?1 " +
+                    "WHERE v.parent_id = c.id AND w.position_ms > 0) AS in_progress, " +
                     "(SELECT MAX(vm.published_at) FROM item v JOIN item_metadata vm ON vm.item_id = v.id " +
                     "AND vm.source = 'local' WHERE v.parent_id = c.id) AS last " +
                     "FROM item c WHERE c.kind = 'channel' " +
@@ -62,13 +64,18 @@ object YouTubeRows {
             }
             .map { row ->
                 val external = text(row["external_id"])
+                val videos = (row["video_count"] as Long).toInt()
+                val unwatched = (row["unwatched_count"] as Long).toInt()
                 YouTubeChannel(
                     id = Uid.text(row["id"] as ByteArray),
                     libraryId = Uid.text(row["library_id"] as ByteArray),
                     title = row["parsed_title"] as String,
                     overview = text(row["overview"]),
-                    videoCount = (row["video_count"] as Long).toInt(),
-                    unwatchedCount = (row["unwatched_count"] as Long).toInt(),
+                    videoCount = videos,
+                    unwatchedCount = unwatched,
+                    watchStep =
+                        WatchStep.container(videos, videos - unwatched, row["in_progress"] == 1L)
+                            .percent,
                     lastVideoOn = (row["last"] as Long?)?.let(::day),
                     externalId = external,
                     sourceUrl = external?.let(::channelUrl),
@@ -170,26 +177,28 @@ object YouTubeRows {
                 .map { row ->
                     val external = text(row["external_id"])
                     YouTubeVideo(
-                        id = Uid.text(row["id"] as ByteArray),
-                        libraryId = Uid.text(row["library_id"] as ByteArray),
-                        channelId = Uid.text(row["parent_id"] as ByteArray),
-                        channelTitle = row["channel_title"] as String,
-                        title = row["parsed_title"] as String,
-                        overview = text(row["overview"]),
-                        durationMs = row["dur"] as Long?,
-                        publishedOn = (row["published_at"] as Long?)?.let(::day),
-                        height = (row["height"] as Long?)?.toInt(),
-                        watched = row["watched"] == 1L,
-                        positionMs = row["position_ms"] as Long,
-                        lastPlayedAt = (row["last_played_at"] as Long?)?.let(ReplicaRows::instant),
-                        externalId = external,
-                        sourceUrl =
-                            external?.let { "https://www.youtube.com/watch?v=${query(it)}" },
-                        addedAt = ReplicaRows.instant(row["added_at"] as Long),
-                        unavailable = if (row["unavailable"] == 1L) true else null,
-                        posterUrl = row["poster_url"] as String?,
-                        channelPosterUrl = row["channel_poster_url"] as String?,
-                    )
+                            id = Uid.text(row["id"] as ByteArray),
+                            libraryId = Uid.text(row["library_id"] as ByteArray),
+                            channelId = Uid.text(row["parent_id"] as ByteArray),
+                            channelTitle = row["channel_title"] as String,
+                            title = row["parsed_title"] as String,
+                            overview = text(row["overview"]),
+                            durationMs = row["dur"] as Long?,
+                            publishedOn = (row["published_at"] as Long?)?.let(::day),
+                            height = (row["height"] as Long?)?.toInt(),
+                            watched = row["watched"] == 1L,
+                            positionMs = row["position_ms"] as Long,
+                            lastPlayedAt =
+                                (row["last_played_at"] as Long?)?.let(ReplicaRows::instant),
+                            externalId = external,
+                            sourceUrl =
+                                external?.let { "https://www.youtube.com/watch?v=${query(it)}" },
+                            addedAt = ReplicaRows.instant(row["added_at"] as Long),
+                            unavailable = if (row["unavailable"] == 1L) true else null,
+                            posterUrl = row["poster_url"] as String?,
+                            channelPosterUrl = row["channel_poster_url"] as String?,
+                        )
+                        .let { it.copy(watchStep = it.step().percent) }
                 }
         if (rows.size <= filter.limit) return rows to null
         return rows.take(filter.limit) to filter.offset + filter.limit

@@ -112,6 +112,7 @@ class YouTubeTest {
                 height = 1080,
                 watched = false,
                 positionMs = 60_000,
+                watchStep = 5,
                 lastPlayedAt = at("2026-11-20T00:00:00Z"),
                 externalId = "vid70",
                 sourceUrl = "https://www.youtube.com/watch?v=vid70",
@@ -276,6 +277,7 @@ class YouTubeTest {
                 overview = "Shop talk.",
                 videoCount = 3,
                 unwatchedCount = 2,
+                watchStep = 35,
                 lastVideoOn = LocalDate.of(2026, 11, 14),
                 externalId = "UCwork",
                 sourceUrl = "https://www.youtube.com/channel/UCwork",
@@ -321,6 +323,21 @@ class YouTubeTest {
         )
         assertEquals(WatchStep.WATCHED, detail.videos.first { it.id == uid(71) }.step())
         assertEquals(WatchStep.UNWATCHED, detail.videos.first { it.id == uid(72) }.step())
+    }
+
+    @Test
+    fun channelsAndVideosCarryTheStepTheServerAnswers() = runBlocking {
+        val model = model(library())
+        model.loadChannels()
+        assertEquals(
+            mapOf(uid(60) to 35, uid(61) to 5, uid(63) to 0),
+            model.channels!!.associate { it.id to it.watchStep },
+        )
+        assertEquals(
+            "a minute of 42, watched, untouched",
+            listOf(5, 100, 0),
+            model.channel(uid(60))!!.videos.sortedBy { it.id }.map { it.watchStep },
+        )
     }
 
     @Test

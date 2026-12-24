@@ -157,6 +157,9 @@ internal object PlaylistRows {
                     "(SELECT COUNT(*) $SEEN_ROWS AND NOT EXISTS (SELECT 1 FROM watch_state w " +
                     "WHERE w.account_id = ?1 AND w.item_id = r.item_id AND w.watched = 1)) " +
                     "AS unwatched_count, " +
+                    "EXISTS (SELECT 1 $SEEN_ROWS AND EXISTS (SELECT 1 FROM watch_state w " +
+                    "WHERE w.account_id = ?1 AND w.item_id = r.item_id AND w.position_ms > 0)) " +
+                    "AS started, " +
                     "(SELECT a FROM (SELECT f.rank, f.id, " +
                     "COALESCE(CASE WHEN ${seen("f.item_id")} THEN f.item_id END, " +
                     "(SELECT item.id FROM collection_movie cm JOIN item ON item.id = cm.item_id " +
@@ -185,21 +188,25 @@ internal object PlaylistRows {
                         ?: return@mapNotNull null
                 val owned = access == PlaylistAccess.owner
                 val playlistId = Uid.text(row["id"] as ByteArray)
+                val count = (row["item_count"] as Long).toInt()
+                val unwatched =
+                    (row["unwatched_count"] as Long).toInt().takeIf { kind != LibraryKind.music }
                 Playlist(
                     id = playlistId,
                     profileId = (row["owner_id"] as ByteArray?)?.let(Uid::text) ?: NOBODY,
                     name = row["name"] as String,
                     access = access,
                     kind = kind,
-                    itemCount = (row["item_count"] as Long).toInt(),
+                    itemCount = count,
                     durationMs = row["duration_ms"] as Long,
                     createdAt = ReplicaRows.instant(row["created_at"] as Long),
                     modifiedAt = ReplicaRows.instant(row["modified_at"] as Long),
                     shared = !owned || row["any_share"] == 1L,
                     smart = row["smart"] == 1L,
-                    unwatchedCount =
-                        (row["unwatched_count"] as Long).toInt().takeIf {
-                            kind != LibraryKind.music
+                    unwatchedCount = unwatched,
+                    watchStep =
+                        unwatched?.let {
+                            WatchStep.container(count, count - it, row["started"] == 1L).percent
                         },
                     ownerName = if (owned) null else row["owner_name"] as String?,
                     artItemId = (row["art_item_id"] as ByteArray?)?.let(Uid::text),
@@ -227,13 +234,24 @@ internal object PlaylistRows {
     ): List<PlaylistEntry> {
         val totals =
             db.rows(
-                    "SELECT r.entry_id, COUNT(*) AS n, COALESCE(SUM(r.runtime_ms), 0) AS ms " +
-                        "FROM $ROW r WHERE r.playlist_id = ?2 AND ${seen("r.item_id")} " +
-                        "GROUP BY r.entry_id",
+                    "SELECT r.entry_id, COUNT(*), COALESCE(SUM(r.runtime_ms), 0), " +
+                        "COALESCE(SUM(w.watched), 0), COALESCE(MAX(w.position_ms > 0), 0), " +
+                        "COALESCE(MAX(w.position_ms), 0), " +
+                        "MAX(${ActionQueue.runtimeOf("COALESCE(w.edition_id, ${edition("r.item_id")})")}) " +
+                        "FROM $ROW r LEFT JOIN watch_state w ON w.account_id = ?1 AND w.item_id = r.item_id " +
+                        "WHERE r.playlist_id = ?2 AND ${seen("r.item_id")} GROUP BY r.entry_id",
                     profile,
                     playlist,
                 ) {
-                    Uid.text(it.getBlob(0)) to (it.getLong(1).toInt() to it.getLong(2))
+                    Uid.text(it.getBlob(0)) to
+                        EntryRows(
+                            count = it.getLong(1).toInt(),
+                            durationMs = it.getLong(2),
+                            watched = it.getLong(3).toInt(),
+                            started = it.getLong(4) == 1L,
+                            positionMs = it.getLong(5),
+                            runtimeMs = if (it.isNull(6)) null else it.getLong(6),
+                        )
                 }
                 .toMap()
         val narrowed =
@@ -267,15 +285,15 @@ internal object PlaylistRows {
             )
         return rows.mapNotNull { row ->
             val id = Uid.text(row["id"] as ByteArray)
-            val total = totals[id] ?: (0 to 0L)
+            val total = totals[id] ?: EntryRows()
             val entry =
                 PlaylistEntry(
                     id = id,
                     playlistId = Uid.text(row["playlist_id"] as ByteArray),
                     position = (row["position"] as Long).toInt(),
                     kind = PlaylistEntryKind.movie,
-                    itemCount = total.first,
-                    durationMs = total.second,
+                    itemCount = total.count,
+                    durationMs = total.durationMs,
                     addedAt = ReplicaRows.instant(row["added_at"] as Long),
                     createdAt = ReplicaRows.instant(row["created_at"] as Long),
                     modifiedAt = ReplicaRows.instant(row["modified_at"] as Long),
@@ -289,7 +307,8 @@ internal object PlaylistRows {
                 return@mapNotNull entry.copy(
                     kind = PlaylistEntryKind.collection,
                     collectionId = collection.id,
-                    collection = collection.copy(movieCount = total.first),
+                    collection = CollectionRows.counted(collection, total.count),
+                    watchStep = total.step(PlaylistEntryKind.collection),
                 )
             }
             val itemBytes = row["item_id"] as ByteArray? ?: return@mapNotNull null
@@ -304,6 +323,7 @@ internal object PlaylistRows {
                     kind = kind,
                     editionId = edition?.let(Uid::text),
                     editionName = edition?.let { Editions.name(it, itemBytes, db) },
+                    watchStep = total.step(kind),
                 )
             when (kind) {
                 PlaylistEntryKind.song -> named.copy(song = songs[itemId])
@@ -320,6 +340,37 @@ internal object PlaylistRows {
             }
         }
     }
+
+    /**
+     * An entry's rows of the play order the profile may see and its watch state of them: how many
+     * are watched, whether any has a resume position, and the furthest position with the runtime it
+     * is a share of, which describe a lone row.
+     */
+    private data class EntryRows(
+        val count: Int = 0,
+        val durationMs: Long = 0,
+        val watched: Int = 0,
+        val started: Boolean = false,
+        val positionMs: Long = 0,
+        val runtimeMs: Long? = null,
+    ) {
+        /**
+         * The step of an entry of [kind], as the server's entryStep: none for music, a title's own,
+         * else a container's over its rows, watched with none.
+         */
+        fun step(kind: PlaylistEntryKind): Int? =
+            when {
+                kind in MUSIC -> null
+                kind in TITLES && count > 0 ->
+                    WatchStep.title(watched > 0, positionMs, runtimeMs).percent
+                else -> WatchStep.container(count, watched, started).percent
+            }
+    }
+
+    private val MUSIC =
+        setOf(PlaylistEntryKind.song, PlaylistEntryKind.album, PlaylistEntryKind.artist)
+    private val TITLES =
+        setOf(PlaylistEntryKind.movie, PlaylistEntryKind.episode, PlaylistEntryKind.video)
 
     /** What playing the playlist plays to the profile, as listPlaylistPlayOrder answers. */
     fun playOrder(

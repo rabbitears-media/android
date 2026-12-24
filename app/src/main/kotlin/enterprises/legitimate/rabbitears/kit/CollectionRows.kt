@@ -24,6 +24,21 @@ internal object CollectionRows {
         "(SELECT $column FROM profile_collection_art WHERE account_id = $me AND collection_id = c.id)"
 
     /**
+     * `unwatched_count` and `in_progress` of collection `c` for the profile [me], as
+     * collection.Repo.Watch counts them: over its movies the profile browses, those it has not
+     * watched and whether any has a resume position.
+     */
+    fun watch(me: String): String {
+        val browsed =
+            "FROM collection_movie cm WHERE cm.collection_id = c.id " +
+                "AND cm.item_id IN (SELECT item_id FROM profile_item WHERE account_id = $me)"
+        return "(SELECT COUNT(*) $browsed AND NOT EXISTS (SELECT 1 FROM watch_state w " +
+            "WHERE w.account_id = $me AND w.item_id = cm.item_id AND w.watched = 1)) AS unwatched_count, " +
+            "EXISTS (SELECT 1 $browsed AND EXISTS (SELECT 1 FROM watch_state w " +
+            "WHERE w.account_id = $me AND w.item_id = cm.item_id AND w.position_ms > 0)) AS in_progress"
+    }
+
+    /**
      * The collections the profile browses, by name, as listCollections: those holding two or more
      * while metadata comes from TMDB; a kid, or an adult hiding kids' content, sees none holding
      * nothing it may see. [holding] keeps those holding it, as getItem names them, for a movie the
@@ -39,7 +54,7 @@ internal object CollectionRows {
             "(SELECT COUNT(*) FROM collection_movie cm WHERE cm.collection_id = c.id " +
                 "AND ${PlaylistRows.seen("cm.item_id")})"
         return db.rows(
-                "SELECT c.*, $seen AS movie_count, " +
+                "SELECT c.*, $seen AS movie_count, ${watch("?1")}, " +
                     "${art("poster_url", "?1")} AS poster_url, ${art("backdrop_url", "?1")} AS backdrop_url " +
                     "FROM collection c, (SELECT browse_mode AS mode FROM profile_audience WHERE account_id = ?1) a " +
                     "WHERE ${ReplicaRows.USES_REMOTE} " +
@@ -99,8 +114,8 @@ internal object CollectionRows {
     }
 
     /**
-     * The collections by id, whoever may see them, counting nothing, with the art [profile] is
-     * shown, for a playlist entry to fill in.
+     * The collections by id, whoever may see them, counting no movies, with the watch and art
+     * [profile] is shown, for a playlist entry to fill in.
      */
     fun collections(
         db: SQLiteConnection,
@@ -108,7 +123,7 @@ internal object CollectionRows {
         profile: ByteArray,
     ): Map<String, Collection> =
         db.rows(
-                "SELECT c.*, ${art("poster_url", "?1")} AS poster_url, " +
+                "SELECT c.*, ${watch("?1")}, ${art("poster_url", "?1")} AS poster_url, " +
                     "${art("backdrop_url", "?1")} AS backdrop_url " +
                     "FROM collection c WHERE ${ReplicaRows.inIds("c.id", "?2")}",
                 profile,
@@ -118,18 +133,35 @@ internal object CollectionRows {
             }
             .associateBy { it.id }
 
+    /** A row with [watch]'s columns, holding [count] movies. */
     fun collection(row: Map<String, Any?>, count: Int) =
         Collection(
-            id = Uid.text(row["id"] as ByteArray),
-            tmdbId = row["tmdb_id"] as Long,
-            name = row["name"] as String,
+                id = Uid.text(row["id"] as ByteArray),
+                tmdbId = row["tmdb_id"] as Long,
+                name = row["name"] as String,
+                movieCount = count,
+                unwatchedCount = (row["unwatched_count"] as Long).toInt(),
+                inProgress = row["in_progress"] == 1L,
+                createdAt = ReplicaRows.instant(row["created_at"] as Long),
+                modifiedAt = ReplicaRows.instant(row["modified_at"] as Long),
+                overview = (row["overview"] as String?)?.takeIf { it.isNotEmpty() },
+                posterUrl = row["poster_url"] as String?,
+                backdropUrl = row["backdrop_url"] as String?,
+            )
+            .let { counted(it, count) }
+
+    /**
+     * [c] holding [count] movies, its step over them as the server's toCollection takes it. A
+     * playlist entry counts only movies with a file, so [count] may be below the unwatched; at 0
+     * with one started the rule divides by zero and the server has no answer, so neither does this.
+     */
+    fun counted(c: Collection, count: Int): Collection {
+        val watched = count - c.unwatchedCount
+        return c.copy(
             movieCount = count,
-            unwatchedCount = 0,
-            inProgress = false,
-            createdAt = ReplicaRows.instant(row["created_at"] as Long),
-            modifiedAt = ReplicaRows.instant(row["modified_at"] as Long),
-            overview = (row["overview"] as String?)?.takeIf { it.isNotEmpty() },
-            posterUrl = row["poster_url"] as String?,
-            backdropUrl = row["backdrop_url"] as String?,
+            watchStep =
+                if (count == 0 && watched < 0 && c.inProgress) null
+                else WatchStep.container(count, watched, c.inProgress).percent,
         )
+    }
 }

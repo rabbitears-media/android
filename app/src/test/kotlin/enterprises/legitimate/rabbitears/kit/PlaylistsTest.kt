@@ -70,6 +70,7 @@ class PlaylistsTest {
             db.playlist(3, "Sunday drive", kind = "music")
             db.playlist(4, "Movie night")
             db.playlist(5, "Untouched")
+            db.playlist(6, "Empty")
             db.share(4, 2, "read")
             db.entry(30, 3, item = 20, rank = "a")
             for ((n, movie) in listOf(20, 21, 22, 23).withIndex()) db.entry(
@@ -90,8 +91,14 @@ class PlaylistsTest {
                 mapOf(uid(4) to WatchStep(25), uid(5) to WatchStep.UNWATCHED),
                 avery.steps,
             )
+            assertEquals(
+                "the model's step is the server's: none for music, watched when empty",
+                mapOf(uid(3) to null, uid(4) to 25, uid(5) to 0, uid(6) to 100),
+                avery.playlists.associate { it.id to it.watchStep },
+            )
             val kit = replica.playlists(2, adult = false).also { it.load() }
             assertEquals("1 of the 3 a kid may see", mapOf(uid(4) to WatchStep(35)), kit.steps)
+            assertEquals(35, kit.playlists.single { it.id == uid(4) }.watchStep)
         } finally {
             replica.remove()
         }

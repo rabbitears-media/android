@@ -131,6 +131,34 @@ class PlaylistEntriesTest {
     }
 
     @Test
+    fun eachEntryCarriesTheStepTheServerAnswers() = runBlocking {
+        fill()
+        synced.replica.seed { db ->
+            db.watch(20, profile = 1, position = 5_400_000, edition = 121)
+            db.watch(23, profile = 1, position = 600_000)
+        }
+        assertEquals(
+            "music has none",
+            listOf(null, null, null),
+            model.entries(uid(3))!!.map { it.watchStep },
+        )
+        val movies = model.entries(uid(4))!!
+        assertEquals(
+            "a started saga of one; half the Extended cut",
+            listOf(5, 50),
+            movies.map { it.watchStep },
+        )
+        val saga = movies[0].collection!!
+        assertEquals(listOf(1, 1, 5), listOf(saga.movieCount, saga.unwatchedCount, saga.watchStep))
+        assertTrue(saga.inProgress)
+        assertEquals(
+            "an untouched episode",
+            listOf(0),
+            model.entries(uid(6))!!.map { it.watchStep },
+        )
+    }
+
+    @Test
     fun aKidGetsOnlyTheEntriesStandingForWhatItMayPlay() = runBlocking {
         fill()
         val kid = synced.playlists(2, adult = false)
