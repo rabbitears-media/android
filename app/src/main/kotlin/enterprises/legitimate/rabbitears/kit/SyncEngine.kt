@@ -50,8 +50,10 @@ class SyncEngine(
     class Failure(message: String) : Exception(message)
 
     /**
-     * The server does not sync with this build: its ranges leave out this API version or the
-     * replica's schema. The replica stays readable; nothing is sent or read again by this engine.
+     * The server does not sync with this build: its ranges leave out the replica's schema or start
+     * past this API version. A server whose ranges end before this API version, one older than this
+     * build, still serves its replica; only its queue refuses this build's actions. The replica
+     * stays readable; nothing is sent or read again by this engine.
      */
     @Volatile
     var unsupported = false
@@ -356,13 +358,10 @@ class SyncEngine(
     }
 
     companion object {
-        private fun supports(ranges: SyncRanges, schema: Long): Boolean {
-            val api = numbers(BuildConfig.API_VERSION)
-            return ranges.schemaMin <= schema &&
+        private fun supports(ranges: SyncRanges, schema: Long): Boolean =
+            ranges.schemaMin <= schema &&
                 schema <= ranges.schemaMax &&
-                compare(api, numbers(ranges.apiMin)) >= 0 &&
-                compare(numbers(ranges.apiMax), api) >= 0
-        }
+                compare(numbers(BuildConfig.API_VERSION), numbers(ranges.apiMin)) >= 0
 
         private fun numbers(version: String) =
             version.split(".").map { part -> part.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }

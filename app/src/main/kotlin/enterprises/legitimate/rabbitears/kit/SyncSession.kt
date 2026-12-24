@@ -1,6 +1,7 @@
 package enterprises.legitimate.rabbitears.kit
 
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -32,11 +33,12 @@ private constructor(
      * snapshot updates it.
      */
     val outdated: Boolean,
+    /** Whether the user was told the server does not sync with this build. */
+    private val told: AtomicBoolean,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var following: Job? = null
     private var followers = 0
-    private var toldUnsupported = false
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { replica.changes.collect(live::changed) }
@@ -102,16 +104,22 @@ private constructor(
     }
 
     private fun check() {
-        if (!engine.unsupported || toldUnsupported) return
-        toldUnsupported = true
-        live.notice =
-            if (engine.serverOlder) "Update the Rabbit Ears server to keep this device in sync."
-            else "Update Rabbit Ears to keep this device in sync."
+        if (engine.unsupported) tell(engine, live, told)
     }
 
     private class Unsent : Exception("Actions wait unsent.")
 
     companion object {
+        /**
+         * Says which side to update, the server when it is the older, unless [told] says it was.
+         */
+        private fun tell(engine: SyncEngine, live: LiveFeed, told: AtomicBoolean) {
+            if (!told.compareAndSet(false, true)) return
+            live.notice =
+                if (engine.serverOlder) "Update the Rabbit Ears server to keep this device in sync."
+                else "Update Rabbit Ears to keep this device in sync."
+        }
+
         /** The longest a sign-out waits for the queue to reach the server, in milliseconds. */
         const val LAST_FLUSH = 3_000L
 
@@ -163,6 +171,7 @@ private constructor(
             // The engine the queue wakes after a flush, set once both exist.
             var woken: SyncEngine? = null
             var refused = false
+            val told = AtomicBoolean()
             val queue =
                 ActionQueue(
                     replica,
@@ -191,8 +200,16 @@ private constructor(
                                 ActionQueue.Flush.Offline -> throw Unsent()
                                 // Once, so the pull reads the ranges that say why; ranges that
                                 // still take this build would only meet the same actions again.
-                                ActionQueue.Flush.Unsupported ->
-                                    if (refused) throw Unsent() else refused = true
+                                ActionQueue.Flush.Unsupported -> {
+                                    if (!refused) refused = true
+                                    else {
+                                        // A server older than this build serves its replica but
+                                        // replays none of its actions. Told once the pull between
+                                        // has read the ranges that say which side is older.
+                                        woken?.let { tell(it, live, told) }
+                                        throw Unsent()
+                                    }
+                                }
                             }
                     },
                     // Signing out ends the loop it runs in, which must not cut it short. A loop its
@@ -203,7 +220,7 @@ private constructor(
                     },
                 )
             woken = engine
-            return SyncSession(replica, queue, engine, live, outdated)
+            return SyncSession(replica, queue, engine, live, outdated, told)
         }
     }
 }

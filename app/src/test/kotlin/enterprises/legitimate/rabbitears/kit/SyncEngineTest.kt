@@ -375,11 +375,6 @@ class SyncEngineTest {
                     tables = listOf(movie(3, "Dish")),
                     ranges = SyncFixture.ranges("99.0.0", "100.0.0"),
                 ),
-                SyncFixture.diff(
-                    8,
-                    tables = listOf(movie(3, "Dish")),
-                    ranges = SyncFixture.ranges("0.9.0", "0.20.10"),
-                ),
             )
         for (answer in excluded) {
             adopt(version = 5, titles = listOf("Antenna"))
@@ -397,6 +392,27 @@ class SyncEngineTest {
             assertEquals(listOf("5 nil"), state())
         }
         assertEquals("nothing is flushed once unsupported", excluded.size, flushes.get())
+    }
+
+    @Test
+    fun aServerOlderThanThisBuildStillSyncs() = runBlocking {
+        adopt(version = 5, titles = listOf("Antenna"))
+        changes {
+            200 to
+                SyncFixture.diff(
+                    8,
+                    tables = listOf(movie(3, "Dish")),
+                    ranges = SyncFixture.ranges("0.9.0", "0.20.10"),
+                )
+        }
+        val engine = engine()
+
+        engine.catchUp()
+
+        assertFalse(engine.unsupported)
+        assertTrue(engine.serverOlder)
+        assertEquals(listOf("1", "3"), rows("SELECT id FROM item ORDER BY id"))
+        assertEquals(listOf("8 nil"), state())
     }
 
     @Test
