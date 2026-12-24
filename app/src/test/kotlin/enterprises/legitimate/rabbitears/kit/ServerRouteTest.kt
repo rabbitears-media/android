@@ -26,6 +26,7 @@ class ServerRouteTest {
 
     /** Health at each origin answers with that server id; any other origin refuses. */
     private fun answering(vararg at: Pair<String, String>) {
+        server.type = { "application/json" }
         server.respond = { request ->
             val origin = request.url.toString().substringBefore("/api/")
             synchronized(asked) { asked += "${request.method} ${request.url}" }
@@ -161,6 +162,27 @@ class ServerRouteTest {
     }
 
     @Test
+    fun aServerThatAnsweredThenStoppedIsLookedForAtOnce() = runBlocking {
+        route()
+        found = listOf(FoundServer("Den", new, id))
+        answering("https://192.168.1.20:8477" to id, "https://192.168.1.31:8477" to id)
+        server.error("GET /me", 404, "not_found")
+        assertTrue(runCatching { me().call { auth.getMe() } }.isFailure)
+        assertEquals(1, healthChecks())
+
+        answering("https://192.168.1.31:8477" to id)
+        server.on("GET /me", body = Json.me())
+        assertEquals("Helga", me().call { auth.getMe() }.account.name)
+        assertEquals(
+            "no answer asks Health again within 15 seconds",
+            "GET https://192.168.1.20:8477/api/v2/health",
+            asked.filter { "/health" in it }[1],
+        )
+        assertEquals(1, browses.get())
+        assertEquals(new, ServerRoute.current?.at)
+    }
+
+    @Test
     fun aCallItsCallerCancelledIsNeitherCheckedNorLookedFor() {
         route()
         found = listOf(FoundServer("Den", new, id))
@@ -194,7 +216,9 @@ class ServerRouteTest {
                 throw SSLHandshakeException("certificate expired")
             },
             Stranger("another key") {
-                throw SSLHandshakeException("pin").apply { initCause(PinMismatch(it.url.host, 443)) }
+                throw SSLHandshakeException("pin").apply {
+                    initCause(PinMismatch(it.url.host, 443))
+                }
             },
             Stranger("no answer in time") { throw SocketTimeoutException("timeout") },
             Stranger("nothing at all") { throw ConnectException("Connection refused") },
@@ -238,7 +262,7 @@ class ServerRouteTest {
         found = listOf(FoundServer("Den", new, id))
         replacedBy(strangers.first())
         val error = runCatching { me(public).call { profiles.lockDevice() } }.exceptionOrNull()
-        assertTrue("$error", error is ServerLost)
+        assertTrue("$error", error is NotResent)
         assertEquals(new, ServerRoute.current?.at)
         assertEquals(
             listOf("POST https://media.example.com/api/v2/me/lock"),

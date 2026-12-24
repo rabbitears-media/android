@@ -63,6 +63,8 @@ class ServerRoute(
     private val proving = Any()
     /** By origin: whether its Health last answered [serverId], and when it was asked. */
     private val verdicts = mutableMapOf<ServerEndpoint, Pair<Boolean, Long>>()
+    /** Counts Health checks, so a caller knows whether one ran while it waited. */
+    private var checks = 0L
 
     /**
      * Sends a request addressed to [key] to [origin]. What comes back is the server's when it is a
@@ -70,7 +72,8 @@ class ServerRoute(
      * always its own. Anything else means the server is lost there: rediscovery looks for it, and
      * the request is sent once more where it was found when it surely never reached a server or is
      * a read. A write that something else answered is never sent again, since that may have passed
-     * it on, and fails as [ServerLost], as every request does when the server is found nowhere.
+     * it on, and fails as [NotResent]; every request fails as [ServerLost] when the server is found
+     * nowhere.
      */
     fun send(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -84,17 +87,23 @@ class ServerRoute(
                 usable(response, request) ||
                     request.cacheControl.onlyIfCached ||
                     chain.call().isCanceled() ||
-                    proves(was) != false
+                    proves(was, answered = true) != false
             )
                 return response
             response.close()
         } catch (e: IOException) {
-            if (chain.call().isCanceled() || proves(was) != false || !rediscover(tried)) throw e
+            if (
+                chain.call().isCanceled() ||
+                    proves(was, answered = false) != false ||
+                    !rediscover(tried)
+            )
+                throw e
             // A timeout may come after the server took the request, which a write must not repeat.
             if (!request.repeatable && timedOut(e)) throw e
             return chain.proceed(toward(request, at))
         }
-        if (!rediscover(tried) || !request.repeatable) throw ServerLost(sent.url.host)
+        if (!rediscover(tried)) throw ServerLost(sent.url.host)
+        if (!request.repeatable) throw NotResent(sent.url.host)
         return chain.proceed(toward(request, at))
     }
 
@@ -103,22 +112,24 @@ class ServerRoute(
 
     /**
      * Whether Health at [at]'s origin answers [serverId], with the trust requests there get. A
-     * verdict stands for [VERDICT_MS], and a check under way is waited for. Null, unasked, without
-     * the server's id and pin or outside a session, which has [rediscovery].
+     * verdict stands for [VERDICT_MS], and a check under way is waited for; but a call not
+     * [answered] at all asks again after a proof, as a server that answered may since have moved.
+     * Null, unasked, without the server's id and pin or outside a session, which has [rediscovery].
      */
-    private fun proves(at: ServerEndpoint): Boolean? {
+    private fun proves(at: ServerEndpoint, answered: Boolean): Boolean? {
         val rediscovery = rediscovery ?: return null
         val id = serverId ?: return null
         val pin = pin ?: return null
         val where = if (pinnedAt(at)) at.tls else at
+        val before = checks
         synchronized(proving) {
             verdicts[where]?.let { (proved, asked) ->
-                if (clock() - asked < VERDICT_MS) return proved
+                val joined = checks != before
+                if (clock() - asked < VERDICT_MS && (answered || !proved || joined)) return proved
             }
-            val proved = runBlocking {
-                rediscovery.proves(where, id, pin.takeIf { pinnedAt(at) })
-            }
+            val proved = runBlocking { rediscovery.proves(where, id, pin.takeIf { pinnedAt(at) }) }
             verdicts[where] = proved to clock()
+            checks++
             return proved
         }
     }
@@ -190,8 +201,8 @@ class ServerRoute(
 
         /**
          * Whether [response] is one the caller can use: a 2xx whose Content-Type, when it names
-         * one, is one [request]'s Accept, when it has one, takes. A proxy's or captive portal's page
-         * is not.
+         * one, is one [request]'s Accept, when it has one, takes. A proxy's or captive portal's
+         * page is not.
          */
         fun usable(response: Response, request: Request): Boolean {
             if (!response.isSuccessful) return false
@@ -214,9 +225,16 @@ class ServerRoute(
 
 /**
  * The server is not at [host], where something else answered or nothing did, and was not found
- * elsewhere; or a write something else answered, which is not sent again.
+ * elsewhere.
  */
 class ServerLost(host: String) : IOException("$host does not answer as the server")
+
+/**
+ * A write something other than the server answered at [host], held back although the server was
+ * found elsewhere, where the next request goes: the server is reachable.
+ */
+class NotResent(host: String) :
+    IOException("$host answered as something other than the server, which is elsewhere")
 
 /** Starts a browse of the local network and reports each server found until the stop it returns. */
 fun interface Browser {

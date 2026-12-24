@@ -46,7 +46,7 @@ class Api(
     private val onLocked: () -> Unit = {},
     /**
      * Told when a call finds no server: an IOException, which [ServerRoute] also makes of an answer
-     * that is not the server's; never the server's own answer of any status.
+     * that is not the server's; never the server's own answer of any status, nor [NotResent].
      */
     private val onUnreachable: () -> Unit = {},
 ) {
@@ -124,7 +124,7 @@ class Api(
             withContext(Dispatchers.IO) { block() }
                 .also { if (token != null) ClientErrors.shared?.send(this) }
         } catch (e: Exception) {
-            if (e is IOException) onUnreachable()
+            if (e is IOException && e !is NotResent) onUnreachable()
             if (ApiError.from(e)?.code == "device_locked") onLocked()
             if (token != null && ClientErrors.undecoded(e)) ClientErrors.shared?.report(e)
             throw e

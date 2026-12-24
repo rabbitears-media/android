@@ -91,12 +91,14 @@ class FakeServer(base: OkHttpClient = OkHttpClient()) {
                     }
                     val (status, text) =
                         respond(request) ?: routes[route] ?: error("no fake answer for $route")
+                    val type = type(request)
                     Response.Builder()
                         .request(request)
                         .protocol(Protocol.HTTP_1_1)
                         .code(status)
                         .message("fake")
-                        .body(text.toResponseBody(type(request).toMediaType()))
+                        .header("Content-Type", type)
+                        .body(text.toResponseBody(type.toMediaType()))
                         .build()
                 },
             )

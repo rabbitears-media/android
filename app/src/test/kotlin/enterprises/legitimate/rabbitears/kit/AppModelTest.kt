@@ -837,12 +837,35 @@ class AppModelTest {
     @Test
     fun aPublicAddressThatIsNotTheServerWithTheServerLocallyStaysOnline() = runBlocking {
         val den =
-            FoundServer("Den", ServerEndpoint("http://192.168.1.31:8477"), PinnedTrustTest.SERVER_ID)
+            FoundServer(
+                "Den",
+                ServerEndpoint("http://192.168.1.31:8477"),
+                PinnedTrustTest.SERVER_ID,
+            )
         val app = signedInPublicly(lan = listOf(den))
         publicTunnelDown()
         app.api!!.call { libraries.listLibraries(limit = 1, offset = 0) }
         assertFalse(app.offline)
         assertEquals(den.endpoint, ServerRoute.current?.at)
+    }
+
+    @Test
+    fun aWriteHeldBackFromTheServerFoundLocallyIsNotOffline() = runBlocking {
+        val den =
+            FoundServer(
+                "Den",
+                ServerEndpoint("http://192.168.1.31:8477"),
+                PinnedTrustTest.SERVER_ID,
+            )
+        val app = signedInPublicly(lan = listOf(den))
+        publicTunnelDown()
+        val error = runCatching { app.api!!.call { profiles.lockDevice() } }.exceptionOrNull()
+        assertTrue("$error", error is NotResent)
+        assertFalse(app.offline)
+        assertEquals(den.endpoint, ServerRoute.current?.at)
+        // The public address answers only 530s, so an answer is the local server's.
+        app.api!!.call { libraries.listLibraries(limit = 1, offset = 0) }
+        assertFalse(app.offline)
     }
 
     @Test
