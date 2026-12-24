@@ -87,7 +87,7 @@ import enterprises.legitimate.rabbitears.kit.isSmart
 import enterprises.legitimate.rabbitears.kit.label
 import enterprises.legitimate.rabbitears.kit.playSpan
 import enterprises.legitimate.rabbitears.kit.sharedBy
-import enterprises.legitimate.rabbitears.kit.status
+import enterprises.legitimate.rabbitears.kit.step
 import enterprises.legitimate.rabbitears.kit.title
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.launch
@@ -127,6 +127,7 @@ fun PlaylistTile(p: Playlist, modifier: Modifier = Modifier) {
                 Modifier.fillMaxWidth().aspectRatio(Aspect.SQUARE).clip(MaterialTheme.shapes.small),
                 PlaceholderKind.Playlist,
             ) {
+                nav.playlists.steps[p.id]?.let { StatusDot(it) }
                 StatusBadges(
                     isDownloaded(DownloadTarget(playlistId = p.id)),
                     shared = p.isShared,
@@ -938,13 +939,13 @@ fun MediaRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val progress = held?.progress()
-                val status = held?.status()
+                val step = held?.step()
                 // Over the art, as wide as the art: the bar alone would fill the row.
-                if (progress == null && status == null) art()
+                if (progress == null && (step == null || step.watched)) art()
                 else
                     Box(Modifier.width(IntrinsicSize.Min).clip(TvCorner)) {
                         art()
-                        status?.let { StatusDot(it, inset = 2.dp, size = 12.dp) }
+                        step?.let { StatusDot(it, inset = 2.dp, size = 12.dp) }
                         progress?.let { TileBar(it) }
                     }
                 Column(Modifier.weight(1f)) {

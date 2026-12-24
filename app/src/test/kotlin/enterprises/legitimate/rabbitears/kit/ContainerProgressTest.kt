@@ -265,23 +265,25 @@ class ContainerProgressTest {
     fun theRowsAreWatchedByTheProfilesStateAndAVideoByItsOwnFlag() = runBlocking {
         val titled = model.rows(Container.OfPlaylist(uid(60)))!!
         val items = titled.mapNotNull { it.item }
-        assertEquals(
-            WatchStatus.Unwatched,
-            rowsStatus(titled, Catalog(items, emptyList())),
-        )
+        assertEquals(WatchStep.UNWATCHED, rowsStep(titled, Catalog(items, emptyList())))
         assertEquals(
             "one started, none watched",
-            WatchStatus.Partial,
-            rowsStatus(titled, Catalog(items, listOf(state(11, 600_000, false)))),
+            WatchStep(5),
+            rowsStep(titled, Catalog(items, listOf(state(11, 600_000, false)))),
         )
         assertEquals(
-            WatchStatus.Watched,
-            rowsStatus(
+            "1 of 3",
+            WatchStep(35),
+            rowsStep(titled, Catalog(items, listOf(state(10, 0, true)))),
+        )
+        assertEquals(
+            WatchStep.WATCHED,
+            rowsStep(
                 titled,
                 Catalog(items, listOf(10, 11, 12).map { state(it, 0, true) }),
             ),
         )
-        assertEquals(WatchStatus.Watched, rowsStatus(emptyList(), Catalog(items, emptyList())))
+        assertEquals(WatchStep.WATCHED, rowsStep(emptyList(), Catalog(items, emptyList())))
     }
 
     private fun entry(json: String) =

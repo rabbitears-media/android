@@ -71,7 +71,7 @@ import enterprises.legitimate.rabbitears.kit.channelParts
 import enterprises.legitimate.rabbitears.kit.channelTarget
 import enterprises.legitimate.rabbitears.kit.formatLine
 import enterprises.legitimate.rabbitears.kit.resumeProgress
-import enterprises.legitimate.rabbitears.kit.status
+import enterprises.legitimate.rabbitears.kit.step
 import enterprises.legitimate.rabbitears.kit.watching
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import enterprises.legitimate.rabbitears.ui.theme.PillShape
@@ -258,7 +258,7 @@ fun YouTubeTab() {
                                     Modifier.matchParentSize().clip(CircleShape),
                                     PlaceholderKind.Channel,
                                 )
-                                model.statuses[channel.id]?.let { StatusDot(it) }
+                                model.steps[channel.id]?.let { StatusDot(it) }
                                 StatusBadges(isDownloaded(channel.id))
                             }
                             TileText(
@@ -347,7 +347,7 @@ private fun VideoTile(
                 Modifier.fillMaxWidth().aspectRatio(Aspect.WIDE).clip(MaterialTheme.shapes.small),
                 PlaceholderKind.Video,
             ) {
-                StatusDot(video.status())
+                StatusDot(video.step())
                 progress?.let { TileBar(it) }
                 StatusBadges(
                     isDownloaded(video.id),
@@ -453,7 +453,7 @@ fun ChannelScreen(id: String) {
                             }
                         },
                     watched = {
-                        WatchedButton(d.status) {
+                        WatchedButton(d.step) {
                             scope.launch { if (model.setWatched(channel.id, it)) version++ }
                         }
                     },
@@ -556,7 +556,7 @@ fun VideoScreen(id: String) {
                                 }
                             },
                             watched = {
-                                WatchedButton(v.status()) {
+                                WatchedButton(v.step()) {
                                     scope.launch { if (model.setWatched(v, it)) version++ }
                                 }
                             },

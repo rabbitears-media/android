@@ -356,7 +356,7 @@ private fun Overview(item: Item) {
 private fun WatchedAction(item: Item) {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
-    WatchedButton(nav.catalog.catalog.status(item)) {
+    WatchedButton(nav.catalog.catalog.step(item)) {
         scope.launch { nav.catalog.setWatched(it, item) }
     }
 }
@@ -871,7 +871,7 @@ private fun EpisodeRow(item: Item, current: Boolean, wide: Boolean, replace: Boo
                     .clip(MaterialTheme.shapes.small),
                 placeholderKind(item.kind),
             ) {
-                StatusDot(c.status(item))
+                StatusDot(c.step(item))
                 c.progress(item.id)?.let { TileBar(it) }
                 StatusBadges(
                     isDownloaded(item.id),

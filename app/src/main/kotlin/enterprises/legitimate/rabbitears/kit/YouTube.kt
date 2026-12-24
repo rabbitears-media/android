@@ -15,8 +15,8 @@ import java.time.temporal.ChronoUnit
 
 /** Channel: the header and every video newest first. */
 data class ChannelDetail(val channel: YouTubeChannel, val videos: List<YouTubeVideo>) {
-    val status
-        get() = videos.status()
+    val step
+        get() = videos.step()
 }
 
 enum class VideoSort(val label: String, val api: YouTubeVideoSort) {
@@ -46,8 +46,8 @@ class YouTubeModel(
     var channels by mutableStateOf<List<YouTubeChannel>?>(null)
         private set
 
-    /** Each channel's status, by id; one with no video is absent. */
-    var statuses by mutableStateOf<Map<String, WatchStatus>>(emptyMap())
+    /** Each channel's watch step, by id; one with no video the profile browses is absent. */
+    var steps by mutableStateOf<Map<String, WatchStep>>(emptyMap())
         private set
 
     var error by mutableStateOf<String?>(null)
@@ -90,11 +90,11 @@ class YouTubeModel(
     suspend fun loadChannels(sort: ChannelSort = ChannelSort.Title, reversed: Boolean = false) {
         read { db, me ->
             YouTubeRows.channels(db, me, sort = sort.api, reversed = reversed) to
-                YouTubeRows.statuses(db, me)
+                YouTubeRows.steps(db, me)
         }
-            ?.let { (found, status) ->
+            ?.let { (found, step) ->
                 channels = found
-                statuses = status
+                steps = step
             }
     }
 
@@ -216,10 +216,11 @@ fun channelTarget(videos: List<YouTubeVideo>): YouTubeVideo? {
     return newest.firstOrNull { it.positionMs > 0 && !it.watched } ?: newest.firstOrNull()
 }
 
-fun List<YouTubeVideo>.status() =
-    watchStatus(size, count { it.watched }, count { !it.watched && it.positionMs > 0 })
+/** Videos as a container: their watched share, started by any with a position. */
+fun List<YouTubeVideo>.step() =
+    WatchStep.container(size, count { it.watched }, any { it.positionMs > 0 })
 
-fun YouTubeVideo.status() = listOf(this).status()
+fun YouTubeVideo.step() = WatchStep.title(watched, positionMs, durationMs)
 
 /** When a video came out: `today`, `3 days ago`, `last month`. */
 fun Format.published(day: LocalDate, today: LocalDate = LocalDate.now()): String {

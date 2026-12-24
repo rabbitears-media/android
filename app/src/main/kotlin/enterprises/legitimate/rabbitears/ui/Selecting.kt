@@ -30,7 +30,7 @@ import enterprises.legitimate.rabbitears.R
 import enterprises.legitimate.rabbitears.api.models.Audience
 import enterprises.legitimate.rabbitears.kit.SelectKind
 import enterprises.legitimate.rabbitears.kit.Selection
-import enterprises.legitimate.rabbitears.kit.WatchStatus
+import enterprises.legitimate.rabbitears.kit.WatchStep
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import enterprises.legitimate.rabbitears.ui.theme.PanelShape
 import kotlinx.coroutines.launch
@@ -144,13 +144,13 @@ fun SelectionBar(
                 if (kind.watches) {
                     MenuAction(
                         "Mark as watched",
-                        leading = { StatusGlyph(WatchStatus.Watched, 20.dp) },
+                        leading = { StatusGlyph(WatchStep.WATCHED, 20.dp) },
                     ) {
                         watched(true)
                     }
                     MenuAction(
                         "Mark as unwatched",
-                        leading = { StatusGlyph(WatchStatus.Unwatched, 20.dp) },
+                        leading = { StatusGlyph(WatchStep.UNWATCHED, 20.dp) },
                     ) {
                         watched(false)
                     }

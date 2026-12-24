@@ -77,15 +77,15 @@ class CollectionsTest {
     }
 
     @Test
-    fun eachCollectionHasTheStatusOfItsMovies() = runBlocking {
+    fun eachCollectionHasTheStepOfItsMovies() = runBlocking {
         assertEquals(
             mapOf(
-                uid(6) to WatchStatus.Partial,
-                uid(7) to WatchStatus.Partial,
-                uid(8) to WatchStatus.Unwatched,
-                uid(5) to WatchStatus.Unwatched,
+                uid(6) to WatchStep(35),
+                uid(7) to WatchStep(5),
+                uid(8) to WatchStep.UNWATCHED,
+                uid(5) to WatchStep.UNWATCHED,
             ),
-            model.statuses,
+            model.steps,
         )
     }
 

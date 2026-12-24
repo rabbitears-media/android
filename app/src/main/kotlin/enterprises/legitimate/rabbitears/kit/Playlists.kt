@@ -226,6 +226,10 @@ class PlaylistsModel(
     var playlists by mutableStateOf<List<Playlist>>(emptyList())
         private set
 
+    /** Each listed playlist's watch step, by id; a music one, or one with no title, is absent. */
+    var steps by mutableStateOf<Map<String, WatchStep>>(emptyMap())
+        private set
+
     var loaded by mutableStateOf(false)
         private set
 
@@ -484,7 +488,10 @@ class PlaylistsModel(
     }
 
     private suspend fun reload() {
-        playlists = replica.read { PlaylistRows.playlists(it, me) }
+        val (found, step) =
+            replica.read { PlaylistRows.playlists(it, me) to PlaylistRows.steps(it, me) }
+        playlists = found
+        steps = step
     }
 
     /**

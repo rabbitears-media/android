@@ -300,23 +300,31 @@ class YouTubeTest {
     }
 
     @Test
-    fun aChannelHasTheStatusOfItsVideos() = runBlocking {
+    fun aChannelHasTheStepOfItsVideos() = runBlocking {
         val model = model(library())
         model.loadChannels()
         assertEquals(
             "Empty has none; the others hold watched, in progress or untouched videos",
-            mapOf(
-                uid(60) to WatchStatus.Partial,
-                uid(61) to WatchStatus.Partial,
-                uid(63) to WatchStatus.Unwatched,
-            ),
-            model.statuses,
+            mapOf(uid(60) to WatchStep(35), uid(61) to WatchStep(5), uid(63) to WatchStep.UNWATCHED),
+            model.steps,
         )
         val detail = model.channel(uid(60))!!
-        assertEquals(WatchStatus.Partial, detail.status)
-        assertEquals(WatchStatus.Partial, detail.videos.first { it.id == uid(70) }.status())
-        assertEquals(WatchStatus.Watched, detail.videos.first { it.id == uid(71) }.status())
-        assertEquals(WatchStatus.Unwatched, detail.videos.first { it.id == uid(72) }.status())
+        assertEquals("1 of 3", WatchStep(35), detail.step)
+        assertEquals("a minute of 42", WatchStep(5), detail.videos.first { it.id == uid(70) }.step())
+        assertEquals(WatchStep.WATCHED, detail.videos.first { it.id == uid(71) }.step())
+        assertEquals(WatchStep.UNWATCHED, detail.videos.first { it.id == uid(72) }.step())
+    }
+
+    @Test
+    fun aChannelsStepCountsOnlyTheVideosTheProfileBrowses() = runBlocking {
+        val replica = library { db ->
+            db.video(75, "Wind-up", channel = 61, published = "2026-11-13T00:00:00Z")
+            db.watch(75, 3, watched = true)
+            db.watch(70, 3, watched = true)
+        }
+        val kid = model(replica, profile = 3)
+        kid.loadChannels()
+        assertEquals("1 of 2; Workbench is not the kid's", mapOf(uid(61) to WatchStep(50)), kid.steps)
     }
 
     @Test

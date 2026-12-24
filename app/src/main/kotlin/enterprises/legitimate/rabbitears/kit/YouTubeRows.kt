@@ -82,19 +82,25 @@ object YouTubeRows {
             }
     }
 
-    /** The [watchStatus] of each channel's videos, by channel id. */
-    fun statuses(db: SQLiteConnection, profile: String): Map<String, WatchStatus> =
+    /** The [WatchStep] of each channel's videos the profile browses, by channel id. */
+    fun steps(db: SQLiteConnection, profile: String): Map<String, WatchStep> =
         db.rows(
                 "SELECT v.parent_id, COUNT(*), " +
                     "COALESCE(SUM(w.watched = 1), 0), " +
-                    "COALESCE(SUM(COALESCE(w.watched, 0) = 0 AND COALESCE(w.position_ms, 0) > 0), 0) " +
-                    "FROM item v LEFT JOIN watch_state w ON w.item_id = v.id AND w.account_id = ? " +
-                    "WHERE v.parent_id IN (SELECT id FROM item WHERE kind = 'channel') " +
+                    "COALESCE(MAX(w.position_ms > 0), 0) " +
+                    "FROM item v LEFT JOIN watch_state w ON w.item_id = v.id AND w.account_id = ?1 " +
+                    "WHERE v.kind = 'video' " +
+                    "AND v.parent_id IN (SELECT id FROM item WHERE kind = 'channel') " +
+                    "AND v.id IN (SELECT item_id FROM profile_item WHERE account_id = ?1) " +
                     "GROUP BY v.parent_id",
                 ReplicaRows.id(profile),
             ) {
                 Uid.text(it.getBlob(0)) to
-                    watchStatus(it.getLong(1).toInt(), it.getLong(2).toInt(), it.getLong(3).toInt())
+                    WatchStep.container(
+                        it.getLong(1).toInt(),
+                        it.getLong(2).toInt(),
+                        it.getLong(3) == 1L,
+                    )
             }
             .toMap()
 

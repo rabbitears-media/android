@@ -27,7 +27,8 @@ class LucideIconsTest {
         for (icon in icons) {
             val vector = ImageVector.vectorResource(null, res, icon.getInt(null))
             assertEquals(icon.name, 24f, vector.viewportWidth)
-            val paths = vector.root.paths()
+            // A pie's wedge, its last path, is a fill alone.
+            val paths = vector.root.paths().dropLast(if ("_pie_" in icon.name) 1 else 0)
             assertTrue(icon.name, paths.isNotEmpty())
             for (path in paths) {
                 assertTrue(icon.name, path.pathData.isNotEmpty())
@@ -40,15 +41,15 @@ class LucideIconsTest {
     }
 
     @Test
-    fun aMirroredIconFlipsLeftToRightAboutTheMiddle() {
+    fun aPieIsTheRingWithAFilledUnstrokedWedgeOfTheShareLeft() {
         val res = ApplicationProvider.getApplicationContext<Context>().resources
-        val vector =
-            ImageVector.vectorResource(null, res, R.drawable.ic_lucide_contrast_filled_mirrored)
-        val group = vector.root.filterIsInstance<VectorGroup>().single()
-        assertEquals(12f, group.pivotX)
-        assertEquals(-1f, group.scaleX)
-        assertEquals(1f, group.scaleY)
-        assertEquals(2, group.paths().size)
+        for (pie in listOf(R.drawable.ic_lucide_circle_pie_5, R.drawable.ic_lucide_circle_pie_95)) {
+            val (ring, wedge) = ImageVector.vectorResource(null, res, pie).root.paths()
+            assertTrue(ring.stroke != null)
+            assertNull(ring.fill)
+            assertTrue(wedge.fill != null)
+            assertNull(wedge.stroke)
+        }
     }
 
     private fun VectorGroup.paths(): List<VectorPath> = flatMap { node: VectorNode ->

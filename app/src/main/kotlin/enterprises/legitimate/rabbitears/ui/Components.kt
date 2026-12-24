@@ -664,7 +664,7 @@ fun PosterTile(
 ) {
     val held = Held.Title(item)
     val progress = held.progress()
-    val status = held.status()
+    val step = held.step()
     Hold(held, selection, onClick, modifier) { gesture ->
         Column(gesture.dimmedOffline(item.id)) {
             Art(
@@ -674,7 +674,7 @@ fun PosterTile(
                 kind,
             ) {
                 overlay()
-                status?.let { StatusDot(it) }
+                step?.let { StatusDot(it) }
                 progress?.let { TileBar(it) }
                 StatusBadges(
                     isDownloaded(item.id),
@@ -749,7 +749,7 @@ fun WideTile(
                 kind,
             ) {
                 if (plays != null && opens == null) PlayMark()
-                held.status()?.let { StatusDot(it) }
+                held.step()?.let { StatusDot(it) }
                 progress?.let { TileBar(it) }
                 StatusBadges(
                     isDownloaded(held.id),

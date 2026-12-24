@@ -127,15 +127,19 @@ class Catalog(
 
     fun isWatched(id: String) = watch[id]?.watched == true
 
-    /** A movie or episode by its own state, a show or season by its episodes'. */
-    fun status(item: Item): WatchStatus {
-        val titles =
-            if (item.kind == ItemKind.movie || item.kind == ItemKind.episode) listOf(item)
-            else episodes(item.id)
-        return watchStatus(
+    /** A movie or episode by its own state and runtime, a show or season by its episodes'. */
+    fun step(item: Item): WatchStep {
+        if (item.kind == ItemKind.movie || item.kind == ItemKind.episode)
+            return WatchStep.title(
+                isWatched(item.id),
+                watch[item.id]?.positionMs ?: 0,
+                durationMs(item.id),
+            )
+        val titles = episodes(item.id)
+        return WatchStep.container(
             titles.size,
             titles.count { isWatched(it.id) },
-            titles.count { !isWatched(it.id) && isInProgress(it.id) },
+            titles.any { isInProgress(it.id) },
         )
     }
 

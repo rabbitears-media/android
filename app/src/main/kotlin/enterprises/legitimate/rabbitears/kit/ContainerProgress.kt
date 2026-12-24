@@ -122,14 +122,14 @@ fun isCurrentEntry(place: Place?, entryId: String) =
     place != null && !place.complete && place.entryId == entryId
 
 /**
- * The watched status of a container's [rows]: a movie or episode by the profile's watch state in
- * [catalog], a video by its own flag; a container with no rows is watched.
+ * The watch step of a container's [rows], a title listed twice counted twice: a movie or episode by
+ * the profile's watch state in [catalog], a video by its own; a container with no rows is watched.
  */
-fun rowsStatus(rows: List<PlaylistPlayOrderItem>, catalog: Catalog): WatchStatus {
+fun rowsStep(rows: List<PlaylistPlayOrderItem>, catalog: Catalog): WatchStep {
     fun watched(row: PlaylistPlayOrderItem) = row.video?.watched ?: catalog.isWatched(row.itemId)
     fun started(row: PlaylistPlayOrderItem) =
-        !watched(row) && (row.video?.let { it.positionMs > 0 } ?: catalog.isInProgress(row.itemId))
-    return watchStatus(rows.size, rows.count(::watched), rows.count(::started))
+        row.video?.let { it.positionMs > 0 } ?: catalog.isInProgress(row.itemId)
+    return WatchStep.container(rows.size, rows.count(::watched), rows.any(::started))
 }
 
 /** A collection's movies as the rows of a play order. */

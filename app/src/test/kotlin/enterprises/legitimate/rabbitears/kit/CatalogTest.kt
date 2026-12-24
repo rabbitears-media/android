@@ -294,26 +294,37 @@ class CatalogTest {
         assertNull(c.resumeProgress(c.item("2")!!))
     }
 
-    @Test
-    fun aTitleIsPartialOnceItHasAPositionAndAContainerOnceAnyChildIsStarted() {
-        val c = catalog(Json.watch(1, position = 60_000L), Json.watch(3, watched = true))
-        assertEquals(WatchStatus.Partial, c.status(c.item("1")!!))
-        assertEquals(WatchStatus.Watched, c.status(c.item("3")!!))
-        assertEquals(WatchStatus.Unwatched, c.status(c.item("2")!!))
-        assertEquals(WatchStatus.Unwatched, c.status(c.item("10")!!))
+    private fun Catalog.step(id: String) = step(item(id)!!).percent
 
-        val one = catalog(Json.watch(102, position = 1_590_000))
-        assertEquals("in progress, none watched", WatchStatus.Partial, one.status(one.item("10")!!))
-        assertEquals(WatchStatus.Partial, one.status(one.item("11")!!))
-        assertEquals(WatchStatus.Unwatched, one.status(one.item("12")!!))
+    @Test
+    fun aTitlesStepIsItsPositionsShareOfItsRuntimeAndAContainersAnyStartedChildMakesFive() {
+        val c =
+            catalog(
+                Json.watch(1, position = 60_000L),
+                Json.watch(3, watched = true),
+                Json.watch(301, position = 60_000L),
+            )
+        assertEquals("a minute of 166", 5, c.step("1"))
+        assertEquals(100, c.step("3"))
+        assertEquals(0, c.step("2"))
+        assertEquals("no runtime", 5, c.step("301"))
+        assertEquals(0, c.step("11"))
+
+        val one =
+            catalog(Json.watch(1, position = 83 * 60_000L), Json.watch(102, position = 1_590_000))
+        assertEquals("half of 166 minutes", 50, one.step("1"))
+        assertEquals("half of 53 minutes", 50, one.step("102"))
+        assertEquals("in progress, none watched", 5, one.step("10"))
+        assertEquals(5, one.step("11"))
+        assertEquals(0, one.step("12"))
     }
 
     @Test
-    fun aContainerIsWatchedOnlyOnceEveryEpisodeUnderItIs() {
+    fun aContainersStepIsItsWatchedShareAndWatchedOnlyOnceEveryEpisodeUnderItIs() {
         val season = arrayOf(Json.watch(101, watched = true), Json.watch(102, watched = true))
         val c = catalog(*season)
-        assertEquals(WatchStatus.Watched, c.status(c.item("11")!!))
-        assertEquals("other seasons remain", WatchStatus.Partial, c.status(c.item("10")!!))
+        assertEquals(100, c.step("11"))
+        assertEquals("2 of 5", 40, c.step("10"))
         val all =
             catalog(
                 *season,
@@ -321,7 +332,7 @@ class CatalogTest {
                 Json.watch(202, watched = true),
                 Json.watch(301, watched = true),
             )
-        assertEquals(WatchStatus.Watched, all.status(all.item("10")!!))
+        assertEquals(100, all.step("10"))
     }
 
     @Test

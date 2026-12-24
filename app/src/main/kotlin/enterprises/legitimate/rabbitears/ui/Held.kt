@@ -19,9 +19,9 @@ import enterprises.legitimate.rabbitears.kit.GoTo
 import enterprises.legitimate.rabbitears.kit.MenuId
 import enterprises.legitimate.rabbitears.kit.Selection
 import enterprises.legitimate.rabbitears.kit.Subject
-import enterprises.legitimate.rabbitears.kit.WatchStatus
+import enterprises.legitimate.rabbitears.kit.WatchStep
 import enterprises.legitimate.rabbitears.kit.resumeProgress
-import enterprises.legitimate.rabbitears.kit.status
+import enterprises.legitimate.rabbitears.kit.step
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -60,12 +60,12 @@ sealed interface Held {
     class Artist(override val id: String, val name: String) : Held
 }
 
-/** The watched status its tile or row marks; null for what is not watched. */
+/** The watch step its tile or row marks; null for what is not watched. */
 @Composable
-fun Held.status(): WatchStatus? =
+fun Held.step(): WatchStep? =
     when (this) {
-        is Held.Title -> LocalNav.current.catalog.catalog.let { it.status(it.item(id) ?: item) }
-        is Held.Video -> video.status()
+        is Held.Title -> LocalNav.current.catalog.catalog.let { it.step(it.item(id) ?: item) }
+        is Held.Video -> video.step()
         is Held.Song,
         is Held.Album,
         is Held.Artist -> null
@@ -183,7 +183,7 @@ private fun TitleHold(
         HoldTop(
             subject,
             resuming = (start?.positionMs ?: 0) > 0,
-            watched = c.status(item) == WatchStatus.Watched,
+            watched = c.step(item).watched,
             starred = item.id in nav.favorites,
             close = dismiss,
             play = play ?: {},

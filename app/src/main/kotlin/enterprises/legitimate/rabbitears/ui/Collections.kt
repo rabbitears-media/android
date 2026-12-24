@@ -66,7 +66,7 @@ fun CollectionTile(c: Collection, modifier: Modifier = Modifier) {
                 Modifier.fillMaxWidth().aspectRatio(Aspect.POSTER).clip(MaterialTheme.shapes.small),
                 PlaceholderKind.Collection,
             ) {
-                nav.collections.statuses[c.id]?.let { StatusDot(it) }
+                nav.collections.steps[c.id]?.let { StatusDot(it) }
                 StatusBadges(isDownloaded(DownloadTarget(collectionId = c.id)))
             }
             TileText(c.name, c.caption)

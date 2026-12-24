@@ -17,8 +17,7 @@ import enterprises.legitimate.rabbitears.kit.MenuId
 import enterprises.legitimate.rabbitears.kit.Place
 import enterprises.legitimate.rabbitears.kit.PlaylistRun
 import enterprises.legitimate.rabbitears.kit.Subject
-import enterprises.legitimate.rabbitears.kit.WatchStatus
-import enterprises.legitimate.rabbitears.kit.rowsStatus
+import enterprises.legitimate.rabbitears.kit.rowsStep
 import kotlinx.coroutines.launch
 
 /**
@@ -68,7 +67,7 @@ suspend fun markRows(nav: Navigator, rows: List<PlaylistPlayOrderItem>, watched:
 fun RowsWatched(rows: List<PlaylistPlayOrderItem>, changed: () -> Unit) {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
-    WatchedButton(rowsStatus(rows, nav.catalog.catalog)) { watched ->
+    WatchedButton(rowsStep(rows, nav.catalog.catalog)) { watched ->
         scope.launch {
             markRows(nav, rows, watched)
             changed()
@@ -200,7 +199,7 @@ fun ContainerHoldMenu(
         HoldTop(
             subject,
             resuming = place?.resuming == true,
-            watched = rowsStatus(rows, nav.catalog.catalog) == WatchStatus.Watched,
+            watched = rowsStep(rows, nav.catalog.catalog).watched,
             starred = container.id in nav.favorites,
             close = dismiss,
             play = { scope.launch { play() } },

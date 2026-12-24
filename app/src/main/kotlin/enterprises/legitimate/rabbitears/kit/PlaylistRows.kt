@@ -108,6 +108,31 @@ internal object PlaylistRows {
             "p.id IN (SELECT playlist_id FROM profile_playlist WHERE account_id = ?1)",
         )
 
+    /**
+     * The [WatchStep] of each playlist profile_playlist lists for the profile but a music one, by
+     * id: its play order's rows the profile may see, a title listed twice counted twice. One with
+     * no such row is absent.
+     */
+    fun steps(db: SQLiteConnection, profile: ByteArray): Map<String, WatchStep> =
+        db.rows(
+                "SELECT r.playlist_id, COUNT(*), COALESCE(SUM(w.watched = 1), 0), " +
+                    "COALESCE(MAX(w.position_ms > 0), 0) FROM $ROW r " +
+                    "LEFT JOIN watch_state w ON w.account_id = ?1 AND w.item_id = r.item_id " +
+                    "WHERE ${seen("r.item_id")} AND r.playlist_id IN (SELECT p.id FROM playlist p " +
+                    "WHERE p.kind <> 'music' " +
+                    "AND p.id IN (SELECT playlist_id FROM profile_playlist WHERE account_id = ?1)) " +
+                    "GROUP BY r.playlist_id",
+                profile,
+            ) {
+                Uid.text(it.getBlob(0)) to
+                    WatchStep.container(
+                        it.getLong(1).toInt(),
+                        it.getLong(2).toInt(),
+                        it.getLong(3) == 1L,
+                    )
+            }
+            .toMap()
+
     /** One playlist the profile may open, as getPlaylist answers; null when it may not. */
     fun playlist(db: SQLiteConnection, profile: ByteArray, id: ByteArray): Playlist? =
         playlists(db, profile, id, "p.id = ?2 AND ${opens("?1")}").firstOrNull()

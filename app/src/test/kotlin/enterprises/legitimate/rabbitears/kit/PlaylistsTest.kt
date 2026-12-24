@@ -58,6 +58,41 @@ class PlaylistsTest {
 
     @After fun tearDown() = runBlocking { synced.remove() }
 
+    @Test
+    fun aVideoPlaylistsStepCountsTheRowsTheProfileMaySeeAndAMusicOneHasNone() = runBlocking {
+        val replica = SyncedReplica.open { db ->
+            db.account(1, "Avery")
+            db.account(2, "Kit", kind = "kid", movies = "PG")
+            db.item(20, "movie", "Seen", rating = "PG")
+            db.item(21, "movie", "Started", rating = "PG")
+            db.item(22, "movie", "Fresh", rating = "PG")
+            db.item(23, "movie", "Grown", rating = "R")
+            db.playlist(3, "Sunday drive", kind = "music")
+            db.playlist(4, "Movie night")
+            db.playlist(5, "Untouched")
+            db.share(4, 2, "read")
+            db.entry(30, 3, item = 20, rank = "a")
+            for ((n, movie) in listOf(20, 21, 22, 23).withIndex())
+                db.entry(40 + n, 4, item = movie, rank = "a$n")
+            db.entry(50, 5, item = 22, rank = "a")
+            db.watch(20, 1, watched = true)
+            db.watch(21, 1, position = 60_000)
+            db.watch(20, 2, watched = true)
+        }
+        try {
+            val avery = replica.playlists().also { it.load() }
+            assertEquals(
+                "1 of 4; a music playlist has none",
+                mapOf(uid(4) to WatchStep(25), uid(5) to WatchStep.UNWATCHED),
+                avery.steps,
+            )
+            val kit = replica.playlists(2, adult = false).also { it.load() }
+            assertEquals("1 of the 3 a kid may see", mapOf(uid(4) to WatchStep(35)), kit.steps)
+        } finally {
+            replica.remove()
+        }
+    }
+
     private val path = "/profiles/${uid(1)}/playlists"
 
     @Test
