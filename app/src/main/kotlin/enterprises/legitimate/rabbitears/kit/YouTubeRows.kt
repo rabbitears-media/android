@@ -42,8 +42,8 @@ object YouTubeRows {
         return db.rows(
                 "SELECT c.id, c.library_id, c.parsed_title, c.added_at, c.audience, c.shown_audience, " +
                     "${ReplicaRows.art("poster_url", "c.id", "?1")} AS poster_url, " +
-                    "(SELECT m.overview FROM item_shown m WHERE m.item_id = c.id) AS overview, " +
-                    "(SELECT m.external_id FROM item_shown m WHERE m.item_id = c.id) AS external_id, " +
+                    "(SELECT m.overview FROM shown_metadata m WHERE m.item_id = c.id) AS overview, " +
+                    "(SELECT m.external_id FROM shown_metadata m WHERE m.item_id = c.id) AS external_id, " +
                     "(SELECT COUNT(*) FROM item v WHERE v.parent_id = c.id) AS video_count, " +
                     "(SELECT COUNT(*) FROM item v WHERE v.parent_id = c.id AND NOT EXISTS (SELECT 1 FROM watch_state w " +
                     "WHERE w.item_id = v.id AND w.account_id = ?1 AND w.watched = 1)) AS unwatched_count, " +
@@ -148,8 +148,8 @@ object YouTubeRows {
                     "SELECT v.id, v.library_id, v.parent_id, c.parsed_title AS channel_title, v.parsed_title, " +
                         "v.added_at, ${ReplicaRows.art("poster_url", "v.id", "?1")} AS poster_url, " +
                         "${ReplicaRows.art("poster_url", "c.id", "?1")} AS channel_poster_url, " +
-                        "(SELECT ms.overview FROM item_shown ms WHERE ms.item_id = v.id) AS overview, " +
-                        "(SELECT ms.external_id FROM item_shown ms WHERE ms.item_id = v.id) AS external_id, " +
+                        "(SELECT ms.overview FROM shown_metadata ms WHERE ms.item_id = v.id) AS overview, " +
+                        "(SELECT ms.external_id FROM shown_metadata ms WHERE ms.item_id = v.id) AS external_id, " +
                         "m.published_at, (SELECT f.duration_ms FROM ${ReplicaRows.ITEM_FILE} x JOIN media_file f " +
                         "ON f.id = x.media_file_id WHERE x.item_id = v.id ORDER BY f.id LIMIT 1) AS dur, " +
                         "(SELECT t.height FROM ${ReplicaRows.ITEM_FILE} x JOIN track t ON t.media_file_id = x.media_file_id " +

@@ -7,7 +7,7 @@ import java.util.UUID
 /**
  * Snapshots and change pages shaped as the server's: a few tables of the v1 projection with their
  * real keys and declared types, ids BLOB, among them 2- and 3-part ones with text parts,
- * server_info's integer key, untyped columns and a reduced `item_shown`.
+ * server_info's integer key, untyped columns, a reduced `shown_metadata` and a view over it.
  */
 object SyncFixture {
     val schema =
@@ -31,11 +31,8 @@ object SyncFixture {
             PRIMARY KEY (profile_id, account_id));
         CREATE TABLE watch_state(account_id BLOB NOT NULL, item_id BLOB NOT NULL, position_ms INTEGER NOT NULL,
             watched INTEGER NOT NULL, changed_at INTEGER NOT NULL, PRIMARY KEY (account_id, item_id));
-        CREATE VIEW item_shown AS SELECT i.id AS item_id,
-            CASE WHEN s.metadata_mode = 'local' THEN l.title ELSE COALESCE(r.title, l.title) END AS title
-            FROM item i CROSS JOIN server_info s
-            LEFT JOIN item_metadata l ON l.item_id = i.id AND l.source = 'local'
-            LEFT JOIN item_metadata r ON r.item_id = i.id AND r.source = 'remote';
+        CREATE TABLE shown_metadata(item_id BLOB PRIMARY KEY, title TEXT);
+        CREATE VIEW item_shown AS SELECT item_id, title FROM shown_metadata;
         """
             .trimIndent() + "\n"
 

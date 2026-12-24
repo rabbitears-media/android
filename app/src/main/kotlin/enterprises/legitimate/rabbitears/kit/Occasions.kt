@@ -140,7 +140,7 @@ class OccasionsModel(
                 "AND om.id NOT IN (SELECT ox.item_id FROM occasion_exclusion ox " +
                 "WHERE ox.occasion_id = $occasion) " +
                 "AND (om.id IN (SELECT oa.item_id FROM occasion_item oa WHERE oa.occasion_id = $occasion) " +
-                "OR om.id IN (SELECT ik.item_id FROM item_keyword_shown ik JOIN occasion_keyword ok " +
+                "OR om.id IN (SELECT ik.item_id FROM shown_keyword ik JOIN occasion_keyword ok " +
                 "ON ok.keyword_id = ik.keyword_id WHERE ok.occasion_id = $occasion))"
 
         /**

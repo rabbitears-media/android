@@ -18,7 +18,7 @@ object ReplicaSearch {
 
     private const val INDEX_ITEMS =
         "INSERT INTO fts_item(item_id, parsed_title, title) " +
-            "SELECT i.id, i.parsed_title, s.title FROM item i LEFT JOIN item_shown s ON s.item_id = i.id " +
+            "SELECT i.id, i.parsed_title, s.title FROM item i LEFT JOIN shown_metadata s ON s.item_id = i.id " +
             "WHERE i.kind IN ('movie', 'show', 'episode')"
 
     private const val INDEX_PEOPLE =
@@ -30,7 +30,7 @@ object ReplicaSearch {
      */
     internal const val TITLE_ORDER =
         "CASE WHEN i.kind IN ('movie', 'show') THEN COALESCE(i.sort_title, " +
-            "(SELECT st.title FROM item_shown st WHERE st.item_id = i.id), i.parsed_title) " +
+            "(SELECT st.title FROM shown_metadata st WHERE st.item_id = i.id), i.parsed_title) " +
             "ELSE i.parsed_title END COLLATE NOCASE, i.season_number, i.episode_number, i.id"
 
     fun build(db: SQLiteConnection) {
@@ -48,18 +48,13 @@ object ReplicaSearch {
 
     /**
      * Re-indexes after a diff. [changed] holds, by table, the first key part of each row written or
-     * deleted; a changed `server_info` can change every shown title.
+     * deleted. A change of the server's metadata settings arrives as a snapshot, which [build]s.
      */
     fun update(db: SQLiteConnection, changed: Map<String, List<Any?>>) {
-        if (changed["server_info"] != null) {
-            db.execute("DELETE FROM fts_item")
-            db.execute(INDEX_ITEMS)
-        } else {
-            for (ids in chunks(changed["item"].orEmpty() + changed["item_metadata"].orEmpty())) {
-                val list = ids.joinToString(", ") { "?" }
-                db.execute("DELETE FROM fts_item WHERE item_id IN ($list)", *ids.toTypedArray())
-                db.execute("$INDEX_ITEMS AND i.id IN ($list)", *ids.toTypedArray())
-            }
+        for (ids in chunks(changed["item"].orEmpty() + changed["shown_metadata"].orEmpty())) {
+            val list = ids.joinToString(", ") { "?" }
+            db.execute("DELETE FROM fts_item WHERE item_id IN ($list)", *ids.toTypedArray())
+            db.execute("$INDEX_ITEMS AND i.id IN ($list)", *ids.toTypedArray())
         }
         for (ids in chunks(changed["person"].orEmpty())) {
             val list = ids.joinToString(", ") { "?" }
@@ -74,7 +69,7 @@ object ReplicaSearch {
     /** Movies, shows and episodes, in the server's order for search. */
     fun items(query: String, db: SQLiteConnection): List<String> =
         db.rows(
-            "SELECT i.id FROM item i LEFT JOIN item_shown s ON s.item_id = i.id " +
+            "SELECT i.id FROM item i LEFT JOIN shown_metadata s ON s.item_id = i.id " +
                 "WHERE ${candidates("fts_item", "item_id", "i.id", query)} (?1 = '' " +
                 "OR i.kind IN ('movie', 'show') AND instr(lower(i.parsed_title), lower(?1)) > 0 " +
                 "OR i.kind IN ('movie', 'show', 'episode') AND instr(lower(s.title), lower(?1)) > 0) " +

@@ -227,7 +227,7 @@ class CatalogModel(
             for (row in
                 db.rows(
                     "SELECT c.person_id, p.name, p.profile_path, p.headshot_url, c.kind, c.character, " +
-                        "c.job, c.department FROM credit_shown c JOIN person p ON p.id = c.person_id " +
+                        "c.job, c.department FROM $SHOWN_CREDIT c JOIN person p ON p.id = c.person_id " +
                         "WHERE c.item_id = ? ORDER BY c.kind, c.position",
                     item,
                 ) {
@@ -266,7 +266,7 @@ class CatalogModel(
             val items =
                 ReplicaRows.items(
                     db,
-                    "EXISTS (SELECT 1 FROM credit_shown c WHERE c.item_id = i.id AND c.person_id = ?) " +
+                    "EXISTS (SELECT 1 FROM $SHOWN_CREDIT c WHERE c.item_id = i.id AND c.person_id = ?) " +
                         "AND i.id $BROWSED_BY ORDER BY ${ReplicaSearch.TITLE_ORDER}",
                     listOf(ReplicaRows.id(id), me),
                     profileId,
@@ -394,9 +394,9 @@ class CatalogModel(
          */
         private const val PEOPLE_SQL =
             "SELECT p.id, p.name, p.tmdb_id, p.profile_path, p.headshot_url FROM person p " +
-                "CROSS JOIN metadata_setting z JOIN profile_audience a ON a.account_id = ? " +
-                "WHERE (a.browse_mode = 0 AND (p.tmdb_id IS NULL OR z.use_remote) " +
-                "OR EXISTS (SELECT 1 FROM credit_shown c JOIN profile_item v ON v.item_id = c.item_id " +
+                "JOIN profile_audience a ON a.account_id = ? " +
+                "WHERE (a.browse_mode = 0 AND (p.tmdb_id IS NULL OR ${ReplicaRows.USES_REMOTE}) " +
+                "OR EXISTS (SELECT 1 FROM $SHOWN_CREDIT c JOIN profile_item v ON v.item_id = c.item_id " +
                 "AND v.account_id = a.account_id WHERE c.person_id = p.id))"
 
         /**
@@ -501,7 +501,7 @@ class CatalogModel(
         ): List<Pair<Collection, List<String>>> =
             // As collection.seen.
             db.rows(
-                    "$COLLECTION_SQL WHERE (SELECT use_remote FROM metadata_setting) " +
+                    "$COLLECTION_SQL WHERE ${ReplicaRows.USES_REMOTE} " +
                         "AND (SELECT COUNT(*) FROM collection_movie n WHERE n.collection_id = c.id) >= 2 " +
                         "AND (a.browse_mode = 0 OR movie_count > 0) " +
                         "AND EXISTS (SELECT 1 FROM collection_movie x WHERE x.collection_id = c.id " +

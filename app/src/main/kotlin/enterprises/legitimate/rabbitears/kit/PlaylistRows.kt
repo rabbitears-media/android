@@ -76,7 +76,7 @@ internal object PlaylistRows {
             "FROM playlist_entry e CROSS JOIN item s ON s.artist_id = e.item_id AND +s.kind = 'song' " +
             "CROSS JOIN item al ON al.id = s.parent_id AND al.parent_id != e.item_id " +
             "UNION ALL SELECT e.id, e.rank, item.id, ${edition("item.id")}, 0, 0, " +
-            "COALESCE(COALESCE((SELECT md.release_date FROM item_shown md " +
+            "COALESCE(COALESCE((SELECT md.release_date FROM shown_metadata md " +
             "WHERE md.item_id = item.id), CAST(item.parsed_year AS TEXT)), '~'), 0, 0, 0, 0, " +
             "item.sort_title FROM playlist_entry e " +
             "CROSS JOIN collection_movie cm ON cm.collection_id = e.collection_id " +

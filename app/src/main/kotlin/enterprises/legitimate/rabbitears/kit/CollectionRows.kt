@@ -7,7 +7,7 @@ import enterprises.legitimate.rabbitears.api.models.Item
 /** TMDB's movie collections as the server answers them to the active profile for the same rows. */
 internal object CollectionRows {
     private const val RELEASED =
-        "COALESCE((SELECT md.release_date FROM item_shown md WHERE md.item_id = item.id), " +
+        "COALESCE((SELECT md.release_date FROM shown_metadata md WHERE md.item_id = item.id), " +
             "CAST(item.parsed_year AS TEXT))"
 
     /**
@@ -42,7 +42,7 @@ internal object CollectionRows {
                 "SELECT c.*, $seen AS movie_count, " +
                     "${art("poster_url", "?1")} AS poster_url, ${art("backdrop_url", "?1")} AS backdrop_url " +
                     "FROM collection c, (SELECT browse_mode AS mode FROM profile_audience WHERE account_id = ?1) a " +
-                    "WHERE (SELECT use_remote FROM metadata_setting) " +
+                    "WHERE ${ReplicaRows.USES_REMOTE} " +
                     "AND (SELECT COUNT(*) FROM collection_movie n WHERE n.collection_id = c.id) >= 2 " +
                     "AND (a.mode = 0 OR $seen > 0) " +
                     "AND (?2 IS NULL OR c.id = ?2) " +

@@ -380,7 +380,7 @@ object MusicRows {
      */
     fun genres(db: SQLiteConnection, profile: String): List<Genre> =
         db.rows(
-            "SELECT DISTINCT g.id, g.name, g.tmdb_id FROM genre g JOIN item_genre_shown ig " +
+            "SELECT DISTINCT g.id, g.name, g.tmdb_id FROM genre g JOIN shown_genre ig " +
                 "ON ig.genre_id = g.id JOIN item i ON i.id = ig.item_id JOIN library l ON l.id = i.library_id " +
                 "WHERE l.kind = 'music' AND i.id IN (SELECT item_id FROM profile_item WHERE account_id = ?)",
             ReplicaRows.id(profile),
@@ -416,7 +416,7 @@ object MusicRows {
      */
     private fun common(alias: String, album: String) =
         "$alias.id IN (SELECT item_id FROM profile_item WHERE account_id = ?1) " +
-            "AND (?4 IS NULL OR EXISTS (SELECT 1 FROM item_genre_shown ig " +
+            "AND (?4 IS NULL OR EXISTS (SELECT 1 FROM shown_genre ig " +
             "WHERE ig.item_id IN ($alias.id, $album.id) AND ig.genre_id = ?4)) " +
             "AND (?6 IS NULL OR ${letterOf(alias)} = ?6) " +
             "AND (?7 IS NULL OR instr(lower($alias.parsed_title), lower(?7)) > 0) " +
@@ -467,7 +467,7 @@ object MusicRows {
         val ids = ReplicaRows.json(rows.map { Uid.text(it["id"] as ByteArray) })
         val out = mutableMapOf<String, Extras>()
         db.rows(
-                "SELECT item_id, overview, status, external_id FROM item_shown " +
+                "SELECT item_id, overview, status, external_id FROM shown_metadata " +
                     "WHERE ${ReplicaRows.inIds("item_id", "?")}",
                 ids,
             ) {
@@ -482,7 +482,7 @@ object MusicRows {
                     )
             }
         db.rows(
-                "SELECT ig.item_id, g.id, g.name, g.tmdb_id FROM genre g JOIN item_genre_shown ig " +
+                "SELECT ig.item_id, g.id, g.name, g.tmdb_id FROM genre g JOIN shown_genre ig " +
                     "ON ig.genre_id = g.id WHERE ${ReplicaRows.inIds("ig.item_id", "?")} " +
                     "ORDER BY g.name",
                 ids,

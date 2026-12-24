@@ -20,6 +20,15 @@ import java.time.ZoneOffset
  * carry them for the same rows, once this client has decoded them.
  */
 object ReplicaRows {
+    /**
+     * Whether the server's metadata settings show TMDB's data: all but local metadata only, as its
+     * server_info holds them; a server that sent none shows local metadata only.
+     */
+    const val USES_REMOTE =
+        "(SELECT NOT (COALESCE(s.metadata_source, 'local') = 'local' " +
+            "AND COALESCE(s.metadata_mode, 'only') = 'only') " +
+            "FROM (SELECT 1) LEFT JOIN server_info s ON s.id = 1)"
+
     /** Each item's files by edition, as the server's item_file view lists them. */
     const val ITEM_FILE =
         "(SELECT e.item_id, ef.edition_id, ef.media_file_id FROM edition e " +
@@ -46,10 +55,10 @@ object ReplicaRows {
             "i.season_number, i.episode_number, i.added_at, i.audience, i.shown_audience, " +
             "m.item_id IS NOT NULL AS described, m.provider, m.provider_id, m.status, m.title, " +
             "m.overview, m.release_date, m.runtime_minutes, m.content_rating, m.poster_path, " +
-            "m.backdrop_path, m.fetched_at, " +
+            "m.backdrop_path, NULL AS fetched_at, " +
             "(SELECT COUNT(*) > 0 AND COUNT(*) = COUNT(uf.missing_at) FROM $ITEM_FILE ux " +
             "JOIN media_file uf ON uf.id = ux.media_file_id WHERE ux.item_id = i.id) AS unavailable " +
-            "FROM item i LEFT JOIN item_shown m ON m.item_id = i.id " +
+            "FROM item i LEFT JOIN shown_metadata m ON m.item_id = i.id " +
             "WHERE i.kind IN ('movie', 'show', 'season', 'episode')"
 
     /** The catalog items [condition] keeps, each with its genres and the art [profile] is shown. */
@@ -137,7 +146,7 @@ object ReplicaRows {
      */
     fun shownAudienceSql(marked: String): String {
         fun list(ratings: Set<String>?) = ratings.orEmpty().joinToString(",", "(", ")") { "'$it'" }
-        val rating = "(SELECT s.content_rating FROM item_shown s WHERE s.item_id = item.id)"
+        val rating = "(SELECT s.content_rating FROM shown_metadata s WHERE s.item_id = item.id)"
         val titles =
             listOf(ItemKind.movie, ItemKind.show).joinToString(" ") {
                 "WHEN kind = '${it.value}' THEN COALESCE($marked, CASE " +
@@ -185,7 +194,7 @@ object ReplicaRows {
     private fun genres(db: SQLiteConnection, ids: List<String>): Map<String, List<Genre>> =
         db.rows(
                 "SELECT ig.item_id, g.id, g.name, g.tmdb_id FROM genre g " +
-                    "JOIN item_genre_shown ig ON ig.genre_id = g.id " +
+                    "JOIN shown_genre ig ON ig.genre_id = g.id " +
                     "WHERE ${inIds("ig.item_id", "?")} ORDER BY g.name",
                 json(ids),
             ) {

@@ -29,7 +29,7 @@ class ReplicaSearchTest {
         )
         if (shown != null)
             db.execute(
-                "INSERT INTO item_metadata(item_id, source, title) VALUES (?, 'remote', ?)",
+                "INSERT INTO shown_metadata(item_id, title) VALUES (?, ?)",
                 idBytes(n),
                 shown,
             )
@@ -120,7 +120,7 @@ class ReplicaSearchTest {
         ReplicaSearch.build(db)
         db.execute("UPDATE item SET parsed_title = 'Cable' WHERE id = ${sqlId(1)}")
         db.execute(
-            "INSERT INTO item_metadata(item_id, source, title) VALUES (?, 'remote', 'Cabled')",
+            "INSERT INTO shown_metadata(item_id, title) VALUES (?, 'Cabled')",
             idBytes(2),
         )
         db.execute(
@@ -138,7 +138,7 @@ class ReplicaSearchTest {
             db,
             mapOf(
                 "item" to listOf(idBytes(1), idBytes(3)),
-                "item_metadata" to listOf(idBytes(2)),
+                "shown_metadata" to listOf(idBytes(2)),
                 "person" to listOf(idBytes(7)),
             ),
         )
@@ -164,18 +164,14 @@ class ReplicaSearchTest {
     }
 
     @Test
-    fun aChangedServerSettingReindexesEveryTitle() {
+    fun aChangedShownTitleReindexesItsItem() {
         item(1, "movie", "Antenna", shown = "Cable")
         ReplicaSearch.build(db)
-        db.execute("UPDATE server_info SET metadata_mode = 'local'")
+        db.execute("UPDATE shown_metadata SET title = 'Wire'")
 
-        ReplicaSearch.update(db, mapOf("server_info" to listOf(1L)))
+        ReplicaSearch.update(db, mapOf("shown_metadata" to listOf(idBytes(1))))
 
-        assertEquals(
-            "item_shown no longer shows the remote title",
-            emptyList<String>(),
-            items("cable"),
-        )
-        assertEquals(ids(1), items("antenna"))
+        assertEquals(emptyList<String>(), items("cable"))
+        assertEquals(ids(1), items("wire"))
     }
 }

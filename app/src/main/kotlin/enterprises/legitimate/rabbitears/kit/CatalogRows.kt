@@ -13,6 +13,10 @@ import enterprises.legitimate.rabbitears.api.models.Item
  */
 internal const val SEEN_BY = "IN (SELECT item_id FROM profile_item_open WHERE account_id = ?)"
 
+/** The credits the server's metadata settings show, as `credit` rows. */
+internal const val SHOWN_CREDIT =
+    "(SELECT cr.* FROM credit cr JOIN shown_credit sc ON sc.credit_id = cr.id)"
+
 /** A profile browses an item the way the server's BrowseAudienceFor decides. */
 internal const val BROWSED_BY = "IN (SELECT item_id FROM profile_item WHERE account_id = ?)"
 
@@ -20,7 +24,7 @@ internal const val BROWSED_BY = "IN (SELECT item_id FROM profile_item WHERE acco
 internal const val FRANCHISE =
     "FROM collection_movie cm JOIN item ON item.id = cm.item_id " +
         "WHERE cm.collection_id = (SELECT x.collection_id FROM collection_movie x " +
-        "WHERE x.item_id = ?1 AND (SELECT use_remote FROM metadata_setting))"
+        "WHERE x.item_id = ?1 AND ${ReplicaRows.USES_REMOTE})"
 
 /** An episode's show's episodes, as item.episodes. */
 internal const val SHOW_EPISODES =
@@ -122,5 +126,5 @@ fun ReplicaRows.items(db: SQLiteConnection, ids: List<String>, profile: String):
  */
 internal fun ReplicaRows.sortTitle(alias: String) =
     "CASE WHEN $alias.kind IN ('movie', 'show') THEN COALESCE($alias.sort_title, " +
-        "(SELECT st.title FROM item_shown st WHERE st.item_id = $alias.id), $alias.parsed_title) " +
+        "(SELECT st.title FROM shown_metadata st WHERE st.item_id = $alias.id), $alias.parsed_title) " +
         "ELSE $alias.parsed_title END"

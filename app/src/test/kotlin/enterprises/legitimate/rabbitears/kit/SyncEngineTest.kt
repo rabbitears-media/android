@@ -440,9 +440,9 @@ class SyncEngineTest {
                                 """[[${id(3)},"season","S1",${id(1)}]]""",
                             ),
                             SyncFixture.Table(
-                                "item_metadata",
-                                """["item_id","source","title","overview"]""",
-                                """[[${id(3)},"remote","Season",null]]""",
+                                "shown_metadata",
+                                """["item_id","title"]""",
+                                """[[${id(3)},"Season"]]""",
                             ),
                             SyncFixture.Table(
                                 "server_info",
@@ -472,7 +472,7 @@ class SyncEngineTest {
             listOf("S1 Antenna Season"),
             rows(
                 "SELECT c.parsed_title, p.parsed_title, s.title FROM item c JOIN item p ON p.id = c.parent_id " +
-                    "JOIN item_shown s ON s.item_id = c.id",
+                    "JOIN shown_metadata s ON s.item_id = c.id",
             ),
         )
         assertEquals(
@@ -840,6 +840,38 @@ class SyncEngineTest {
             List(2) { withTimeout(5_000) { changes.receive() } },
         )
         assertTrue(changes.isEmpty)
+        coroutineContext.cancelChildren()
+    }
+
+    @Test
+    fun aSyncedShownTitleChangesTheLibraryAndIsFoundBySearch() = runBlocking {
+        adopt(version = 5, titles = listOf("Antenna"))
+        val changes = heard()
+        changes {
+            200 to
+                SyncFixture.diff(
+                    6,
+                    tables =
+                        listOf(
+                            SyncFixture.Table(
+                                "shown_metadata",
+                                """["item_id","title"]""",
+                                """[[${id(1)},"Cable"]]""",
+                            ),
+                        ),
+                )
+        }
+
+        engine().catchUp()
+
+        assertEquals(
+            Replica.Change(
+                Replica.Group.Library,
+                mapOf("shown_metadata" to setOf(listOf<Any>(uid(1)))),
+            ),
+            withTimeout(5_000) { changes.receive() },
+        )
+        assertEquals(listOf(uid(1)), search("cab"))
         coroutineContext.cancelChildren()
     }
 
