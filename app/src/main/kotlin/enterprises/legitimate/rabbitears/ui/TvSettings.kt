@@ -133,6 +133,9 @@ private class Built : TvSettingsContent {
     override fun rows(section: Int) = rowsOf.getOrNull(section).orEmpty().map { it.row }
 }
 
+/** A list row's least height: all of an adult's sections fit one 960 by 540 dp screen. */
+private val ROW_HEIGHT = 44.dp
+
 /** Opacity of the panel that shows, without focus, what the focused row opens. */
 private const val DIMMED = 0.55f
 
@@ -235,7 +238,7 @@ internal fun TvSettings() {
     val level = tvNav.level
     val rows = built.rowsOf.getOrNull(tvNav.section).orEmpty()
     val open = rows.getOrNull(tvNav.row)
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (level == 0) ProfileHeader(profile) else Crumbs(tvNav.crumbs)
         val browsing =
             built.settings.getOrNull(tvNav.section)?.title == PreferenceSection.Browsing.title
@@ -443,7 +446,7 @@ private fun TvListRow(
     var focused by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = ROW_HEIGHT)
             .alpha(if (enabled) 1f else 0.45f)
             .then(if (target != null) Modifier.focusRequester(target) else Modifier)
             .focusProperties { canFocus = active }
@@ -453,7 +456,7 @@ private fun TvListRow(
             }
             .tvLift(true, row = true)
             .clickable(null, null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {

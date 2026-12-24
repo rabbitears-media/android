@@ -1,9 +1,14 @@
 package enterprises.legitimate.rabbitears.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
@@ -13,11 +18,13 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
 import enterprises.legitimate.rabbitears.kit.ActionQueue
 import enterprises.legitimate.rabbitears.kit.AppModel
 import enterprises.legitimate.rabbitears.kit.CatalogModel
@@ -27,6 +34,7 @@ import enterprises.legitimate.rabbitears.kit.MemoryCredentialStore
 import enterprises.legitimate.rabbitears.kit.Replica
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -97,6 +105,26 @@ class SettingsPageTest {
         focusedRow("Playback")
         rule.onNodeWithText("Hide kids’ content").assertDoesNotExist()
         rule.onNodeWithText("Autoplay").assertExists()
+    }
+
+    @Test
+    fun everySectionFitsOnATelevisionsScreenInsideItsSafeArea() {
+        show(tv = true) {
+            Box(Modifier.requiredSize(960.dp, 540.dp).testTag("screen").padding(Tv.safeArea)) {
+                Preferences(null)
+            }
+        }
+        val screen = rule.onNodeWithTag("screen").getBoundsInRoot()
+        val row = rule.onNode(hasText("What’s new") and hasClickAction())
+        // Bounds in the root are clipped by the panel's scroll; a row cut off shows less than its
+        // size.
+        val shown = row.getBoundsInRoot()
+        val whole = with(rule.density) { row.fetchSemanticsNode().size.height.toDp() }
+        assertEquals("What’s new shows whole", whole, shown.bottom - shown.top)
+        assertTrue(
+            "What’s new ends at ${shown.bottom}",
+            shown.bottom <= screen.bottom - Tv.safeArea.calculateBottomPadding(),
+        )
     }
 
     @Test
