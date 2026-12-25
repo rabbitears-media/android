@@ -34,9 +34,10 @@ class PossessiveTest {
 
     /**
      * A possessive formed by hand: an interpolation, a format argument or the start of a literal,
-     * then `’s`, `'s` or `’`.
+     * then an apostrophe however written, then `s` ending the word.
      */
-    private val handmade = Regex("""(\$\w+|\}|%(\d+\$)?s|")\\?([’']s|’)(?!\p{L})""")
+    private val handmade =
+        Regex("""(\$\w+|\}|%(\d+\$)?s|")(’|'|\\'|\\u2019|&apos;|&#8217;|&#x2019;)s\b""")
 
     @Test
     fun everyPossessiveOfANameIsFormedHere() {
