@@ -13,7 +13,8 @@ class TvPlayerTest {
         scrubbing: Boolean = false,
         chapters: Boolean = true,
         station: Boolean = false,
-    ) = TvKey.of(key, at, shown, scrubbing, chapters, station)
+        skip: Boolean = false,
+    ) = TvKey.of(key, at, shown, scrubbing, chapters, station, skip)
 
     @Test
     fun remoteKeysMapByCodeAndTheRestAreOther() {
@@ -92,6 +93,27 @@ class TvPlayerTest {
         assertEquals(TvKey.Pass, key(RemoteKey.Down, TvFocus.Strip))
         assertEquals(TvKey.Pass, key(RemoteKey.Up, TvFocus.Popup))
         assertEquals(TvKey.Pass, key(RemoteKey.Other))
+    }
+
+    @Test
+    fun upReachesASkipControlFirstWhichNeverTakesFocusOrSelectFromTheSurface() {
+        assertEquals(TvKey.Skip, key(RemoteKey.Up, skip = true))
+        assertEquals(TvKey.Show, key(RemoteKey.Up, shown = false, skip = true))
+        assertEquals(TvKey.Show, key(RemoteKey.Up, scrubbing = true, skip = true))
+        assertEquals(TvKey.Toggle, key(RemoteKey.Select, skip = true))
+        assertEquals(TvKey.Scrub(Direction.Back, false), key(RemoteKey.Left, skip = true))
+        assertEquals(TvKey.Pass, key(RemoteKey.Select, TvFocus.Skip, skip = true))
+        assertEquals(TvKey.Buttons, key(RemoteKey.Up, TvFocus.Skip, skip = true))
+        assertEquals(TvKey.Show, key(RemoteKey.Up, TvFocus.Skip, shown = false, skip = true))
+        assertEquals(TvKey.Surface, key(RemoteKey.Down, TvFocus.Skip, skip = true))
+        assertEquals(TvKey.Show, key(RemoteKey.Left, TvFocus.Skip, skip = true))
+        assertEquals(TvKey.Show, key(RemoteKey.Right, TvFocus.Skip, skip = true))
+        assertEquals(TvKey.Toggle, key(RemoteKey.PlayPause, TvFocus.Skip, skip = true))
+        assertEquals(
+            TvKey.Scrub(Direction.Forward, true),
+            key(RemoteKey.FastForward, TvFocus.Skip, skip = true),
+        )
+        assertEquals(TvKey.Show, key(RemoteKey.Up, shown = false, station = true, skip = true))
     }
 
     @Test
