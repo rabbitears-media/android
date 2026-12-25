@@ -32,6 +32,33 @@ class PossessiveTest {
         )
     }
 
+    /**
+     * A possessive formed by hand: an interpolation, a format argument or the start of a literal,
+     * then `’s`, `'s` or `’`.
+     */
+    private val handmade = Regex("""(\$\w+|\}|%(\d+\$)?s|")\\?([’']s|’)(?!\p{L})""")
+
+    @Test
+    fun everyPossessiveOfANameIsFormedHere() {
+        val files =
+            File(Spec.root, "app/src/main")
+                .walk()
+                .filter { it.extension == "kt" || it.extension == "xml" }
+                .toList()
+        assertTrue("the scan found too few files to trust", files.size > 100)
+        assertEquals(
+            "form these with possessive()",
+            emptyList<String>(),
+            files
+                .filter { it.name != "Possessive.kt" }
+                .flatMap { file ->
+                    file.readLines().mapIndexedNotNull { i, line ->
+                        "${file.name}:${i + 1}".takeIf { handmade.containsMatchIn(line) }
+                    }
+                },
+        )
+    }
+
     /** Run by scripts/downloads-e2e.sh, which names the server's fixtures. */
     @Test
     fun theSharedCasesAreTheServers() {
