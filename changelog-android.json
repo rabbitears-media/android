@@ -1,5 +1,13 @@
 [
   {
+    "date": "2026-12-25",
+    "changes": [
+      "The player offers Skip Intro and Skip Credits during a title’s intro and credits once the server has found them. Skipping credits that run to the end goes on to what’s up next.",
+      "Settings’ Playback sets what intros and credits do, each on its own: show the Skip button, skip automatically, or off. In Watch Together, skipping automatically shows the button instead, and a skip moves everyone.",
+      "TV: Up reaches Skip Intro and Skip Credits while they show."
+    ]
+  },
+  {
     "date": "2026-12-24",
     "changes": [
       "Watch marks fill in as you watch: a title by how far in you are; a show, season, collection, channel or playlist by how much of it you’ve watched.",
