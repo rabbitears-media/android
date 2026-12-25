@@ -1,8 +1,10 @@
 package enterprises.legitimate.rabbitears.kit
 
+import enterprises.legitimate.rabbitears.api.infrastructure.Serializer
 import enterprises.legitimate.rabbitears.api.models.Account
 import enterprises.legitimate.rabbitears.api.models.AccountKind
 import enterprises.legitimate.rabbitears.api.models.FilterMode
+import enterprises.legitimate.rabbitears.api.models.Me
 import enterprises.legitimate.rabbitears.api.models.MediaSegment
 import enterprises.legitimate.rabbitears.api.models.MediaSegment.Kind
 import enterprises.legitimate.rabbitears.api.models.MediaSegment.Source
@@ -170,6 +172,33 @@ class SkipsTest {
         assertEquals(
             listOf("Show Skip Credits", "Skip automatically", "Off"),
             Skips.MODES.map { Skips.modeName(Kind.credits, it) },
+        )
+    }
+
+    @Test
+    fun theIntroAndCreditsSettingsShowOnlyWhileTheServersSettingIsOn() {
+        fun me(on: Boolean) =
+            Serializer.kotlinxSerializationJson.decodeFromString(
+                Me.serializer(),
+                Json.me(skipSegments = on),
+            )
+        assertEquals(emptyList<Skips.Setting>(), Skips.settings(null))
+        assertEquals(emptyList<Skips.Setting>(), Skips.settings(me(false)))
+        assertEquals(
+            listOf(
+                Skips.Setting(
+                    Kind.intro,
+                    "Intros",
+                    "What the player does in a title’s intro, once the server has found it.",
+                ),
+                Skips.Setting(
+                    Kind.credits,
+                    "Credits",
+                    "What the player does in the credits; skipping credits that run to the end " +
+                        "goes on to what’s up next.",
+                ),
+            ),
+            Skips.settings(me(true)),
         )
     }
 
