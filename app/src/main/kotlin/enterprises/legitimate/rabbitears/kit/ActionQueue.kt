@@ -342,14 +342,14 @@ class ActionQueue(
          * BuildConfig.API_VERSION. ReplayVersionTest holds it to openapi.yaml through
          * [REPLAY_FINGERPRINT].
          */
-        const val REPLAY_VERSION = "0.58.0"
+        const val REPLAY_VERSION = "0.60.0"
 
         /**
          * What ReplayVersionTest computes from openapi.yaml for the requests this build queues; the
          * spec of [REPLAY_VERSION] gives the same.
          */
         const val REPLAY_FINGERPRINT =
-            "b79fe509e93d84b240a678e527200974f13ca64c601722458c7ba58919a974a8"
+            "972b691fe3708f9a1faeb3766fb62ec15d351037db6a9c050660c19fe7ba46e2"
 
         /** SyncActionBatch's maxItems. */
         const val BATCH_LIMIT = 100

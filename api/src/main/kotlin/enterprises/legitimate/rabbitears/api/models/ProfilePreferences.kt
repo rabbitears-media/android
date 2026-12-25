@@ -24,6 +24,7 @@
 package enterprises.legitimate.rabbitears.api.models
 
 import enterprises.legitimate.rabbitears.api.models.HomeRowSetting
+import enterprises.legitimate.rabbitears.api.models.SkipMode
 import enterprises.legitimate.rabbitears.api.models.SkipSeconds
 
 import kotlinx.serialization.Serializable
@@ -44,6 +45,8 @@ import kotlinx.serialization.encoding.Encoder
  * @param autoplay The active profile's own, or an adult's for a kid of the household.
  * @param skipForwardSeconds The active profile's own, or an adult's for a kid of the household.
  * @param skipBackSeconds The active profile's own, or an adult's for a kid of the household.
+ * @param introSkip The active profile's own, or an adult's for a kid of the household.
+ * @param creditsSkip The active profile's own, or an adult's for a kid of the household.
  * @param homeRows Replaces the profile's Home rows, in this order; a kind left out follows them, on, in getHome's default order, so an empty list restores the defaults. A kind listed twice is a bad_request. The active profile's own, or an adult's for a kid of the household.
  * @param audioLanguage Sets Account.audioLanguage; an empty string blanks it. The active profile's own, or an adult's for a kid of the household.
  * @param subtitleLanguage Sets Account.subtitleLanguage; an empty string blanks it. The active profile's own, or an adult's for a kid of the household.
@@ -75,6 +78,14 @@ data class ProfilePreferences (
     /* The active profile's own, or an adult's for a kid of the household. */
     @Contextual @SerialName(value = "skipBackSeconds")
     val skipBackSeconds: SkipSeconds? = null,
+
+    /* The active profile's own, or an adult's for a kid of the household. */
+    @Contextual @SerialName(value = "introSkip")
+    val introSkip: SkipMode? = null,
+
+    /* The active profile's own, or an adult's for a kid of the household. */
+    @Contextual @SerialName(value = "creditsSkip")
+    val creditsSkip: SkipMode? = null,
 
     /* Replaces the profile's Home rows, in this order; a kind left out follows them, on, in getHome's default order, so an empty list restores the defaults. A kind listed twice is a bad_request. The active profile's own, or an adult's for a kid of the household. */
     @SerialName(value = "homeRows")
