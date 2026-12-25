@@ -95,22 +95,12 @@ class LinkTVModelTest {
         val link = model()
         link.enter("7KQ4-MNP2")
         link.look()
-        link.decide(true, "Thomas")
+        link.decide(true, "The Riveras")
         assertEquals(
-            LinkTVModel.State.Done(
-                "TV linked",
-                "Living Room TV will sign in to Thomas’ household.",
-            ),
+            LinkTVModel.State.Done("TV linked", "Living Room TV will sign in to The Riveras."),
             link.state,
         )
         assertEquals(1, server.called("POST /link/7KQ4-MNP2/approve").size)
-    }
-
-    @Test
-    fun aLinkedTVShowsTheAdultsHouseholdOrYours() {
-        assertEquals("Avery’s household", LinkTVModel.household("Avery"))
-        assertEquals("Thomas’ household", LinkTVModel.household("Thomas"))
-        assertEquals("your household", LinkTVModel.household(null))
     }
 
     @Test
@@ -120,7 +110,7 @@ class LinkTVModelTest {
         val link = model()
         link.enter("7KQ4-MNP2")
         link.look()
-        link.decide(false, "Avery")
+        link.decide(false, "The Riveras")
         assertEquals(
             LinkTVModel.State.Done("Not linked", "Living Room TV was not signed in."),
             link.state,
@@ -165,7 +155,7 @@ class LinkTVModelTest {
         val link = model()
         link.enter("7KQ4-MNP2")
         link.look()
-        link.decide(true, "Avery")
+        link.decide(true, "The Riveras")
         assertNotNull(found(link))
         assertEquals("Too many tries. Wait a few minutes and try again.", link.error)
         assertFalse(link.deciding)

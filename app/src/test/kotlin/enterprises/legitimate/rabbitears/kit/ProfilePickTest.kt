@@ -1,5 +1,7 @@
 package enterprises.legitimate.rabbitears.kit
 
+import enterprises.legitimate.rabbitears.api.models.Household
+import java.time.OffsetDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -62,13 +64,14 @@ class ProfilePickTest {
 
     @Test
     fun theHouseholdChoiceReadsAsTheTwoScreensShowIt() = runBlocking {
-        val two = """"households":[{"id":"1","name":"Jo"},{"id":"7","name":"Lars"}]"""
+        val two =
+            """"households":[{"id":"1","name":"Jo’s house"},{"id":"7","name":"The Riveras"}]"""
         server.on("POST /auth/sign-in", 201, """{"token":"t1","me":${Json.me()},$two}""")
         server.on("POST /me/lock", 204)
         app.signIn("192.168.1.20", "jo@example.com", "pw")
         val (own, other) = app.households
-        assertEquals("Jo’s household", own.title)
-        assertEquals("Lars’ household", other.title)
+        assertEquals("Jo’s house", own.title)
+        assertEquals("The Riveras", other.title)
         assertEquals("Yours", app.householdSubtitle(own))
         assertEquals("Visiting", app.householdSubtitle(other))
         assertEquals("Which household is this TV in?", whichHouseholdTitle("TV"))
@@ -82,15 +85,27 @@ class ProfilePickTest {
     }
 
     @Test
-    fun theHouseholdLineNamesTheHouseholdOrSaysYours() = runBlocking {
+    fun theHouseholdLineNamesTheHouseholdByItsOwnNameElseItsOwners() = runBlocking {
         assertEquals("This device is in your household.", app.householdLine())
-        signedIn(Json.account("1", "Helga"))
-        assertEquals("This device is in Helga’s household.", app.householdLine())
         val riveras =
             Json.me().replace(""""name":"Helga","adultId"""", """"name":"The Riveras","adultId"""")
-        server.on("POST /auth/sign-in", 201, """{"token":"t2","me":$riveras}""")
+        server.on("POST /auth/sign-in", 201, """{"token":"t1","me":$riveras}""")
+        app.signIn("192.168.1.20", "helga@example.com", "pw")
+        assertEquals("This device is in The Riveras.", app.householdLine())
+        val unknown = Json.me().substringBefore(""","household":""") + "}"
+        server.on("POST /auth/sign-in", 201, """{"token":"t2","me":$unknown}""")
         val visitor = AppModel(MemoryCredentialStore(), "Pixel 9", server.http)
         visitor.signIn("192.168.1.20", "helga@example.com", "pw")
-        assertEquals("This device is in The Riveras’ household.", visitor.householdLine())
+        assertEquals("This device is in Helga’s household.", visitor.householdLine())
+    }
+
+    @Test
+    fun aHouseholdIsNamedByItsOwnNameElseItsOwnersPossessive() {
+        val at = OffsetDateTime.parse(Json.T)
+        val riveras = Household("1", "The Riveras", "1", at, at)
+        assertEquals("The Riveras", householdLabel(riveras, "Helga"))
+        assertEquals("Helga’s household", householdLabel(null, "Helga"))
+        assertEquals("Chris’ household", householdLabel(null, "Chris"))
+        assertEquals("your household", householdLabel(null, null))
     }
 }
