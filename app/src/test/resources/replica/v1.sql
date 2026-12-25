@@ -15,6 +15,7 @@ CREATE TABLE edition_file (edition_id BLOB, media_file_id BLOB, PRIMARY KEY (edi
 CREATE TABLE media_file (id BLOB, size_bytes INTEGER, container TEXT, duration_ms INTEGER, bitrate INTEGER, missing_at INTEGER, PRIMARY KEY (id));
 CREATE TABLE track (id BLOB, media_file_id BLOB, stream_index INTEGER, kind TEXT, codec TEXT, profile TEXT, level INTEGER, language TEXT, title TEXT, is_default INTEGER, is_forced INTEGER, bitrate INTEGER, width INTEGER, height INTEGER, frame_rate REAL, bit_depth INTEGER, pixel_format TEXT, color_primaries TEXT, color_transfer TEXT, hdr_format TEXT, channels INTEGER, channel_layout TEXT, sample_rate INTEGER, subtitle_is_text INTEGER, PRIMARY KEY (id));
 CREATE TABLE chapter (id BLOB, media_file_id BLOB, position INTEGER, start_ms INTEGER, end_ms INTEGER, title TEXT, PRIMARY KEY (id));
+CREATE TABLE media_segment (id BLOB, media_file_id BLOB, kind TEXT, start_ms INTEGER, end_ms INTEGER, source TEXT, PRIMARY KEY (id));
 CREATE TABLE occasion (id BLOB, name TEXT COLLATE NOCASE, holiday TEXT, month INTEGER, day INTEGER, days_before INTEGER, days_after INTEGER, color1 TEXT, color2 TEXT, color3 TEXT, created_at INTEGER, modified_at INTEGER, created_by BLOB, modified_by BLOB, wash_strength INTEGER, wash_brightness INTEGER, wash_sharpness INTEGER, wash_reach INTEGER, PRIMARY KEY (id));
 CREATE TABLE occasion_keyword (occasion_id BLOB, keyword_id INTEGER, PRIMARY KEY (occasion_id, keyword_id));
 CREATE TABLE occasion_item (occasion_id BLOB, item_id BLOB, PRIMARY KEY (occasion_id, item_id));
@@ -24,7 +25,7 @@ CREATE TABLE server_info (id INTEGER, name TEXT, metadata_source TEXT, metadata_
 CREATE TABLE collection (id BLOB, tmdb_id INTEGER, name TEXT, overview TEXT, poster_path TEXT, backdrop_path TEXT, created_at INTEGER, modified_at INTEGER, PRIMARY KEY (id));
 CREATE TABLE collection_movie (collection_id BLOB, item_id BLOB, PRIMARY KEY (collection_id, item_id));
 CREATE TABLE household (id BLOB, name TEXT, adult_id BLOB, created_at INTEGER, modified_at INTEGER, created_by BLOB, modified_by BLOB, PRIMARY KEY (id));
-CREATE TABLE account (id BLOB, kind TEXT, email TEXT COLLATE NOCASE, name TEXT, is_admin INTEGER, household_id BLOB, birthday TEXT, filter_mode TEXT, movie_ceiling TEXT, tv_ceiling TEXT, revoked_at INTEGER, created_at INTEGER, modified_at INTEGER, created_by BLOB, modified_by BLOB, hide_kids_content INTEGER, color TEXT, no_autoplay INTEGER, no_gravatar INTEGER, skip_forward_seconds INTEGER, skip_back_seconds INTEGER, audio_language TEXT, subtitle_language TEXT, has_pin, pending, PRIMARY KEY (id));
+CREATE TABLE account (id BLOB, kind TEXT, email TEXT COLLATE NOCASE, name TEXT, is_admin INTEGER, household_id BLOB, birthday TEXT, filter_mode TEXT, movie_ceiling TEXT, tv_ceiling TEXT, revoked_at INTEGER, created_at INTEGER, modified_at INTEGER, created_by BLOB, modified_by BLOB, hide_kids_content INTEGER, color TEXT, no_autoplay INTEGER, no_gravatar INTEGER, skip_forward_seconds INTEGER, skip_back_seconds INTEGER, audio_language TEXT, subtitle_language TEXT, intro_skip TEXT, credits_skip TEXT, has_pin, pending, PRIMARY KEY (id));
 CREATE TABLE account_card (id BLOB, name TEXT, kind TEXT, color TEXT, household_id BLOB, revoked_at INTEGER, pending, PRIMARY KEY (id));
 CREATE TABLE friend_card (id BLOB, email TEXT COLLATE NOCASE, PRIMARY KEY (id));
 CREATE TABLE account_visible (profile_id BLOB, account_id BLOB, PRIMARY KEY (profile_id, account_id));
@@ -577,6 +578,7 @@ CREATE INDEX genre_name ON genre (name);
 CREATE INDEX genre_tmdb_id ON genre (tmdb_id);
 CREATE INDEX household_adult_id ON household (adult_id);
 CREATE INDEX library_name ON library (name);
+CREATE INDEX media_segment_media_file_id_kind ON media_segment (media_file_id, kind);
 CREATE INDEX occasion_name ON occasion (name);
 CREATE INDEX person_tmdb_id ON person (tmdb_id);
 CREATE INDEX profile_offer_profile_id_household_id_email ON profile_offer (profile_id, household_id, email);
