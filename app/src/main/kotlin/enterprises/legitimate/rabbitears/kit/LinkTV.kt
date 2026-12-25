@@ -89,7 +89,7 @@ class LinkTVModel(private val api: Api) {
     /**
      * Link this TV, or Cancel, which turns it away; [adult] is whose household the TV will show.
      */
-    suspend fun decide(link: Boolean, adult: String) {
+    suspend fun decide(link: Boolean, adult: String?) {
         val preview = (state as? State.Found)?.preview ?: return
         if (deciding) return
         deciding = true
@@ -99,7 +99,7 @@ class LinkTVModel(private val api: Api) {
                     api.call { auth.approveDeviceLink(code) }
                     State.Done(
                         "TV linked",
-                        "${preview.deviceName} will sign in to ${possessive(adult)} household.",
+                        "${preview.deviceName} will sign in to ${household(adult)}.",
                     )
                 } else {
                     api.call { auth.denyDeviceLink(code) }
@@ -131,6 +131,9 @@ class LinkTVModel(private val api: Api) {
         const val NEEDS_ADULT =
             "Only the adult who signed in on this device can link a TV. Switch to their profile " +
                 "first."
+
+        /** Whose household a linked TV shows: [adult]'s, or yours with no profile to name. */
+        fun household(adult: String?) = "${adult?.let(::possessive) ?: "your"} household"
 
         /** The platform as the server's own pages name it. */
         fun platform(platform: Platform) =

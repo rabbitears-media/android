@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import enterprises.legitimate.rabbitears.R
 import enterprises.legitimate.rabbitears.api.models.DeviceLinkPreview
 import enterprises.legitimate.rabbitears.kit.LinkTVModel
-import enterprises.legitimate.rabbitears.kit.possessive
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.launch
 
@@ -82,7 +81,7 @@ fun LinkTV() {
 private fun Found(device: DeviceLinkPreview, link: LinkTVModel) {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
-    val adult = nav.app.activeProfile?.name.orEmpty()
+    val adult = nav.app.activeProfile?.name
     Row(
         Modifier.semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -132,7 +131,7 @@ private fun Found(device: DeviceLinkPreview, link: LinkTVModel) {
         )
     }
     Text(
-        "The TV will show ${possessive(adult)} household. PINs still apply.",
+        "The TV will show ${LinkTVModel.household(adult)}. PINs still apply.",
         color = Palette.secondary,
         style = MaterialTheme.typography.bodySmall,
     )

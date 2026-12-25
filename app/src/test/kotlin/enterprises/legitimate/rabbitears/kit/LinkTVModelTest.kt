@@ -107,6 +107,13 @@ class LinkTVModelTest {
     }
 
     @Test
+    fun aLinkedTVShowsTheAdultsHouseholdOrYours() {
+        assertEquals("Avery’s household", LinkTVModel.household("Avery"))
+        assertEquals("Thomas’ household", LinkTVModel.household("Thomas"))
+        assertEquals("your household", LinkTVModel.household(null))
+    }
+
+    @Test
     fun cancelDeniesTheCode() = runBlocking {
         server.on("GET /link/7KQ4-MNP2", body = preview())
         server.on("POST /link/7KQ4-MNP2/deny", 204)
