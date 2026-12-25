@@ -14,6 +14,7 @@ import enterprises.legitimate.rabbitears.api.models.ItemCredits
 import enterprises.legitimate.rabbitears.api.models.ItemKind
 import enterprises.legitimate.rabbitears.api.models.ItemRelated
 import enterprises.legitimate.rabbitears.api.models.LibraryKind
+import enterprises.legitimate.rabbitears.api.models.MediaSegment
 import enterprises.legitimate.rabbitears.api.models.Person
 import enterprises.legitimate.rabbitears.api.models.RelatedCollection
 import enterprises.legitimate.rabbitears.api.models.SearchResult
@@ -289,6 +290,13 @@ class CatalogModel(
     /** The title's editions that have files, default first; none when the replica lacks it. */
     suspend fun editions(id: String): List<Edition> = runCatching {
         replica.read { Editions.of(ReplicaRows.id(id), it) }
+    }
+        .getOrNull()
+        .orEmpty()
+
+    /** The Skip Intro and Skip Credits segments of the media file [fileId]; none unread. */
+    suspend fun segments(fileId: String): List<MediaSegment> = runCatching {
+        replica.read { Skips.read(ReplicaRows.id(fileId), it) }
     }
         .getOrNull()
         .orEmpty()
