@@ -147,6 +147,7 @@ import enterprises.legitimate.rabbitears.kit.Chapters
 import enterprises.legitimate.rabbitears.kit.Editions
 import enterprises.legitimate.rabbitears.kit.Format
 import enterprises.legitimate.rabbitears.kit.Handoff
+import enterprises.legitimate.rabbitears.kit.LocalPlayback
 import enterprises.legitimate.rabbitears.kit.POSITION_POLL_MS
 import enterprises.legitimate.rabbitears.kit.PlayerModel
 import enterprises.legitimate.rabbitears.kit.PlaylistRun
@@ -269,14 +270,15 @@ private fun PlayerScreen(route: Route.Player) {
     val scope = rememberCoroutineScope()
     val output = remember { CastableOutput(context) }
     val capabilities = LocalCapabilities.current
+    val edition = route.run?.editionId ?: route.editionId
+    // The copy on the device stands in only for the edition asked for.
+    val local = remember {
+        nav.downloads?.store?.local(nav.catalog.profileId, route.itemId)?.takeIf {
+            edition == null || it.editionId == edition
+        }
+    }
     val model = remember {
-        val edition = route.run?.editionId ?: route.editionId
         val store = nav.downloads?.store
-        // The copy on the device stands in only for the edition asked for.
-        val local =
-            store?.local(nav.catalog.profileId, route.itemId)?.takeIf {
-                edition == null || it.editionId == edition
-            }
         PlayerModel(
             nav.catalog.api,
             nav.catalog.profileId,
@@ -479,20 +481,23 @@ private fun PlayerScreen(route: Route.Player) {
                 model.reportPosition()
             }
         }
-    // Skip Intro and Skip Credits, by the segments the replica holds of the file in play.
-    val fileId = model.stream?.mediaFileId
+    // Skip Intro and Skip Credits, by the segments the replica holds of the file in play: one
+    // Skips per file, which a move to or from a receiver, and its moment with no stream, keeps.
+    val playing =
+        model.stream?.let {
+            if (LocalPlayback.isLocal(it)) LocalPlayback.SESSION else it.mediaFileId
+        }
     val inSync by rememberUpdatedState(synced)
-    val skips =
-        produceState<Skips?>(null, fileId) {
-                value = fileId?.let { id ->
-                    Skips(
-                        nav.catalog.segments(id),
-                        { Skips.mode(nav.app.activeProfile, it) },
-                        { inSync },
-                    )
-                }
-            }
-            .value
+    var skipsOf by remember { mutableStateOf<String?>(null) }
+    var skips by remember { mutableStateOf<Skips?>(null) }
+    LaunchedEffect(playing) {
+        val stream = model.stream ?: return@LaunchedEffect
+        if (playing == null || playing == skipsOf) return@LaunchedEffect
+        skipsOf = playing
+        skips = null
+        val segments = nav.catalog.segments(stream, route.itemId, local?.editionId ?: edition)
+        skips = Skips(segments, { Skips.mode(nav.app.activeProfile, it) }, { inSync })
+    }
     var segment by remember { mutableStateOf<MediaSegment?>(null) }
     // A seek like the viewer's, so a Watch together's members follow it.
     val skipSegment: (MediaSegment) -> Unit = { s ->
@@ -501,13 +506,13 @@ private fun PlayerScreen(route: Route.Player) {
         poke()
     }
     val skipLatest by rememberUpdatedState(skipSegment)
-    LaunchedEffect(skips) {
-        val skips = skips ?: return@LaunchedEffect
+    LaunchedEffect(Unit) {
         while (true) {
+            val skips = skips
             // Until the output has the stream, and so its length, it is not yet where it starts.
             val loaded = model.stream != null && output.durationMs > 0
             segment =
-                if (!loaded || scrubbing != null || upNext != null) null
+                if (skips == null || !loaded || scrubbing != null || upNext != null) null
                 else {
                     val at = skips.at(output.positionMs, output.durationMs)
                     at.skip?.let { skipLatest(it) }

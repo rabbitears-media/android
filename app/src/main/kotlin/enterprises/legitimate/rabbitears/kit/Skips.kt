@@ -100,6 +100,22 @@ class Skips(
                 else -> "Show " + LABELS.getValue(kind)
             }
 
+        /**
+         * The media file the household last downloaded of [itemId]'s [editionId], any edition's
+         * when null: what a copy on the device plays, which its stream does not name.
+         */
+        internal fun downloaded(itemId: ByteArray, editionId: ByteArray?, db: SQLiteConnection) =
+            db.rows(
+                    "SELECT media_file_id FROM download WHERE item_id = ?1 " +
+                        "AND (?2 IS NULL OR edition_id = ?2) AND media_file_id IS NOT NULL " +
+                        "ORDER BY modified_at DESC LIMIT 1",
+                    itemId,
+                    editionId,
+                ) {
+                    it.getBlob(0)
+                }
+                .firstOrNull()
+
         /** The segments of the media file [fileId] the replica holds, by start. */
         internal fun read(fileId: ByteArray, db: SQLiteConnection): List<MediaSegment> =
             db.rows(
