@@ -7,7 +7,7 @@ package enterprises.legitimate.rabbitears.kit
  */
 internal const val SHIPPED_SCHEMA =
     """
-account id kind email name is_admin household_id birthday filter_mode movie_ceiling tv_ceiling revoked_at created_at modified_at created_by modified_by hide_kids_content color no_autoplay no_gravatar skip_forward_seconds skip_back_seconds audio_language subtitle_language has_pin pending
+account id kind email name is_admin household_id birthday filter_mode movie_ceiling tv_ceiling revoked_at created_at modified_at created_by modified_by hide_kids_content color no_autoplay no_gravatar skip_forward_seconds skip_back_seconds audio_language subtitle_language intro_skip credits_skip has_pin pending
 account_allow account_id item_id
 account_card id name kind color household_id revoked_at pending
 account_visible profile_id account_id
@@ -48,6 +48,7 @@ item_shown item_id provider provider_id status title overview release_date runti
 kids_item item_id
 library id name kind
 media_file id size_bytes container duration_ms bitrate missing_at
+media_segment id media_file_id kind start_ms end_ms source
 membership account_id household_id
 metadata_setting local_first use_local use_remote
 music_album item_id artist_name clean song_count duration_ms clean_song_count clean_duration_ms lossless

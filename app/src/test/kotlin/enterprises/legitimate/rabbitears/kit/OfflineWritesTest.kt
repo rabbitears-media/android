@@ -4,6 +4,7 @@ import androidx.sqlite.SQLiteConnection
 import enterprises.legitimate.rabbitears.api.models.Audience
 import enterprises.legitimate.rabbitears.api.models.FavoriteKind
 import enterprises.legitimate.rabbitears.api.models.LibraryKind
+import enterprises.legitimate.rabbitears.api.models.SkipMode
 import enterprises.legitimate.rabbitears.api.models.SkipSeconds
 import enterprises.legitimate.rabbitears.api.models.SyncActionBatch
 import java.io.IOException
@@ -246,6 +247,22 @@ class OfflineWritesTest {
                     """"audioLanguage":"fra","subtitleLanguage":"eng"""",
                 ),
             )) assertTrue(body, set in body)
+    }
+
+    @Test
+    fun skipModesShowAtOnceFromTheReplicaAndWaitInTheQueue() = runBlocking {
+        val app = offline {}
+
+        app.setPreferences(app.activeProfile!!, introSkip = SkipMode.auto)
+        app.setPreferences(app.activeProfile!!, creditsSkip = SkipMode.off)
+
+        val now = app.activeProfile!!
+        assertEquals(SkipMode.auto, now.introSkip)
+        assertEquals(SkipMode.off, now.creditsSkip)
+        reconnect(app)
+        val bodies = synchronized(sent) { sent.flatMap { b -> b.actions.map { "${it.body}" } } }
+        assertTrue(bodies[0], """"introSkip":"auto"""" in bodies[0])
+        assertTrue(bodies[1], """"creditsSkip":"off"""" in bodies[1])
     }
 
     @Test

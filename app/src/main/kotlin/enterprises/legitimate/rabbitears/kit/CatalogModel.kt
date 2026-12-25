@@ -14,7 +14,9 @@ import enterprises.legitimate.rabbitears.api.models.ItemCredits
 import enterprises.legitimate.rabbitears.api.models.ItemKind
 import enterprises.legitimate.rabbitears.api.models.ItemRelated
 import enterprises.legitimate.rabbitears.api.models.LibraryKind
+import enterprises.legitimate.rabbitears.api.models.MediaSegment
 import enterprises.legitimate.rabbitears.api.models.Person
+import enterprises.legitimate.rabbitears.api.models.PlaybackStream
 import enterprises.legitimate.rabbitears.api.models.RelatedCollection
 import enterprises.legitimate.rabbitears.api.models.SearchResult
 import enterprises.legitimate.rabbitears.api.models.Verdict
@@ -289,6 +291,26 @@ class CatalogModel(
     /** The title's editions that have files, default first; none when the replica lacks it. */
     suspend fun editions(id: String): List<Edition> = runCatching {
         replica.read { Editions.of(ReplicaRows.id(id), it) }
+    }
+        .getOrNull()
+        .orEmpty()
+
+    /**
+     * The Skip Intro and Skip Credits segments of the media file [stream] plays, or for a copy on
+     * the device, of the file the household downloaded of [itemId]'s [editionId]; none unread.
+     */
+    suspend fun segments(
+        stream: PlaybackStream,
+        itemId: String,
+        editionId: String?,
+    ): List<MediaSegment> = runCatching {
+        replica.read { db ->
+            val file =
+                if (LocalPlayback.isLocal(stream))
+                    Skips.downloaded(ReplicaRows.id(itemId), editionId?.let(ReplicaRows::id), db)
+                else ReplicaRows.id(stream.mediaFileId)
+            file?.let { Skips.read(it, db) }.orEmpty()
+        }
     }
         .getOrNull()
         .orEmpty()

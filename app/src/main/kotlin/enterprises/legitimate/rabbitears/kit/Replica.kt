@@ -223,6 +223,7 @@ class Replica(val directory: File) {
                             "CREATE TABLE sync_state (version INTEGER NOT NULL, cursor TEXT)",
                         )
                         db.execute("INSERT INTO sync_state VALUES (?, NULL)", version)
+                        ReplicaSegments.install(db)
                         ReplicaPeople.install(db)
                         ReplicaShown.install(db)
                         prepare(db)
