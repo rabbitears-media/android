@@ -2,7 +2,10 @@
   {
     "date": "2026-12-25",
     "changes": [
-      "Who’s watching and Link a TV name your household by its own name."
+      "Who’s watching and Link a TV name your household by its own name.",
+      "Skip Intro and Skip Credits show while a title’s intro or credits play; skipping credits that run to the end goes on to what’s up next.",
+      "Settings’ Playback sets each: show the Skip button, skip automatically, or off. In Watch Together a skip moves everyone.",
+      "TV: Up reaches the Skip button."
     ]
   },
   {
