@@ -356,6 +356,8 @@ class CastReceiver(
                 .apply { request.positionMs?.let { setCurrentTime(it) } }
                 .build()
         lastMs = request.positionMs ?: 0
+        // Unknown until the receiver reports the new media's, not the last media's.
+        durationMs = 0
         val client = client ?: return listener.onEnded("error")
         client.load(data).setResultCallback {
             if (!it.status.isSuccess && owners.release(listener)) listener.onEnded("error")
