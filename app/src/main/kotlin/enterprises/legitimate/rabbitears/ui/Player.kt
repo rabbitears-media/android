@@ -75,6 +75,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -134,6 +135,7 @@ import enterprises.legitimate.rabbitears.VideoSessionEffect
 import enterprises.legitimate.rabbitears.api.apis.TogetherApi.ScopeLeaveWatchTogether
 import enterprises.legitimate.rabbitears.api.models.Edition
 import enterprises.legitimate.rabbitears.api.models.ItemKind
+import enterprises.legitimate.rabbitears.api.models.MediaSegment
 import enterprises.legitimate.rabbitears.api.models.PlaybackSession
 import enterprises.legitimate.rabbitears.api.models.Station
 import enterprises.legitimate.rabbitears.api.models.StationStatus
@@ -151,6 +153,7 @@ import enterprises.legitimate.rabbitears.kit.PlaylistRun
 import enterprises.legitimate.rabbitears.kit.QualityChoice
 import enterprises.legitimate.rabbitears.kit.QualityOption
 import enterprises.legitimate.rabbitears.kit.ScrubStart
+import enterprises.legitimate.rabbitears.kit.Skips
 import enterprises.legitimate.rabbitears.kit.StationTuner
 import enterprises.legitimate.rabbitears.kit.Stations
 import enterprises.legitimate.rabbitears.kit.UP_NEXT_SECONDS
@@ -476,7 +479,45 @@ private fun PlayerScreen(route: Route.Player) {
                 model.reportPosition()
             }
         }
+    // Skip Intro and Skip Credits, by the segments the replica holds of the file in play.
+    val fileId = model.stream?.mediaFileId
+    val inSync by rememberUpdatedState(synced)
+    val skips =
+        produceState<Skips?>(null, fileId) {
+                value = fileId?.let { id ->
+                    Skips(
+                        nav.catalog.segments(id),
+                        { Skips.mode(nav.app.activeProfile, it) },
+                        { inSync },
+                    )
+                }
+            }
+            .value
+    var segment by remember { mutableStateOf<MediaSegment?>(null) }
+    // A seek like the viewer's, so a Watch together's members follow it.
+    val skipSegment: (MediaSegment) -> Unit = { s ->
+        segment = null
+        commands.seek(Skips.skipTo(s, output.durationMs, inSync))
+        poke()
+    }
+    val skipLatest by rememberUpdatedState(skipSegment)
+    LaunchedEffect(skips) {
+        val skips = skips ?: return@LaunchedEffect
+        while (true) {
+            // Until the output has the stream, and so its length, it is not yet where it starts.
+            val loaded = model.stream != null && output.durationMs > 0
+            segment =
+                if (!loaded || scrubbing != null || upNext != null) null
+                else {
+                    val at = skips.at(output.positionMs, output.durationMs)
+                    at.skip?.let { skipLatest(it) }
+                    at.show
+                }
+            delay(POSITION_POLL_MS)
+        }
+    }
     val seek: (Long) -> Unit = { to ->
+        skips?.seeked(to)
         commands.seek(to)
         now = to
         scrubbing = null
@@ -487,6 +528,7 @@ private fun PlayerScreen(route: Route.Player) {
         poke()
     }
     val skip: (Long) -> Unit = {
+        skips?.seeked(maxOf(0, output.positionMs + it))
         commands.skip(it)
         poke()
     }
@@ -587,6 +629,17 @@ private fun PlayerScreen(route: Route.Player) {
                 onNext = { playNext() },
             )
         }
+        if (!tv && !pip)
+            segment?.let { s ->
+                Pill(
+                    Skips.label(s),
+                    { skipSegment(s) },
+                    Modifier.align(Alignment.BottomEnd)
+                        .safeDrawingPadding()
+                        // Above the scrub bar and its buttons while the controls show.
+                        .padding(end = 16.dp, bottom = if (fade > 0f) 152.dp else 24.dp),
+                )
+            }
         if (!pip)
             together?.pausedNotice?.let {
                 Text(
@@ -652,6 +705,8 @@ private fun PlayerScreen(route: Route.Player) {
                 keepWatching = { together?.keepWatching() },
                 leave = { leave(ScopeLeaveWatchTogether.self) },
                 endForAll = { leave(ScopeLeaveWatchTogether.everyone) },
+                skip = segment?.let(Skips::label),
+                onSkip = { segment?.let(skipSegment) },
             )
         else {
             upNext?.let { next ->
