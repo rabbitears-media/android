@@ -60,12 +60,15 @@ import enterprises.legitimate.rabbitears.BuildConfig
 import enterprises.legitimate.rabbitears.R
 import enterprises.legitimate.rabbitears.api.models.Account
 import enterprises.legitimate.rabbitears.api.models.HomeRowSetting
+import enterprises.legitimate.rabbitears.api.models.MediaSegment
+import enterprises.legitimate.rabbitears.api.models.SkipMode
 import enterprises.legitimate.rabbitears.api.models.SkipSeconds
 import enterprises.legitimate.rabbitears.kit.AppError
 import enterprises.legitimate.rabbitears.kit.Format
 import enterprises.legitimate.rabbitears.kit.HomeRows
 import enterprises.legitimate.rabbitears.kit.Languages
 import enterprises.legitimate.rabbitears.kit.ProfileColors
+import enterprises.legitimate.rabbitears.kit.Skips
 import enterprises.legitimate.rabbitears.kit.UP_NEXT_SECONDS
 import enterprises.legitimate.rabbitears.kit.householdMembers
 import enterprises.legitimate.rabbitears.kit.languageChoices
@@ -678,6 +681,23 @@ private fun playbackRows(
                         }
                     },
         )
+    fun segments(
+        title: String,
+        detail: String,
+        kind: MediaSegment.Kind,
+        pick: suspend (SkipMode) -> Unit,
+    ): TvSetting {
+        val chosen = Skips.mode(profile, kind)
+        return TvSetting(
+            title,
+            detail,
+            verdict = Skips.modeName(kind, chosen),
+            choices =
+                Skips.MODES.map {
+                    TvChoice(Skips.modeName(kind, it), it == chosen) { save { pick(it) } }
+                },
+        )
+    }
     // A profile with no language set leaves the choice to each title: "Default".
     fun language(
         title: String,
@@ -708,6 +728,21 @@ private fun playbackRows(
             app.setPreferences(profile, skipForward = it)
         },
         skip("Skip back", profile.skipBackSeconds) { app.setPreferences(profile, skipBack = it) },
+        segments(
+            "Intros",
+            "What the player does in a title’s intro, once the server has found it.",
+            MediaSegment.Kind.intro,
+        ) {
+            app.setPreferences(profile, introSkip = it)
+        },
+        segments(
+            "Credits",
+            "What the player does in the credits; skipping credits that run to the end goes on " +
+                "to what’s up next.",
+            MediaSegment.Kind.credits,
+        ) {
+            app.setPreferences(profile, creditsSkip = it)
+        },
     ) +
         if (languages == Languages.Absent) emptyList()
         else
