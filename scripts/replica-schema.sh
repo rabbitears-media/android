@@ -5,14 +5,19 @@
 # internal/replica's twoHouseholds). Run it whenever the sync schema changes.
 # It also copies that server's fixtures/watch-step.json and
 # fixtures/possessive.json, the watch step and possessive cases every client
-# checks, to app/src/test/resources/. Needs Go and sqlite3.
+# checks, to app/src/test/resources/, keeping the possessive copy there is
+# when the server has none. Needs Go and sqlite3.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 server="$("$here/scripts/server-source.sh")"
 resources="$here/app/src/test/resources/replica"
 mkdir -p "$resources"
 cp "$server/fixtures/watch-step.json" "$here/app/src/test/resources/watch-step.json"
-cp "$server/fixtures/possessive.json" "$here/app/src/test/resources/possessive.json"
+if [ -f "$server/fixtures/possessive.json" ]; then
+    cp "$server/fixtures/possessive.json" "$here/app/src/test/resources/possessive.json"
+else
+    echo "kept app/src/test/resources/possessive.json: $server has no fixtures/possessive.json" >&2
+fi
 shipped="$here/app/src/main/kotlin/enterprises/legitimate/rabbitears/kit/ReplicaShipped.kt"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
