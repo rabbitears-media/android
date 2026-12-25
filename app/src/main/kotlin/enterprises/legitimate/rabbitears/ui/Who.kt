@@ -55,6 +55,7 @@ import enterprises.legitimate.rabbitears.kit.householdChoiceNote
 import enterprises.legitimate.rabbitears.kit.householdLine
 import enterprises.legitimate.rabbitears.kit.householdSubtitle
 import enterprises.legitimate.rabbitears.kit.pickProfile
+import enterprises.legitimate.rabbitears.kit.possessive
 import enterprises.legitimate.rabbitears.kit.title
 import enterprises.legitimate.rabbitears.kit.whichHouseholdTitle
 import enterprises.legitimate.rabbitears.ui.theme.Palette
@@ -245,7 +246,7 @@ fun PinDialog(profile: Account, submit: suspend (String) -> Unit, dismiss: () ->
             ) {
                 Avatar(profile, 56.dp)
                 Text(
-                    "Enter ${profile.name}’s PIN",
+                    "Enter ${possessive(profile.name)} PIN",
                     style = MaterialTheme.typography.titleMedium,
                     fontSize = 22.sp,
                 )

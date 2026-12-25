@@ -99,7 +99,7 @@ class LinkTVModel(private val api: Api) {
                     api.call { auth.approveDeviceLink(code) }
                     State.Done(
                         "TV linked",
-                        "${preview.deviceName} will sign in to $adult’s household.",
+                        "${preview.deviceName} will sign in to ${possessive(adult)} household.",
                     )
                 } else {
                     api.call { auth.denyDeviceLink(code) }

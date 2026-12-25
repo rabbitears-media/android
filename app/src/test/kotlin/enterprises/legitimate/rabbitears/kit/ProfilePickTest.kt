@@ -62,12 +62,13 @@ class ProfilePickTest {
 
     @Test
     fun theHouseholdChoiceReadsAsTheTwoScreensShowIt() = runBlocking {
-        val two = """"households":[{"id":"1","name":"Jo"},{"id":"7","name":"Mark"}]"""
+        val two = """"households":[{"id":"1","name":"Jo"},{"id":"7","name":"Lars"}]"""
         server.on("POST /auth/sign-in", 201, """{"token":"t1","me":${Json.me()},$two}""")
         server.on("POST /me/lock", 204)
         app.signIn("192.168.1.20", "jo@example.com", "pw")
         val (own, other) = app.households
         assertEquals("Jo’s household", own.title)
+        assertEquals("Lars’ household", other.title)
         assertEquals("Yours", app.householdSubtitle(own))
         assertEquals("Visiting", app.householdSubtitle(other))
         assertEquals("Which household is this TV in?", whichHouseholdTitle("TV"))
@@ -85,5 +86,11 @@ class ProfilePickTest {
         assertEquals("This device is in your household.", app.householdLine())
         signedIn(Json.account("1", "Helga"))
         assertEquals("This device is in Helga’s household.", app.householdLine())
+        val riveras =
+            Json.me().replace(""""name":"Helga","adultId"""", """"name":"The Riveras","adultId"""")
+        server.on("POST /auth/sign-in", 201, """{"token":"t2","me":$riveras}""")
+        val visitor = AppModel(MemoryCredentialStore(), "Pixel 9", server.http)
+        visitor.signIn("192.168.1.20", "helga@example.com", "pw")
+        assertEquals("This device is in The Riveras’ household.", visitor.householdLine())
     }
 }
