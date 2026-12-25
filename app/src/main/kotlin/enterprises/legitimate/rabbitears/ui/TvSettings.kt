@@ -681,20 +681,19 @@ private fun playbackRows(
                         }
                     },
         )
-    fun segments(
-        title: String,
-        detail: String,
-        kind: MediaSegment.Kind,
-        pick: suspend (SkipMode) -> Unit,
-    ): TvSetting {
-        val chosen = Skips.mode(profile, kind)
+    fun segments(setting: Skips.Setting): TvSetting {
+        val chosen = Skips.mode(profile, setting.kind)
+        suspend fun pick(mode: SkipMode) =
+            if (setting.kind == MediaSegment.Kind.intro)
+                app.setPreferences(profile, introSkip = mode)
+            else app.setPreferences(profile, creditsSkip = mode)
         return TvSetting(
-            title,
-            detail,
-            verdict = Skips.modeName(kind, chosen),
+            setting.title,
+            setting.detail,
+            verdict = Skips.modeName(setting.kind, chosen),
             choices =
                 Skips.MODES.map {
-                    TvChoice(Skips.modeName(kind, it), it == chosen) { save { pick(it) } }
+                    TvChoice(Skips.modeName(setting.kind, it), it == chosen) { save { pick(it) } }
                 },
         )
     }
@@ -728,22 +727,8 @@ private fun playbackRows(
             app.setPreferences(profile, skipForward = it)
         },
         skip("Skip back", profile.skipBackSeconds) { app.setPreferences(profile, skipBack = it) },
-        segments(
-            "Intros",
-            "What the player does in a title’s intro, once the server has found it.",
-            MediaSegment.Kind.intro,
-        ) {
-            app.setPreferences(profile, introSkip = it)
-        },
-        segments(
-            "Credits",
-            "What the player does in the credits; skipping credits that run to the end goes on " +
-                "to what’s up next.",
-            MediaSegment.Kind.credits,
-        ) {
-            app.setPreferences(profile, creditsSkip = it)
-        },
     ) +
+        Skips.settings(app.me).map(::segments) +
         if (languages == Languages.Absent) emptyList()
         else
             listOf(

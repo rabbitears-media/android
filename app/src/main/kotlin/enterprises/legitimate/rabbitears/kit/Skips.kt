@@ -2,6 +2,7 @@ package enterprises.legitimate.rabbitears.kit
 
 import androidx.sqlite.SQLiteConnection
 import enterprises.legitimate.rabbitears.api.models.Account
+import enterprises.legitimate.rabbitears.api.models.Me
 import enterprises.legitimate.rabbitears.api.models.MediaSegment
 import enterprises.legitimate.rabbitears.api.models.SkipMode
 
@@ -21,6 +22,9 @@ class Skips(
 
     /** The segment whose Skip control shows, or the one to skip now; neither outside one. */
     data class At(val show: MediaSegment? = null, val skip: MediaSegment? = null)
+
+    /** A profile's setting for [kind]'s segments, as settings show it. */
+    data class Setting(val kind: MediaSegment.Kind, val title: String, val detail: String)
 
     /** The viewer moved the playhead to [ms]. */
     fun seeked(ms: Long) {
@@ -88,6 +92,25 @@ class Skips(
             else segment.endMs
 
         fun label(segment: MediaSegment): String = LABELS.getValue(segment.kind)
+
+        private val SETTINGS =
+            listOf(
+                Setting(
+                    MediaSegment.Kind.intro,
+                    "Intros",
+                    "What the player does in a title’s intro, once the server has found it.",
+                ),
+                Setting(
+                    MediaSegment.Kind.credits,
+                    "Credits",
+                    "What the player does in the credits; skipping credits that run to the end " +
+                        "goes on to what’s up next.",
+                ),
+            )
+
+        /** The intro and credits settings: none unless the server's skipSegments setting is on. */
+        fun settings(me: Me?): List<Setting> =
+            if (me?.skipSegments == true) SETTINGS else emptyList()
 
         /** The modes a profile picks from, in the order settings list them. */
         val MODES = listOf(SkipMode.button, SkipMode.auto, SkipMode.off)

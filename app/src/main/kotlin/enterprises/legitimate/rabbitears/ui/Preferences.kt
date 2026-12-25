@@ -440,22 +440,16 @@ private fun PlaybackPage() {
         SkipPicker("Skip back", profile.skipBackSeconds) {
             scope.launch { error = failure { app.setPreferences(profile, skipBack = it) } }
         }
-        SkipModePicker(
-            "Intros",
-            "What the player does in a title’s intro, once the server has found it.",
-            MediaSegment.Kind.intro,
-            profile,
-        ) {
-            scope.launch { error = failure { app.setPreferences(profile, introSkip = it) } }
-        }
-        SkipModePicker(
-            "Credits",
-            "What the player does in the credits; skipping credits that run to the end goes " +
-                "on to what’s up next.",
-            MediaSegment.Kind.credits,
-            profile,
-        ) {
-            scope.launch { error = failure { app.setPreferences(profile, creditsSkip = it) } }
+        Skips.settings(app.me).forEach { setting ->
+            SkipModePicker(setting, profile) { mode ->
+                scope.launch {
+                    error = failure {
+                        if (setting.kind == MediaSegment.Kind.intro)
+                            app.setPreferences(profile, introSkip = mode)
+                        else app.setPreferences(profile, creditsSkip = mode)
+                    }
+                }
+            }
         }
         val languages by
             produceState<Languages>(Languages.Unread, app.offline) {
@@ -751,20 +745,14 @@ private fun SkipPicker(title: String, chosen: SkipSeconds?, onPick: (SkipSeconds
 }
 
 @Composable
-private fun SkipModePicker(
-    title: String,
-    detail: String,
-    kind: MediaSegment.Kind,
-    profile: Account,
-    onPick: (SkipMode) -> Unit,
-) {
-    val chosen = Skips.mode(profile, kind)
+private fun SkipModePicker(setting: Skips.Setting, profile: Account, onPick: (SkipMode) -> Unit) {
+    val chosen = Skips.mode(profile, setting.kind)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(detail, color = Palette.secondary, style = MaterialTheme.typography.bodySmall)
+        Text(setting.title, style = MaterialTheme.typography.titleMedium)
+        Text(setting.detail, color = Palette.secondary, style = MaterialTheme.typography.bodySmall)
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Skips.MODES.forEach { Chip(Skips.modeName(kind, it), it == chosen) { onPick(it) } }
+        Skips.MODES.forEach { Chip(Skips.modeName(setting.kind, it), it == chosen) { onPick(it) } }
     }
 }
 
