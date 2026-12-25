@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import enterprises.legitimate.rabbitears.R
 import enterprises.legitimate.rabbitears.api.models.DeviceLinkPreview
 import enterprises.legitimate.rabbitears.kit.LinkTVModel
+import enterprises.legitimate.rabbitears.kit.householdLabel
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.launch
 
@@ -81,7 +82,7 @@ fun LinkTV() {
 private fun Found(device: DeviceLinkPreview, link: LinkTVModel) {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
-    val adult = nav.app.activeProfile?.name
+    val household = householdLabel(nav.app.me?.household, nav.app.activeProfile?.name)
     Row(
         Modifier.semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -118,20 +119,20 @@ private fun Found(device: DeviceLinkPreview, link: LinkTVModel) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Pill(
             "Link this TV",
-            { scope.launch { link.decide(true, adult) } },
+            { scope.launch { link.decide(true, household) } },
             Modifier.weight(1f),
             primary = true,
             enabled = !link.deciding,
         )
         Pill(
             "Cancel",
-            { scope.launch { link.decide(false, adult) } },
+            { scope.launch { link.decide(false, household) } },
             Modifier.weight(1f),
             enabled = !link.deciding,
         )
     }
     Text(
-        "The TV will show ${LinkTVModel.household(adult)}. PINs still apply.",
+        "The TV will show $household. PINs still apply.",
         color = Palette.secondary,
         style = MaterialTheme.typography.bodySmall,
     )

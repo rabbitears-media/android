@@ -1,6 +1,7 @@
 package enterprises.legitimate.rabbitears.kit
 
 import enterprises.legitimate.rabbitears.api.models.Account
+import enterprises.legitimate.rabbitears.api.models.Household
 import enterprises.legitimate.rabbitears.api.models.HouseholdChoice
 import enterprises.legitimate.rabbitears.api.models.PasswordChange
 import enterprises.legitimate.rabbitears.api.models.PinRequest
@@ -84,7 +85,7 @@ suspend fun AppModel.chooseHouseholdOrMessage(household: HouseholdChoice): Strin
     ?.message
 
 val HouseholdChoice.title: String
-    get() = "${possessive(name)} household"
+    get() = name
 
 /** Whose household [household] is to the signed-in adult: the first of [AppModel.households] is. */
 fun AppModel.householdSubtitle(household: HouseholdChoice): String =
@@ -94,6 +95,13 @@ fun whichHouseholdTitle(device: String) = "Which household is this $device in?"
 
 fun householdChoiceNote(device: String) = "Your choice will be remembered on this $device."
 
+/**
+ * How a sentence names a household: its own name, else [owner]'s possessive and "household", else
+ * yours when there is no owner to name.
+ */
+fun householdLabel(household: Household?, owner: String?): String =
+    household?.name ?: "${owner?.let(::possessive) ?: "your"} household"
+
 /** Who's watching's line naming the household this device shows. */
 fun AppModel.householdLine(): String =
-    "This device is in ${householdName?.let(::possessive) ?: "your"} household."
+    "This device is in ${householdLabel(me?.household, me?.account?.name)}."
