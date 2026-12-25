@@ -19,6 +19,7 @@ import enterprises.legitimate.rabbitears.api.models.Platform
 import enterprises.legitimate.rabbitears.api.models.ProfilePreferences
 import enterprises.legitimate.rabbitears.api.models.SignInRequest
 import enterprises.legitimate.rabbitears.api.models.SignInResult
+import enterprises.legitimate.rabbitears.api.models.SkipMode
 import enterprises.legitimate.rabbitears.api.models.SkipSeconds
 import enterprises.legitimate.rabbitears.api.models.UnlockRequest
 import java.io.File
@@ -810,9 +811,10 @@ class AppModel(
     @Volatile private var locking: CompletableDeferred<Unit>? = null
 
     /**
-     * Saves a profile's color, as the server's uppercase hex, its Autoplay, its skip amounts or,
-     * for an adult's own, whether kids' content is hidden and [useGravatar]: here at once, offline
-     * too, and queued. Then reads the household again so every avatar shows it.
+     * Saves a profile's color, as the server's uppercase hex, its Autoplay, its skip amounts and
+     * Skip Intro and Skip Credits modes or, for an adult's own, whether kids' content is hidden and
+     * [useGravatar]: here at once, offline too, and queued. Then reads the household again so every
+     * avatar shows it.
      */
     suspend fun setPreferences(
         profile: Account,
@@ -822,6 +824,8 @@ class AppModel(
         autoplay: Boolean? = null,
         skipForward: SkipSeconds? = null,
         skipBack: SkipSeconds? = null,
+        introSkip: SkipMode? = null,
+        creditsSkip: SkipMode? = null,
         /** A language, or blank to clear it. */
         audioLanguage: String? = null,
         subtitleLanguage: String? = null,
@@ -836,6 +840,8 @@ class AppModel(
                     autoplay = autoplay,
                     skipForwardSeconds = skipForward,
                     skipBackSeconds = skipBack,
+                    introSkip = introSkip,
+                    creditsSkip = creditsSkip,
                     audioLanguage = audioLanguage,
                     subtitleLanguage = subtitleLanguage,
                 ),
@@ -898,9 +904,9 @@ class AppModel(
     }
 
     /**
-     * [me] with each profile's color, Autoplay, skip amounts and an adult's Hide kids' content as
-     * the replica's account rows hold them; a profile with no row, or no replica, keeps the
-     * server's.
+     * [me] with each profile's color, Autoplay, skip amounts and modes and an adult's Hide kids'
+     * content as the replica's account rows hold them; a profile with no row, or no replica, keeps
+     * the server's.
      */
     private suspend fun settled(me: Me): Me {
         class Settings(
@@ -912,6 +918,8 @@ class AppModel(
             val back: Long?,
             val audio: String?,
             val subtitle: String?,
+            val intro: String?,
+            val credits: String?,
         )
         val replica = sync?.replica?.takeIf { !it.isEmpty } ?: return me
         val rows =
@@ -923,7 +931,8 @@ class AppModel(
                             db.rows(
                                     "SELECT color, hide_kids_content, no_autoplay, " +
                                         "skip_forward_seconds, skip_back_seconds, " +
-                                        "audio_language, subtitle_language, no_gravatar " +
+                                        "audio_language, subtitle_language, no_gravatar, " +
+                                        "intro_skip, credits_skip " +
                                         "FROM account WHERE id = ?",
                                     id,
                                 ) {
@@ -936,6 +945,8 @@ class AppModel(
                                         if (it.isNull(4)) null else it.getLong(4),
                                         if (it.isNull(5)) null else it.getText(5),
                                         if (it.isNull(6)) null else it.getText(6),
+                                        if (it.isNull(8)) null else it.getText(8),
+                                        if (it.isNull(9)) null else it.getText(9),
                                     )
                                 }
                                 .firstOrNull()
@@ -946,6 +957,7 @@ class AppModel(
             }
                 .getOrNull() ?: return me
         fun skip(seconds: Long?) = SkipSeconds.entries.firstOrNull { it.value.toLong() == seconds }
+        fun mode(value: String?) = SkipMode.entries.firstOrNull { it.value == value }
         fun settle(profile: Account): Account {
             val row = rows[profile.id] ?: return profile
             val adult = profile.kind == AccountKind.adult
@@ -954,6 +966,8 @@ class AppModel(
                 autoplay = row.autoplay,
                 skipForwardSeconds = skip(row.forward) ?: profile.skipForwardSeconds,
                 skipBackSeconds = skip(row.back) ?: profile.skipBackSeconds,
+                introSkip = mode(row.intro) ?: profile.introSkip,
+                creditsSkip = mode(row.credits) ?: profile.creditsSkip,
                 audioLanguage = row.audio?.takeIf { it.isNotEmpty() },
                 subtitleLanguage = row.subtitle?.takeIf { it.isNotEmpty() },
                 hideKidsContent = if (adult) row.hide else profile.hideKidsContent,
