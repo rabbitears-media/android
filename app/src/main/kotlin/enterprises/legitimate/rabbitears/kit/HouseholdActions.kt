@@ -63,13 +63,17 @@ suspend fun ActionQueue.setProfilePreferences(preferences: ProfilePreferences, p
                     "no_autoplay = COALESCE(?, no_autoplay), " +
                     "no_gravatar = COALESCE(?, no_gravatar), " +
                     "skip_forward_seconds = COALESCE(?, skip_forward_seconds), " +
-                    "skip_back_seconds = COALESCE(?, skip_back_seconds) WHERE id = ?",
+                    "skip_back_seconds = COALESCE(?, skip_back_seconds), " +
+                    "intro_skip = COALESCE(?, intro_skip), " +
+                    "credits_skip = COALESCE(?, credits_skip) WHERE id = ?",
                 preferences.color,
                 preferences.hideKidsContent,
                 preferences.autoplay?.not(),
                 preferences.useGravatar?.not(),
                 preferences.skipForwardSeconds?.value?.toLong(),
                 preferences.skipBackSeconds?.value?.toLong(),
+                preferences.introSkip?.value,
+                preferences.creditsSkip?.value,
                 id,
             )
             preferences.audioLanguage?.let {
