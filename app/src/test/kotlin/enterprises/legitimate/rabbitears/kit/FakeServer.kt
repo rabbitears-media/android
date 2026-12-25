@@ -128,10 +128,15 @@ object Json {
             (hide?.let { ""","hideKidsContent":$it""" } ?: "") +
             "}"
 
-    fun me(active: Long = 1, vararg profiles: String = arrayOf(account("1", "Helga"))) =
+    fun me(
+        active: Long = 1,
+        vararg profiles: String = arrayOf(account("1", "Helga")),
+        skipSegments: Boolean = false,
+    ) =
         """{"device":{"id":"9","name":"Pixel","platform":"android","accountId":"1","householdId":"1",""" +
             """"createdAt":"$T","modifiedAt":"$T"},"account":${account("1", "Helga")},"activeProfileId":$active,""" +
             """"profiles":[${profiles.joinToString(",")}],"requests":false,"gravatar":false,""" +
+            """"skipSegments":$skipSegments,""" +
             """"household":{"id":"1","name":"Helga","adultId":"1","createdAt":"$T","modifiedAt":"$T"}}"""
 
     fun item(

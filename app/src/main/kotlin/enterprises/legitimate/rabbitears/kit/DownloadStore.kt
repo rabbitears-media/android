@@ -562,13 +562,18 @@ class DownloadStore(
 
         /**
          * A Me this device kept. One kept before server 0.58.0 made requests and gravatar required
-         * lacks both, and reads them as false until the server answers.
+         * lacks both, and one kept before 0.60.0 lacks skipSegments; each reads as false until the
+         * server answers.
          */
         fun decodeMe(text: String): Me {
             val kept = json.parseToJsonElement(text).jsonObject
-            val before058 =
-                mapOf("requests" to JsonPrimitive(false), "gravatar" to JsonPrimitive(false))
-            return json.decodeFromJsonElement(Me.serializer(), JsonObject(before058 + kept))
+            val before =
+                mapOf(
+                    "requests" to JsonPrimitive(false),
+                    "gravatar" to JsonPrimitive(false),
+                    "skipSegments" to JsonPrimitive(false),
+                )
+            return json.decodeFromJsonElement(Me.serializer(), JsonObject(before + kept))
         }
 
         /** One thread for every store's writes, which wait their turn. */

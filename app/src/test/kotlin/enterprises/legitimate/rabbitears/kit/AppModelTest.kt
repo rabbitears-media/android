@@ -927,6 +927,20 @@ class AppModelTest {
     }
 
     @Test
+    fun aMeKeptBeforeServer060OpensOfflineWithoutSkipSettings() = runBlocking {
+        val downloads = downloaded()
+        stored(Json.me(3, mom, joan))
+        val kept =
+            Json.me(3, mom, joan, skipSegments = true).replace(""""skipSegments":true,""", "")
+        assertFalse("skipSegments" in kept)
+        downloads.setMe(kept)
+        val app = relaunchOffline(downloads)
+        assertEquals(Phase.Browsing, app.phase)
+        assertEquals("Joan", app.activeProfile?.name)
+        assertEquals(false, app.me?.skipSegments)
+    }
+
+    @Test
     fun aKidWhoSwitchedFromAPinAdultNeverReopensAsTheAdultOffline() = runBlocking {
         val downloads = downloaded()
         stored(Json.me(1, mom, joan))
