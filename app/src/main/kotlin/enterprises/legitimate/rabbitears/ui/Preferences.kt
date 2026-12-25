@@ -57,6 +57,8 @@ import enterprises.legitimate.rabbitears.BuildConfig
 import enterprises.legitimate.rabbitears.R
 import enterprises.legitimate.rabbitears.api.models.Account
 import enterprises.legitimate.rabbitears.api.models.HomeRowSetting
+import enterprises.legitimate.rabbitears.api.models.MediaSegment
+import enterprises.legitimate.rabbitears.api.models.SkipMode
 import enterprises.legitimate.rabbitears.api.models.SkipSeconds
 import enterprises.legitimate.rabbitears.kit.AppError
 import enterprises.legitimate.rabbitears.kit.Changelog
@@ -64,6 +66,7 @@ import enterprises.legitimate.rabbitears.kit.Format
 import enterprises.legitimate.rabbitears.kit.HomeRows
 import enterprises.legitimate.rabbitears.kit.Languages
 import enterprises.legitimate.rabbitears.kit.ProfileColors
+import enterprises.legitimate.rabbitears.kit.Skips
 import enterprises.legitimate.rabbitears.kit.UP_NEXT_SECONDS
 import enterprises.legitimate.rabbitears.kit.adminUrl
 import enterprises.legitimate.rabbitears.kit.downloadExpansion
@@ -437,6 +440,23 @@ private fun PlaybackPage() {
         SkipPicker("Skip back", profile.skipBackSeconds) {
             scope.launch { error = failure { app.setPreferences(profile, skipBack = it) } }
         }
+        SkipModePicker(
+            "Intros",
+            "What the player does in a title’s intro, once the server has found it.",
+            MediaSegment.Kind.intro,
+            profile,
+        ) {
+            scope.launch { error = failure { app.setPreferences(profile, introSkip = it) } }
+        }
+        SkipModePicker(
+            "Credits",
+            "What the player does in the credits; skipping credits that run to the end goes " +
+                "on to what’s up next.",
+            MediaSegment.Kind.credits,
+            profile,
+        ) {
+            scope.launch { error = failure { app.setPreferences(profile, creditsSkip = it) } }
+        }
         val languages by
             produceState<Languages>(Languages.Unread, app.offline) {
                 value = if (app.offline) Languages.Unread else listLanguages(nav.catalog.api)
@@ -727,6 +747,24 @@ private fun SkipPicker(title: String, chosen: SkipSeconds?, onPick: (SkipSeconds
         SkipSeconds.entries
             .filter { it != SkipSeconds.unknown_default_open_api }
             .forEach { Chip("${it.value} s", it.value == Format.skip(chosen)) { onPick(it) } }
+    }
+}
+
+@Composable
+private fun SkipModePicker(
+    title: String,
+    detail: String,
+    kind: MediaSegment.Kind,
+    profile: Account,
+    onPick: (SkipMode) -> Unit,
+) {
+    val chosen = Skips.mode(profile, kind)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(detail, color = Palette.secondary, style = MaterialTheme.typography.bodySmall)
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Skips.MODES.forEach { Chip(Skips.modeName(kind, it), it == chosen) { onPick(it) } }
     }
 }
 
