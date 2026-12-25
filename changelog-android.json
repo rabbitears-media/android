@@ -4,7 +4,8 @@
     "changes": [
       "Watch marks fill in as you watch: a title by how far in you are; a show, season, collection, channel or playlist by how much of it you’ve watched.",
       "Movie, TV and YouTube playlists show their watch mark on their tiles.",
-      "When something other than your server answers at its public address, the app finds your server on your local network, or shows itself offline."
+      "When something other than your server answers at its public address, the app finds your server on your local network, or shows itself offline.",
+      "A name ending in s takes an apostrophe alone: Chris’ household, not Chris’s."
     ]
   },
   {
