@@ -160,6 +160,18 @@ class SkipsTest {
     }
 
     @Test
+    fun settingsNameEachModeForItsKind() {
+        assertEquals(
+            listOf("Show Skip Intro", "Skip automatically", "Off"),
+            Skips.MODES.map { Skips.modeName(Kind.intro, it) },
+        )
+        assertEquals(
+            listOf("Show Skip Credits", "Skip automatically", "Off"),
+            Skips.MODES.map { Skips.modeName(Kind.credits, it) },
+        )
+    }
+
+    @Test
     fun theControlIsNamedForItsKind() {
         assertEquals("Skip Intro", Skips.label(intro))
         assertEquals("Skip Credits", Skips.label(credits))

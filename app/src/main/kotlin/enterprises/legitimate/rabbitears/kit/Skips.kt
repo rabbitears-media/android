@@ -89,6 +89,17 @@ class Skips(
 
         fun label(segment: MediaSegment): String = LABELS.getValue(segment.kind)
 
+        /** The modes a profile picks from, in the order settings list them. */
+        val MODES = listOf(SkipMode.button, SkipMode.auto, SkipMode.off)
+
+        /** [mode]'s name in settings, for [kind]: Show Skip Intro, Skip automatically or Off. */
+        fun modeName(kind: MediaSegment.Kind, mode: SkipMode): String =
+            when (mode) {
+                SkipMode.auto -> "Skip automatically"
+                SkipMode.off -> "Off"
+                else -> "Show " + LABELS.getValue(kind)
+            }
+
         /** The segments of the media file [fileId] the replica holds, by start. */
         internal fun read(fileId: ByteArray, db: SQLiteConnection): List<MediaSegment> =
             db.rows(
