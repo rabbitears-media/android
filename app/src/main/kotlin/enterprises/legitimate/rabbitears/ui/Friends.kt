@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import enterprises.legitimate.rabbitears.R
 import enterprises.legitimate.rabbitears.kit.FriendCard
 import enterprises.legitimate.rabbitears.kit.FriendsModel
+import enterprises.legitimate.rabbitears.kit.possessive
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.launch
 
@@ -289,7 +290,7 @@ internal fun ShareProfile(model: FriendsModel, close: () -> Unit) {
         "Offer ${name ?: "a profile"} to an adult in another household by their email. Once " +
             "they accept, ${name ?: "it"} appears in Who’s watching there with the same watch " +
             "history, playlists and limits, and the adults there can change " +
-            "${name?.let { "$it’s" } ?: "its"} settings as you can.",
+            "${name?.let(::possessive) ?: "its"} settings as you can.",
         "Send offer",
         picked != null,
         { email -> picked?.let { model.offer(it, email) } },

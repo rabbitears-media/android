@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import enterprises.legitimate.rabbitears.R
 import enterprises.legitimate.rabbitears.api.models.DeviceLinkPreview
 import enterprises.legitimate.rabbitears.kit.LinkTVModel
+import enterprises.legitimate.rabbitears.kit.possessive
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.launch
 
@@ -131,7 +132,7 @@ private fun Found(device: DeviceLinkPreview, link: LinkTVModel) {
         )
     }
     Text(
-        "The TV will show $adult’s household. PINs still apply.",
+        "The TV will show ${possessive(adult)} household. PINs still apply.",
         color = Palette.secondary,
         style = MaterialTheme.typography.bodySmall,
     )

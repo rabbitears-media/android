@@ -84,7 +84,7 @@ suspend fun AppModel.chooseHouseholdOrMessage(household: HouseholdChoice): Strin
     ?.message
 
 val HouseholdChoice.title: String
-    get() = "$name’s household"
+    get() = "${possessive(name)} household"
 
 /** Whose household [household] is to the signed-in adult: the first of [AppModel.households] is. */
 fun AppModel.householdSubtitle(household: HouseholdChoice): String =
@@ -96,4 +96,4 @@ fun householdChoiceNote(device: String) = "Your choice will be remembered on thi
 
 /** Who's watching's line naming the household this device shows. */
 fun AppModel.householdLine(): String =
-    "This device is in ${householdName?.let { "$it’s" } ?: "your"} household."
+    "This device is in ${householdName?.let(::possessive) ?: "your"} household."

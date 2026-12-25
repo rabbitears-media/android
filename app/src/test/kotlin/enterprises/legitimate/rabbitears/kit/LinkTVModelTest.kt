@@ -95,11 +95,11 @@ class LinkTVModelTest {
         val link = model()
         link.enter("7KQ4-MNP2")
         link.look()
-        link.decide(true, "Avery")
+        link.decide(true, "Thomas")
         assertEquals(
             LinkTVModel.State.Done(
                 "TV linked",
-                "Living Room TV will sign in to Avery’s household.",
+                "Living Room TV will sign in to Thomas’ household.",
             ),
             link.state,
         )

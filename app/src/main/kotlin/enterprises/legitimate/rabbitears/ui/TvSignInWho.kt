@@ -57,6 +57,7 @@ import enterprises.legitimate.rabbitears.kit.householdChoiceNote
 import enterprises.legitimate.rabbitears.kit.householdLine
 import enterprises.legitimate.rabbitears.kit.householdSubtitle
 import enterprises.legitimate.rabbitears.kit.pickProfile
+import enterprises.legitimate.rabbitears.kit.possessive
 import enterprises.legitimate.rabbitears.kit.title
 import enterprises.legitimate.rabbitears.kit.whichHouseholdTitle
 import enterprises.legitimate.rabbitears.ui.theme.Palette
@@ -250,7 +251,10 @@ private fun TvPinPad(profile: Account, submit: suspend (String) -> Unit, close: 
             verticalArrangement = Arrangement.spacedBy(17.dp),
         ) {
             Avatar(profile, 60.dp)
-            Text("Enter ${profile.name}’s PIN", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                "Enter ${possessive(profile.name)} PIN",
+                style = MaterialTheme.typography.headlineMedium,
+            )
             Row(
                 Modifier.semantics { contentDescription = entry.description },
                 horizontalArrangement = Arrangement.spacedBy(14.dp),

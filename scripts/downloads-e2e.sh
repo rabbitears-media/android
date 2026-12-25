@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs DownloadsEndToEndTest and SyncEndToEndTest against a fresh server at
-# openapi.yaml's version, over that server's fixtures, and WatchStepTest's check
-# of its copy of them. RABBIT_EARS_E2E_PORT picks the port.
+# openapi.yaml's version, over that server's fixtures, and WatchStepTest's and
+# PossessiveTest's checks of their copies of them. RABBIT_EARS_E2E_PORT picks
+# the port.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 server="$("$here/scripts/server-source.sh")"
@@ -31,7 +32,7 @@ curl -fsS "http://localhost:$port/api/v2/health" >/dev/null || {
 cd "$here"
 RABBIT_EARS_E2E="http://localhost:$port" RABBIT_EARS_FIXTURES="$server/fixtures" \
 	./gradlew --quiet :app:testDebugUnitTest --rerun --tests '*DownloadsEndToEndTest' --tests '*SyncEndToEndTest' \
-		--tests '*WatchStepTest' || {
+		--tests '*WatchStepTest' --tests '*PossessiveTest' || {
 	tail -50 "$data/server.log" >&2
 	exit 1
 }
