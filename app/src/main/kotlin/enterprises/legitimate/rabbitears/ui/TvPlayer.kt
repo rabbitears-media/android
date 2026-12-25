@@ -87,9 +87,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/** Where the TV player's focus is: [Modal] is the Up next card or the leave dialog. */
+/**
+ * Where the TV player's focus is: [Modal] is the Up next card or the leave dialog, [Skip] the Skip
+ * Intro or Skip Credits control.
+ */
 enum class TvFocus {
     Surface,
+    Skip,
     Buttons,
     Popup,
     Strip,
@@ -110,6 +114,9 @@ sealed interface TvKey {
     /** Focuses the button row. */
     data object Buttons : TvKey
 
+    /** Focuses the Skip control. */
+    data object Skip : TvKey
+
     /** Opens the chapter strip. */
     data object Strip : TvKey
 
@@ -124,7 +131,11 @@ sealed interface TvKey {
     data object Pass : TvKey
 
     companion object {
-        /** A [station] neither pauses nor seeks: those keys only show its controls. */
+        /**
+         * A [station] neither pauses nor seeks: those keys only show its controls. While a Skip
+         * control shows, [skip], Up from the surface reaches it before the buttons; it never takes
+         * focus itself.
+         */
         fun of(
             key: RemoteKey,
             at: TvFocus,
@@ -132,8 +143,9 @@ sealed interface TvKey {
             scrubbing: Boolean,
             chapters: Boolean,
             station: Boolean,
+            skip: Boolean = false,
         ): TvKey {
-            val action = video(key, at, shown, scrubbing, chapters)
+            val action = video(key, at, shown, scrubbing, chapters, skip && !station)
             val playback =
                 action is Scrub || action is Confirm || action is SetPlaying || action == Toggle
             return if (station && (playback || action == Strip)) Show else action
@@ -145,6 +157,7 @@ sealed interface TvKey {
             shown: Boolean,
             scrubbing: Boolean,
             chapters: Boolean,
+            skip: Boolean,
         ): TvKey {
             val play = if (scrubbing) Confirm() else Toggle
             if (at == TvFocus.Modal) return Pass
@@ -167,8 +180,21 @@ sealed interface TvKey {
                         RemoteKey.Left -> Scrub(RemoteScrub.Direction.Back, false)
                         RemoteKey.Right -> Scrub(RemoteScrub.Direction.Forward, false)
                         RemoteKey.Select -> play
-                        RemoteKey.Up -> if (shown && !scrubbing) Buttons else Show
+                        RemoteKey.Up ->
+                            when {
+                                !shown || scrubbing -> Show
+                                skip -> Skip
+                                else -> Buttons
+                            }
                         RemoteKey.Down -> if (shown && chapters) Strip else Show
+                        else -> media ?: Pass
+                    }
+                TvFocus.Skip ->
+                    when (key) {
+                        RemoteKey.Up -> if (shown) Buttons else Show
+                        RemoteKey.Down -> Surface
+                        RemoteKey.Left,
+                        RemoteKey.Right -> Show
                         else -> media ?: Pass
                     }
                 TvFocus.Buttons -> if (key == RemoteKey.Down) Surface else media ?: Pass
@@ -270,6 +296,9 @@ internal fun TvVideoControls(
     keepWatching: () -> Unit,
     leave: () -> Unit,
     endForAll: () -> Unit,
+    /** The Skip control's label while one shows, Skip Intro or Skip Credits. */
+    skip: String? = null,
+    onSkip: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val focus = remember { TvPlayerFocus() }
@@ -327,14 +356,31 @@ internal fun TvVideoControls(
             strip -> TvFocus.Strip
             popup -> TvFocus.Popup
             focus.onSurface -> TvFocus.Surface
+            focus.onSkip -> TvFocus.Skip
             else -> TvFocus.Buttons
         }
+    // The Skip control going while it holds focus gives focus back to the surface.
+    LaunchedEffect(skip == null) {
+        if (skip == null && focus.onSkip) {
+            focus.onSkip = false
+            focus.surface.requestFocus()
+        }
+    }
     val keys = { event: KeyEvent ->
         val native = event.nativeKeyEvent
         val key = RemoteKey.of(native.keyCode)
         // Buttons and strip exist only once the controls are drawn.
         val visible = shown && fade > 0f
-        val action = TvKey.of(key, at, visible, scrubbing != null, chapters, station = false)
+        val action =
+            TvKey.of(
+                key,
+                at,
+                visible,
+                scrubbing != null,
+                chapters,
+                station = false,
+                skip = skip != null,
+            )
         if (event.type == KeyEventType.KeyDown) {
             poke()
             when (action) {
@@ -342,7 +388,11 @@ internal fun TvVideoControls(
                 is TvKey.Confirm -> confirm(action.paused)
                 TvKey.Toggle -> setPlaying(!playing)
                 is TvKey.SetPlaying -> setPlaying(action.playing)
-                TvKey.Buttons -> focus.first(model.pill != null).requestFocus()
+                TvKey.Buttons -> {
+                    focus.onSkip = false
+                    focus.first(model.pill != null).requestFocus()
+                }
+                TvKey.Skip -> focus.skip.requestFocus()
                 TvKey.Strip -> onSheet(Sheet.Chapters)
                 TvKey.Surface -> focus.surface.requestFocus()
                 TvKey.CloseStrip -> {
@@ -455,6 +505,19 @@ internal fun TvVideoControls(
                 if (strip) TvChapterStrip(model, scrubbing ?: now, now, ::playFrom)
             }
         }
+        skip?.let {
+            TvPlayerButton(
+                onSkip,
+                Modifier.align(Alignment.BottomEnd)
+                    .padding(Tv.safeArea)
+                    // Above the buttons and the seek bar while the controls show.
+                    .padding(bottom = if (fade > 0f) 150.dp else 0.dp)
+                    .focusRequester(focus.skip)
+                    .onFocusChanged { if (it.isFocused) focus.onSkip = true },
+            ) {
+                Text(it)
+            }
+        }
         if (upNext != null) upNext()
         leaving?.let { TvLeaveDialog(it, keepWatching, leave, endForAll) }
     }
@@ -541,7 +604,13 @@ private class TvPlayerFocus {
     val surface = FocusRequester()
     val pill = FocusRequester()
     val subtitles = FocusRequester()
+    val skip = FocusRequester()
     var onSurface by mutableStateOf(false)
+
+    /**
+     * Whether the Skip control holds focus: set as it takes focus, cleared as anything else does.
+     */
+    var onSkip by mutableStateOf(false)
 
     fun first(pill: Boolean) = if (pill) this.pill else subtitles
 
@@ -568,7 +637,10 @@ private class TvPlayerFocus {
         Box(
             Modifier.fillMaxSize()
                 .focusRequester(surface)
-                .onFocusChanged { onSurface = it.isFocused }
+                .onFocusChanged {
+                    onSurface = it.isFocused
+                    if (it.isFocused) onSkip = false
+                }
                 .focusProperties { canFocus = !modal }
                 .focusable()
                 .semantics { contentDescription = "Player" },
