@@ -3,14 +3,16 @@
 # schema a launch holds the replica to, from the snapshot the server at
 # openapi.yaml's version builds of its seeded test fixture (household 201 of
 # internal/replica's twoHouseholds). Run it whenever the sync schema changes.
-# It also copies that server's fixtures/watch-step.json, the watch step cases
-# every client checks, to app/src/test/resources/. Needs Go and sqlite3.
+# It also copies that server's fixtures/watch-step.json and
+# fixtures/possessive.json, the watch step and possessive cases every client
+# checks, to app/src/test/resources/. Needs Go and sqlite3.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 server="$("$here/scripts/server-source.sh")"
 resources="$here/app/src/test/resources/replica"
 mkdir -p "$resources"
 cp "$server/fixtures/watch-step.json" "$here/app/src/test/resources/watch-step.json"
+cp "$server/fixtures/possessive.json" "$here/app/src/test/resources/possessive.json"
 shipped="$here/app/src/main/kotlin/enterprises/legitimate/rabbitears/kit/ReplicaShipped.kt"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

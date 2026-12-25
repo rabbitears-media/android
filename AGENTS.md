@@ -23,11 +23,12 @@
   request changed or the app queues another operation: set `REPLAY_VERSION`
   to the spec's version and `REPLAY_FINGERPRINT` to the hash it prints.
   Nothing else changes either; `make spec` leaves both alone.
-- A server release that changes the sync schema or `fixtures/watch-step.json`
-  needs `scripts/replica-schema.sh` run after `make spec`: it rewrites
-  `kit/ReplicaShipped.kt`, `app/src/test/resources/replica/` and
-  `app/src/test/resources/watch-step.json`, which are never edited by hand.
-  Stale, `make test-e2e` fails on the drift.
+- A server release that changes the sync schema, `fixtures/watch-step.json`
+  or `fixtures/possessive.json` needs `scripts/replica-schema.sh` run after
+  `make spec`: it rewrites `kit/ReplicaShipped.kt`,
+  `app/src/test/resources/replica/`, `app/src/test/resources/watch-step.json`
+  and `app/src/test/resources/possessive.json`, which are never edited by
+  hand. Stale, `make test-e2e` fails on the drift.
 - The app's version is `M.m.N`, its `versionName`. `M.m` is stated once,
   in `versionName` in `app/build.gradle.kts`, and only the owner raises it;
   nothing automated does. `N`, also the `versionCode`, is
