@@ -24,6 +24,7 @@
 package enterprises.legitimate.rabbitears.api.models
 
 import enterprises.legitimate.rabbitears.api.models.Chapter
+import enterprises.legitimate.rabbitears.api.models.MediaSegment
 import enterprises.legitimate.rabbitears.api.models.Track
 
 import kotlinx.serialization.Serializable
@@ -49,6 +50,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param durationMs
  * @param bitrate Bits per second.
  * @param probedAt
+ * @param segments The file's intro and credits, by startMs, while the server's skipSegments setting is on; absent while it is off. The Skip segments task writes them; read-only here.
  * @param missingAt When a scan, or a playback picking a file, first found the file gone from disk or its volume out of reach. Absent while it is there. A scan never deletes a missing file or its item; deleteMediaFile and deleteItem do.
  * @param probeFailedAt When ffprobe last failed to read the file. Absent once a probe of it succeeds; until then probedAt is absent and each scan tries again.
  * @param probeError What ffprobe said when it last failed; admins only.
@@ -102,6 +104,10 @@ data class MediaFile (
 
     @Contextual @SerialName(value = "probedAt")
     val probedAt: java.time.OffsetDateTime? = null,
+
+    /* The file's intro and credits, by startMs, while the server's skipSegments setting is on; absent while it is off. The Skip segments task writes them; read-only here. */
+    @SerialName(value = "segments")
+    val segments: kotlin.collections.List<MediaSegment>? = null,
 
     /* When a scan, or a playback picking a file, first found the file gone from disk or its volume out of reach. Absent while it is there. A scan never deletes a missing file or its item; deleteMediaFile and deleteItem do. */
     @Contextual @SerialName(value = "missingAt")

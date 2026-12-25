@@ -48,6 +48,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param metadataMode Absent keeps the setting.
  * @param requestsEnabled Absent keeps the setting. True needs a TMDB key saved in Settings, or sent in the same call; otherwise it is a bad_request on requestsEnabled. Removing the key turns requests off.
  * @param requestsAutoApprove Absent keeps the setting. Needs neither requests on nor a TMDB key.
+ * @param skipSegments Absent keeps the setting. Turning it on makes the Skip segments task due.
  * @param email
  */
 @Serializable
@@ -96,6 +97,10 @@ data class SettingsInput (
     /* Absent keeps the setting. Needs neither requests on nor a TMDB key. */
     @SerialName(value = "requestsAutoApprove")
     val requestsAutoApprove: kotlin.Boolean? = null,
+
+    /* Absent keeps the setting. Turning it on makes the Skip segments task due. */
+    @SerialName(value = "skipSegments")
+    val skipSegments: kotlin.Boolean? = null,
 
     @SerialName(value = "email")
     val email: EmailSettingsInput? = null
