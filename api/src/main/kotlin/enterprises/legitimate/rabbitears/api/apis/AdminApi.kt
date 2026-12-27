@@ -3060,6 +3060,76 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     }
 
     /**
+     * GET /diagnostics/report
+     * A zip of the server&#39;s diagnostics, anonymized, to hand to whoever helps the admin.
+     * Plain text and JSON files about the build, settings, host hardware, ffmpeg and its hardware encoders, network, storage permissions, libraries, profile access, file watching, database, tasks, recent playback and devices, with the newest server and client log entries. Every profile but the calling admin, every device, library, household and host name, address, path and secret is replaced by a token or left out; README.txt in the archive says what. Generated on each request and never stored. 
+     * @return java.io.File
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun downloadDiagnosticReport() : java.io.File {
+        val localVarResponse = downloadDiagnosticReportWithHttpInfo()
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as java.io.File
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * GET /diagnostics/report
+     * A zip of the server&#39;s diagnostics, anonymized, to hand to whoever helps the admin.
+     * Plain text and JSON files about the build, settings, host hardware, ffmpeg and its hardware encoders, network, storage permissions, libraries, profile access, file watching, database, tasks, recent playback and devices, with the newest server and client log entries. Every profile but the calling admin, every device, library, household and host name, address, path and secret is replaced by a token or left out; README.txt in the archive says what. Generated on each request and never stored. 
+     * @return ApiResponse<java.io.File?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun downloadDiagnosticReportWithHttpInfo() : ApiResponse<java.io.File?> {
+        val localVariableConfig = downloadDiagnosticReportRequestConfig()
+
+        return request<Unit, java.io.File>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation downloadDiagnosticReport
+     *
+     * @return RequestConfig
+     */
+    fun downloadDiagnosticReportRequestConfig() : RequestConfig<Unit> {
+        val localVariableBody = null
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.GET,
+            path = "/diagnostics/report",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+            body = localVariableBody
+        )
+    }
+
+    /**
      * GET /logs/download
      * The filtered entries as plain text, one line each, oldest first.
      * 
