@@ -53,10 +53,10 @@ import kotlinx.serialization.encoding.Encoder
  * @param readAheadSeconds How far past the newest segment a player fetched a converted or remuxed stream is prepared before its encoder pauses, and the forward buffer players are asked to hold (PlaybackStream.bufferGoalSeconds). It starts at 300. A station's stream, which lists only what airs next, and a download's conversion, which runs to its end, do not follow it.
  * @param requestsEnabled Whether adults may browse TMDB and request titles. Starts off. It is on only while an own TMDB key is saved (metadata.ownTmdbKey); removing the key turns it off.
  * @param requestsAutoApprove Whether a new request starts approved instead of pending. Starts off. It stands whether or not requests are on, and removing the TMDB key leaves it. Turning it on leaves pending requests pending.
- * @param skipSegments Whether the server finds the intros and credits of episodes and movies (MediaFile.segments) for players to skip. Starts off. While on, the Skip segments task analyzes each file not yet analyzed as it stands on disk: an episode's audio against other episodes of its season, and any file's chapter titles. It runs after each library scan, after the other tasks a scan makes due, gives way to them and to video transcodes, and decodes audio at the lowest CPU priority, one file at a time. While off it analyzes nothing and files show no segments; those found are kept for when it is on again.
  * @param email
  * @param publicUrl The server's public address, as on Health; RABBIT_EARS_URL sets it at start-up.
  * @param gravatar Always present. Whether adults with a Gravatar show it as their picture (Account.avatarUrl). The server fetches and caches each picture; clients never contact gravatar.com.
+ * @param skipSegments Whether the server finds the intros and credits of episodes and movies (MediaFile.segments) for players to skip. Starts off. While on, the Skip segments task analyzes each file not yet analyzed as it stands on disk: an episode's audio against other episodes of its season, and any file's chapter titles. It runs after each library scan, after the other tasks a scan makes due, gives way to them and to video transcodes, and decodes audio at the lowest CPU priority, one file at a time. While off it analyzes nothing and files show no segments; those found are kept for when it is on again. On every Settings from 0.60.0; absent means false.
  */
 @Serializable
 
@@ -110,10 +110,6 @@ data class Settings (
     @SerialName(value = "requestsAutoApprove")
     val requestsAutoApprove: kotlin.Boolean,
 
-    /* Whether the server finds the intros and credits of episodes and movies (MediaFile.segments) for players to skip. Starts off. While on, the Skip segments task analyzes each file not yet analyzed as it stands on disk: an episode's audio against other episodes of its season, and any file's chapter titles. It runs after each library scan, after the other tasks a scan makes due, gives way to them and to video transcodes, and decodes audio at the lowest CPU priority, one file at a time. While off it analyzes nothing and files show no segments; those found are kept for when it is on again. */
-    @SerialName(value = "skipSegments")
-    val skipSegments: kotlin.Boolean,
-
     @SerialName(value = "email")
     val email: EmailSettings,
 
@@ -123,7 +119,11 @@ data class Settings (
 
     /* Always present. Whether adults with a Gravatar show it as their picture (Account.avatarUrl). The server fetches and caches each picture; clients never contact gravatar.com. */
     @SerialName(value = "gravatar")
-    val gravatar: kotlin.Boolean? = null
+    val gravatar: kotlin.Boolean? = null,
+
+    /* Whether the server finds the intros and credits of episodes and movies (MediaFile.segments) for players to skip. Starts off. While on, the Skip segments task analyzes each file not yet analyzed as it stands on disk: an episode's audio against other episodes of its season, and any file's chapter titles. It runs after each library scan, after the other tasks a scan makes due, gives way to them and to video transcodes, and decodes audio at the lowest CPU priority, one file at a time. While off it analyzes nothing and files show no segments; those found are kept for when it is on again. On every Settings from 0.60.0; absent means false. */
+    @SerialName(value = "skipSegments")
+    val skipSegments: kotlin.Boolean? = null
 
 ) {
 

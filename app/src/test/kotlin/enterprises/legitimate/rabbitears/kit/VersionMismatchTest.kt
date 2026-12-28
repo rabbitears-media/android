@@ -56,10 +56,21 @@ class VersionMismatchTest {
     }
         .exceptionOrNull()
 
+    /** skipSegments is optional from 0.61.1: a 0.59.1 server's Me reads, Intros and Credits off. */
+    @Test
+    fun aMeWithoutSkipSegmentsLaunchesWithoutIntrosAndCredits() = runBlocking {
+        server.on("GET /me", body = ME_0591)
+        health("0.59.1")
+        app.restore()
+        assertEquals(Phase.Browsing, app.phase)
+        assertNull(app.me?.skipSegments)
+        assertEquals(emptyList<Skips.Setting>(), Skips.settings(app.me))
+    }
+
     @Test
     fun aServerOlderThanTheReplayVersionNeedsAnUpdate() = runBlocking {
         ClientErrors.shared = errors
-        server.on("GET /me", body = ME_0591)
+        server.on("GET /me", body = UNREADABLE)
         health("0.59.1")
         app.restore()
         val behind = VersionMismatch.ServerBehind("media.example.com", "0.59.1")
@@ -85,7 +96,7 @@ class VersionMismatchTest {
 
     @Test
     fun aServerAtTheFloorWhoseMeDoesNotReadDoesNotMatch() = runBlocking {
-        server.on("GET /me", body = ME_0591)
+        server.on("GET /me", body = UNREADABLE)
         health(ActionQueue.REPLAY_VERSION)
         app.restore()
         val differs = VersionMismatch.Differs("media.example.com", ActionQueue.REPLAY_VERSION)
@@ -102,7 +113,7 @@ class VersionMismatchTest {
 
     @Test
     fun aNewerServerWhoseMeDoesNotReadDoesNotMatch() = runBlocking {
-        server.on("GET /me", body = Json.me().replace(""""requests":false,""", ""))
+        server.on("GET /me", body = UNREADABLE)
         health("0.70.0")
         app.restore()
         assertEquals(Phase.Mismatched, app.phase)
@@ -120,7 +131,7 @@ class VersionMismatchTest {
 
     @Test
     fun aHealthThatDoesNotReadEitherStillDoesNotMatch() = runBlocking {
-        server.on("GET /me", body = ME_0591)
+        server.on("GET /me", body = UNREADABLE)
         server.on("GET /health", body = """{"status":"ok"}""")
         app.restore()
         val differs = VersionMismatch.Differs("media.example.com", null)
@@ -162,7 +173,7 @@ class VersionMismatchTest {
     /** A proxy before a stopped server answers Me and Health alike with an error page. */
     @Test
     fun anErrorStatusFromHealthTooIsUnreachable() = runBlocking {
-        server.on("GET /me", body = ME_0591)
+        server.on("GET /me", body = UNREADABLE)
         server.on("GET /health", 502, "")
         app.restore()
         assertEquals(Phase.Unreachable, app.phase)
@@ -170,7 +181,7 @@ class VersionMismatchTest {
 
     @Test
     fun aHealthThatGetsNoAnswerIsUnreachable() = runBlocking {
-        server.on("GET /me", body = ME_0591)
+        server.on("GET /me", body = UNREADABLE)
         server.before = { if (it == "GET /health") throw IOException("connection reset") }
         app.restore()
         assertEquals(Phase.Unreachable, app.phase)
@@ -189,7 +200,7 @@ class VersionMismatchTest {
     fun signingInToAnOlderServerSaysItNeedsAnUpdate() = runBlocking {
         store.server = null
         store.token = null
-        server.on("POST /auth/sign-in", 201, """{"token":"t1","me":$ME_0591}""")
+        server.on("POST /auth/sign-in", 201, """{"token":"t1","me":$UNREADABLE}""")
         health("0.59.1")
         val error = failed { app.signIn("192.168.1.20", "a@example.com", "x") }
         assertEquals(
@@ -210,8 +221,7 @@ class VersionMismatchTest {
 
     @Test
     fun joiningANewerServerWhoseMeDoesNotReadDoesNotMatch() = runBlocking {
-        val me = Json.me().replace(""""requests":false,""", "")
-        server.on("POST /join/ABCD-EFGH", 201, """{"token":"t1","me":$me}""")
+        server.on("POST /join/ABCD-EFGH", 201, """{"token":"t1","me":$UNREADABLE}""")
         health("0.70.0")
         val error = failed { app.acceptJoin("192.168.1.20", "ABCD-EFGH", "Sam", "pw") }
         assertEquals(
@@ -228,12 +238,11 @@ class VersionMismatchTest {
             """{"id":"L1","code":"7KQ4-MNP2","link":"/link?code=7KQ4-MNP2",""" +
                 """"expiresAt":"2026-12-03T10:10:00Z","pollToken":"p"}""",
         )
-        val me = Json.me().replace(""""requests":false,""", "")
         server.on(
             "GET /device-links/L1",
             body =
                 """{"status":"approved","expiresAt":"2026-12-03T10:10:00Z",""" +
-                    """"signIn":{"token":"t","me":$me}}""",
+                    """"signIn":{"token":"t","me":$UNREADABLE}}""",
         )
         health("0.70.0")
         val offer = app.requestLink("192.168.1.20")
@@ -274,5 +283,8 @@ class VersionMismatchTest {
     companion object {
         /** Me as server 0.59.1 sends it, before skipSegments. */
         val ME_0591 = Json.me().replace(""""skipSegments":false,""", "")
+
+        /** A Me this build can't read: it lacks a field the build requires. */
+        val UNREADABLE = Json.me().replace(""""requests":false,""", "")
     }
 }
