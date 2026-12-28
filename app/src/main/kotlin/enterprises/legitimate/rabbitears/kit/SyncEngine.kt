@@ -2,7 +2,6 @@ package enterprises.legitimate.rabbitears.kit
 
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteStatement
-import enterprises.legitimate.rabbitears.BuildConfig
 import enterprises.legitimate.rabbitears.api.models.SyncChanges
 import enterprises.legitimate.rabbitears.api.models.SyncRanges
 import java.nio.file.Files
@@ -51,9 +50,9 @@ class SyncEngine(
 
     /**
      * The server does not sync with this build: its ranges leave out the replica's schema or start
-     * past this API version. A server whose ranges end before this API version, one older than this
-     * build, still serves its replica; only its queue refuses this build's actions. The replica
-     * stays readable; nothing is sent or read again by this engine.
+     * past [ActionQueue.REPLAY_VERSION]. A server whose ranges end before this build's API version
+     * still serves its replica. The replica stays readable; nothing is sent or read again by this
+     * engine.
      */
     @Volatile
     var unsupported = false
@@ -64,11 +63,14 @@ class SyncEngine(
     var ranges: SyncRanges? = null
         private set
 
-    /** Whether [ranges] end below this build's API version, so the server is the one to update. */
+    /**
+     * Whether [ranges] end below [ActionQueue.REPLAY_VERSION], so the server refuses the queue and
+     * is the one to update.
+     */
     val serverOlder: Boolean
         get() {
             val max = ranges?.apiMax ?: return false
-            return compare(numbers(max), numbers(BuildConfig.API_VERSION)) < 0
+            return VersionMismatch.precedes(max, ActionQueue.REPLAY_VERSION)
         }
 
     /** When the last pass caught up, as epoch milliseconds; none before one has. */
@@ -361,16 +363,7 @@ class SyncEngine(
         private fun supports(ranges: SyncRanges, schema: Long): Boolean =
             ranges.schemaMin <= schema &&
                 schema <= ranges.schemaMax &&
-                compare(numbers(BuildConfig.API_VERSION), numbers(ranges.apiMin)) >= 0
-
-        private fun numbers(version: String) =
-            version.split(".").map { part -> part.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
-
-        /** Part by part; a version that ends where another goes on is the lower. */
-        private fun compare(a: List<Int>, b: List<Int>): Int {
-            for (i in 0 until minOf(a.size, b.size)) if (a[i] != b[i]) return a[i].compareTo(b[i])
-            return a.size.compareTo(b.size)
-        }
+                !VersionMismatch.precedes(ActionQueue.REPLAY_VERSION, ranges.apiMin)
 
         /**
          * A synced table's columns with their declared types, and its primary key in key order, as

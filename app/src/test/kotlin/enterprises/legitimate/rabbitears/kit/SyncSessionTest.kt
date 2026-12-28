@@ -1,5 +1,6 @@
 package enterprises.legitimate.rabbitears.kit
 
+import enterprises.legitimate.rabbitears.BuildConfig
 import enterprises.legitimate.rabbitears.api.models.SyncActionBatch
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -447,7 +448,11 @@ class SyncSessionTest {
         val sync = app.sync!!
         until { app.live.notice != null }
 
-        assertEquals("Update Rabbit Ears to keep this device in sync.", app.live.notice)
+        assertEquals(
+            "Update this app to keep this device in sync. The server runs Rabbit Ears " +
+                "${BuildConfig.API_VERSION}; this app was built for ${BuildConfig.API_VERSION}.",
+            app.live.notice,
+        )
         assertTrue(sync.engine.unsupported)
     }
 
@@ -474,7 +479,11 @@ class SyncSessionTest {
         until { app.live.notice != null }
         sync.unfollow()
 
-        assertEquals("Update Rabbit Ears to keep this device in sync.", app.live.notice)
+        assertEquals(
+            "Update this app to keep this device in sync. The server runs Rabbit Ears 100.0.0; " +
+                "this app was built for ${BuildConfig.API_VERSION}.",
+            app.live.notice,
+        )
         assertTrue(sync.engine.unsupported)
     }
 

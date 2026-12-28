@@ -259,7 +259,7 @@ class PlaybackService : MediaLibraryService() {
                     val error =
                         SessionError(
                             SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED,
-                            AutoLibrary.unavailable(model.phase),
+                            AutoLibrary.unavailable(model.phase, model.mismatch),
                         )
                     answer.set(LibraryResult.ofError(error))
                     return@launch

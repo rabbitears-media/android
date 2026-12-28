@@ -162,7 +162,7 @@ class AutoLibraryTest {
 
     @Test
     fun withNothingToBrowseTheCarSaysWhatToDoOnThePhone() {
-        val said = AppModel.Phase.entries.associateWith(AutoLibrary::unavailable)
+        val said = AppModel.Phase.entries.associateWith { AutoLibrary.unavailable(it) }
         assertEquals("Sign in to Rabbit Ears on your phone.", said[AppModel.Phase.SignedOut])
         assertEquals(
             "Sign in to Rabbit Ears on your phone.",
@@ -173,6 +173,14 @@ class AutoLibraryTest {
             said[AppModel.Phase.ChoosingProfile],
         )
         assertEquals("Rabbit Ears can’t reach your server.", said[AppModel.Phase.Unreachable])
+        assertEquals(
+            "This server needs an update. media.example.com runs Rabbit Ears 0.59.1. This app " +
+                "needs ${ActionQueue.REPLAY_VERSION} or later.",
+            AutoLibrary.unavailable(
+                AppModel.Phase.Mismatched,
+                VersionMismatch.ServerBehind("media.example.com", "0.59.1"),
+            ),
+        )
         assertEquals(
             "Open Rabbit Ears on your phone to load your library.",
             said[AppModel.Phase.Starting],

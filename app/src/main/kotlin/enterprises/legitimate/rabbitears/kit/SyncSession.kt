@@ -1,5 +1,6 @@
 package enterprises.legitimate.rabbitears.kit
 
+import enterprises.legitimate.rabbitears.BuildConfig
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
@@ -115,9 +116,16 @@ private constructor(
          */
         private fun tell(engine: SyncEngine, live: LiveFeed, told: AtomicBoolean) {
             if (!told.compareAndSet(false, true)) return
-            live.notice =
-                if (engine.serverOlder) "Update the Rabbit Ears server to keep this device in sync."
-                else "Update Rabbit Ears to keep this device in sync."
+            if (engine.serverOlder) {
+                live.notice = "Update the Rabbit Ears server to keep this device in sync."
+                return
+            }
+            val versions =
+                engine.ranges?.let {
+                    " The server runs Rabbit Ears ${it.apiMax}; this app was built for " +
+                        "${BuildConfig.API_VERSION}."
+                }
+            live.notice = "Update this app to keep this device in sync." + versions.orEmpty()
         }
 
         /** The longest a sign-out waits for the queue to reach the server, in milliseconds. */

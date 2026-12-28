@@ -70,7 +70,7 @@ object SyncFixture {
     }
 
     fun ranges(
-        apiMin: String = BuildConfig.API_VERSION,
+        apiMin: String = ActionQueue.REPLAY_VERSION,
         apiMax: String = BuildConfig.API_VERSION,
         schemaMax: Int = 1,
     ) = """{"apiMin":"$apiMin","apiMax":"$apiMax","schemaMin":1,"schemaMax":$schemaMax}"""
