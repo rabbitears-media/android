@@ -44,10 +44,10 @@ import kotlinx.serialization.encoding.Encoder
  * @param profiles The household's adults and kids, owner first. Pending adults are included only while the owner is the active profile. 
  * @param requests Requests are on and the active profile is an adult. Clients show Discover only while it is true.
  * @param gravatar The server's gravatar setting is on. Clients show the \"use Gravatar\" switch (Account.useGravatar) only while it is true.
- * @param skipSegments The server's skipSegments setting is on. Clients offer the intro and credits preferences (Account.introSkip and Account.creditsSkip) only while it is true.
  * @param household
  * @param locked Whether this device is locked at Who's watching, waiting for a profile to be unlocked.
  * @param serverKey On every Me from 0.40.0.
+ * @param skipSegments The server's skipSegments setting is on. Clients offer the intro and credits preferences (Account.introSkip and Account.creditsSkip) only while it is true. On every Me from 0.60.0; absent means false.
  */
 @Serializable
 
@@ -75,10 +75,6 @@ data class Me (
     @SerialName(value = "gravatar")
     val gravatar: kotlin.Boolean,
 
-    /* The server's skipSegments setting is on. Clients offer the intro and credits preferences (Account.introSkip and Account.creditsSkip) only while it is true. */
-    @SerialName(value = "skipSegments")
-    val skipSegments: kotlin.Boolean,
-
     @SerialName(value = "household")
     val household: Household? = null,
 
@@ -88,7 +84,11 @@ data class Me (
 
     /* On every Me from 0.40.0. */
     @SerialName(value = "serverKey")
-    val serverKey: ServerKey? = null
+    val serverKey: ServerKey? = null,
+
+    /* The server's skipSegments setting is on. Clients offer the intro and credits preferences (Account.introSkip and Account.creditsSkip) only while it is true. On every Me from 0.60.0; absent means false. */
+    @SerialName(value = "skipSegments")
+    val skipSegments: kotlin.Boolean? = null
 
 ) {
 
