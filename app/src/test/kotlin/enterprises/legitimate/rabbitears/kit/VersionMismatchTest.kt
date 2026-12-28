@@ -85,7 +85,7 @@ class VersionMismatchTest {
         assertEquals("the session is kept for Try again", "old", store.token)
         assertTrue(
             "the answer that did not read goes to the server's Logs",
-            errors.entries.any { it.context == "getMe" },
+            errors.recent.any { it.context == "getMe" },
         )
 
         server.on("GET /me", body = Json.me())
