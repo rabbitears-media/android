@@ -2,34 +2,34 @@
   {
     "date": "2026-12-28",
     "changes": [
-      "When this app and your server are releases that can’t work together, opening the app or signing in says which one to update and names both versions, instead of saying it can’t reach the server.",
-      "When a newer server no longer syncs with this app, the notice says to update this app and names both versions."
+      "If this app and your server can’t work together, it says which one to update.",
+      "When a newer server stops syncing with this app, it says to update this app."
     ]
   },
   {
     "date": "2026-12-25",
     "changes": [
       "Who’s watching and Link a TV name your household by its own name.",
-      "Skip Intro and Skip Credits show while a title’s intro or credits play; skipping credits that run to the end goes on to what’s up next.",
-      "Settings’ Playback sets each: show the Skip button, skip automatically, or off. In Watch Together a skip moves everyone.",
+      "Skip Intro and Skip Credits show while a title’s intro or credits play.",
+      "Settings’ Playback chooses: show the Skip button, skip automatically, or off.",
       "TV: Up reaches the Skip button."
     ]
   },
   {
     "date": "2026-12-24",
     "changes": [
-      "Watch marks fill in as you watch: a title by how far in you are; a show, season, collection, channel or playlist by how much of it you’ve watched.",
+      "Watch marks fill in as you watch titles, shows, collections and playlists.",
       "Movie, TV and YouTube playlists show their watch mark on their tiles.",
-      "When something other than your server answers at its public address, the app finds your server on your local network, or shows itself offline.",
+      "If something else answers at your server’s address, the app finds it locally.",
       "A name ending in s takes an apostrophe alone: Chris’ household, not Chris’s."
     ]
   },
   {
     "date": "2026-12-23",
     "changes": [
-      "Preferences is now Settings, in three groups: Browsing, Downloads and Playback; Account, Friends, Household and This device; Credits, Troubleshooting and What’s new.",
-      "Account holds your picture: Use Gravatar when the server offers it, otherwise a Monogram color. Kids pick their own color, and TV has Account too.",
-      "Credits lists the services the server uses and every open-source package the app ships, each with its license.",
+      "Preferences is now Settings, organized into three groups.",
+      "Account sets your picture: your Gravatar, or a Monogram color.",
+      "Credits lists the server’s services and the app’s open-source licenses.",
       "TV: Settings goes a level at a time, showing what each row opens."
     ]
   },
@@ -42,18 +42,18 @@
   {
     "date": "2026-12-21",
     "changes": [
-      "TV: Select opens a tile or row; Play plays or resumes it, plays on in a playlist or collection, tunes in stations.",
+      "TV: Select opens a tile or row; Play plays or resumes it.",
       "TV: Play/Pause on stations shows controls, Pause dimmed.",
-      "Tabs and the page you played from keep their place; TV refocuses what you played.",
+      "Tabs and pages you play from keep their place; TV refocuses what you played.",
       "Kids get Preferences: Browsing, Playback, What’s new, Troubleshooting.",
-      "Channels play newest first; artists, oldest album first; Search plays items alone.",
+      "Channels play newest first; artists, oldest album first; Search plays alone.",
       "Show and season Play starts at the episode after your last watched, seen or not."
     ]
   },
   {
     "date": "2026-12-20",
     "changes": [
-      "TV: the remote's Play key starts the focused Play, Resume, Play together, Tune in, Play now or Up next tile, and resumes a focused tile in progress."
+      "TV: the remote's Play key plays or resumes the focused tile."
     ]
   },
   {
@@ -62,7 +62,7 @@
       "Library filters no longer offer In progress.",
       "A station's Edit is a pencil; On now and Next get lines; no Contents list.",
       "A video's Next and Previous come before More from.",
-      "TV: the song playing shows on every screen, and Now playing has Previous and Next buttons.",
+      "TV: the song playing shows on every screen; Now playing has Previous and Next.",
       "TV: a details page's header comes fully into view; a season is centered.",
       "TV: Troubleshooting rows are not clipped; Clear and Reset are red."
     ]
@@ -84,11 +84,11 @@
     "date": "2026-12-14",
     "changes": [
       "Android TV and Google TV app: link by code or QR, or sign in by password.",
-      "Cast to a Chromecast once your server has a public https address; nothing reaches Google until you press Cast.",
+      "Cast to a Chromecast once your server has a public https address.",
       "YouTube search finds every match, not just the first 200.",
       "A video that never starts reports it instead of staying black.",
-      "The device you use is This device; audio with no language shows just its sound type.",
-      "Fixes: legible TV buttons, aligned details labels; a cancelled profile switch stays locked."
+      "The device you use is This device; audio with no language shows its sound type.",
+      "Legible TV buttons and aligned labels; a cancelled profile switch stays locked."
     ]
   },
   {
@@ -123,7 +123,7 @@
   {
     "date": "2026-12-11",
     "changes": [
-      "Leaving a Watch together's details or player leaves it, and the banner rejoins it.",
+      "Leaving a Watch together's details or player leaves it; the banner rejoins it.",
       "Friends, offers and sharing show only people a profile may see.",
       "Only a station's owner can edit, reschedule or delete it.",
       "Episodes, collection films and videos end with Next and Previous.",
@@ -152,7 +152,7 @@
   {
     "date": "2026-12-08",
     "changes": [
-      "Android Auto opens your library without opening the app first, and says what to do when there is nothing to browse.",
+      "Android Auto opens your library without opening the app first.",
       "Mark a movie, show or channel for adults, everyone or kids."
     ]
   },
@@ -219,7 +219,7 @@
   {
     "date": "2026-11-29",
     "changes": [
-      "Browse and search with the server out of reach; what you do offline is sent when it returns.",
+      "Browse and search with the server out of reach; what you do syncs later.",
       "Each profile can order and hide Home's rows.",
       "Sort and filter each library; Favorites is a filter.",
       "Station schedules read in the server's time zone.",

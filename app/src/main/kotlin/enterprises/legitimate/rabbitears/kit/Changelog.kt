@@ -8,7 +8,10 @@ import java.util.Locale
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** One day's changes, for people, in What's new. */
+/**
+ * One day's changes, for people, in What's new: at most 12 a day, the most important first, each at
+ * most 80 characters.
+ */
 data class ChangelogEntry(val date: LocalDate, val changes: List<String>)
 
 /** What's new, from `changelog-android.json` at the repository's root, which the app bundles. */

@@ -77,6 +77,41 @@ class ChangelogTest {
         entries.forEach { assertTrue("${it.date} lists no changes", it.changes.isNotEmpty()) }
     }
 
+    @Test
+    fun theBundledFileKeepsItsLimits() {
+        val entries = Changelog.decode(File("../changelog-android.json").readText())
+        assertEquals(emptyList<String>(), overLimits(entries))
+    }
+
+    @Test
+    fun theLimitsAreInclusive() {
+        val day = LocalDate.of(2026, 12, 5)
+        val changes = List(12) { "$it".padEnd(80, '.') }
+        assertEquals(emptyList<String>(), overLimits(listOf(ChangelogEntry(day, changes))))
+        assertEquals(
+            listOf("2026-12-05 lists 13 changes; at most 12"),
+            overLimits(listOf(ChangelogEntry(day, changes + "Plays faster."))),
+        )
+        val long = "a".repeat(81)
+        assertEquals(
+            listOf("2026-12-05 #0 is 81 characters; at most 80: $long"),
+            overLimits(listOf(ChangelogEntry(day, listOf(long)))),
+        )
+    }
+
+    /** At most 12 changes a day, each at most 80 characters. */
+    private fun overLimits(entries: List<ChangelogEntry>): List<String> = entries.flatMap { entry ->
+        val day = entry.date
+        listOfNotNull(
+            "$day lists ${entry.changes.size} changes; at most 12"
+                .takeIf { entry.changes.size > 12 },
+        ) +
+            entry.changes.withIndex().mapNotNull { (i, change) ->
+                "$day #$i is ${change.length} characters; at most 80: $change"
+                    .takeIf { change.length > 80 }
+            }
+    }
+
     /** A release's notes on Play are its newest day whole, as scripts/whats-new.sh writes them. */
     @Test
     fun theNewestDayFitsPlaysReleaseNotes() {
