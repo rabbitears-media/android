@@ -93,6 +93,10 @@ open class AppError(override val message: String) : Exception(message) {
 
     object TokenNotKept : AppError("This device couldn’t keep the sign-in. Try again.")
 
+    /** The server answered with what this build can't use. */
+    class Mismatch(val mismatch: VersionMismatch) :
+        AppError("${mismatch.title}. ${mismatch.detail}")
+
     class TooManyAttempts(minutes: Int) :
         AppError(
             "Too many attempts. Try again in $minutes ${if (minutes == 1) "minute" else "minutes"}.",

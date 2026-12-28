@@ -27,6 +27,7 @@ import java.io.IOException
 import java.net.URLEncoder
 import java.time.ZoneId
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit.MILLISECONDS
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -105,10 +106,15 @@ class AppModel(
         if (ServerRoute.current?.returnToStored(http) == true && api != null) reload()
     }
 
-    /** [Phase.Unreachable] keeps the stored session: only the server's unauthorized signs out. */
+    /**
+     * [Phase.Unreachable] and [Phase.Mismatched] keep the stored session: only the server's
+     * unauthorized signs out. [Phase.Mismatched] is a server that answered with what this build
+     * can't use, as [mismatch] says.
+     */
     enum class Phase {
         Starting,
         Unreachable,
+        Mismatched,
         SignedOut,
         ChoosingHousehold,
         ChoosingProfile,
@@ -132,6 +138,10 @@ class AppModel(
         }
 
     private var phaseShown by mutableStateOf(Phase.Starting)
+
+    /** What the server answered that this build can't use, at [Phase.Mismatched]. */
+    var mismatch by mutableStateOf<VersionMismatch?>(null)
+        private set
 
     /** The link waiting for a profile and its catalog, held in memory; a later one replaces it. */
     var link by mutableStateOf<DeepLink?>(null)
@@ -355,12 +365,53 @@ class AppModel(
             // Only the server's own code says it no longer knows the device; a proxy's 401 does
             // not.
             if (ApiError.from(e)?.code != "unauthorized") {
-                if (!browseOffline(api)) phase = Phase.Unreachable
+                val mismatch = mismatch(e, api)
+                if (mismatch != null) {
+                    this.mismatch = mismatch
+                    phase = Phase.Mismatched
+                } else if (!browseOffline(api)) phase = Phase.Unreachable
                 return
             }
             forget()
             phase = Phase.SignedOut
         }
+    }
+
+    /**
+     * The mismatch [api]'s server names, by the version its Health gives now, when [error] is an
+     * answer from it that this build can't use: one that did not read, or a refusal of its own
+     * below 500. No answer, a 5xx, an error status in another shape than the server's own, as a
+     * proxy's page, and a Health that gets no answer or an error status are none.
+     */
+    private suspend fun mismatch(error: Throwable, api: Api): VersionMismatch? {
+        if (error is CancellationException) throw error
+        if (error is IOException || error is AppError) return null
+        val refusal = ApiError.from(error)
+        if (refusal != null && (refusal.status >= 500 || refusal.code == "internal")) return null
+        val host = api.endpoint.typed
+        val patient = api.base.newBuilder().callTimeout(HEALTH_PATIENCE_MS, MILLISECONDS).build()
+        val version =
+            try {
+                Api(api.endpoint, api.token, patient).call { system.getHealth() }.version
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return if (e is IOException || ApiError.from(e) != null) null
+                else VersionMismatch.Differs(host, null)
+            }
+        return if (VersionMismatch.precedes(version, ActionQueue.REPLAY_VERSION))
+            VersionMismatch.ServerBehind(host, version)
+        else VersionMismatch.Differs(host, version)
+    }
+
+    /**
+     * What a sign-in's call to [api] failing with [error] shows: the server's refusal in its own
+     * words, else the [mismatch] its server names, else [AppError.from].
+     */
+    private suspend fun failure(error: Throwable, api: Api): AppError {
+        val failure = AppError.from(error)
+        if (ApiError.from(error) != null) return failure
+        return mismatch(error, api)?.let(AppError::Mismatch) ?: failure
     }
 
     /** The Me the replica's queue keeps, while there is a library or a download to show with it. */
@@ -513,10 +564,11 @@ class AppModel(
         val found = secure(server)
         val request = SignInRequest(email.trim(), password, deviceName, Platform.android)
         val result: SignInResult
+        val api = Api(found.endpoint, null, client(found))
         try {
-            result = Api(found.endpoint, null, client(found)).call { auth.signIn(request) }
+            result = api.call { auth.signIn(request) }
         } catch (e: Exception) {
-            throw AppError.from(e)
+            throw failure(e, api)
         }
         adopt(found, result)
     }
@@ -560,17 +612,16 @@ class AppModel(
      */
     suspend fun pollLink(link: DeviceLinkCreated, server: String): DeviceLinkStatus {
         val found = secure(server)
+        val api = Api(found.endpoint, null, client(found))
         val poll =
             try {
-                Api(found.endpoint, null, client(found)).call {
-                    auth.pollDeviceLink(linkId = link.id, token = link.pollToken)
-                }
+                api.call { auth.pollDeviceLink(linkId = link.id, token = link.pollToken) }
             } catch (e: Exception) {
                 val status = ApiError.from(e)?.status
                 if (status == 404) return DeviceLinkStatus.expired
                 // Left as thrown, so the caller can tell a poll worth repeating.
                 if (e is IOException || status in 500..599) throw e
-                throw AppError.from(e)
+                throw failure(e, api)
             }
         // Whatever fails after the approval is final: the link is spent.
         poll.signIn?.let {
@@ -602,13 +653,11 @@ class AppModel(
         val canonical = JoinCode.normalize(code) ?: throw AppError.InviteInvalid
         val request = AcceptRequest(name, password, deviceName, Platform.android)
         val result: SignInResult
+        val api = Api(found.endpoint, null, client(found))
         try {
-            result =
-                Api(found.endpoint, null, client(found)).call {
-                    auth.acceptJoin(code = canonical, acceptRequest = request)
-                }
+            result = api.call { auth.acceptJoin(code = canonical, acceptRequest = request) }
         } catch (e: Exception) {
-            throw if (ApiError.from(e)?.status == 404) AppError.InviteInvalid else AppError.from(e)
+            throw if (ApiError.from(e)?.status == 404) AppError.InviteInvalid else failure(e, api)
         }
         adopt(found, result)
     }
@@ -1218,6 +1267,9 @@ class AppModel(
         internal val keeping =
             Executors.newSingleThreadExecutor { Thread(it, "kept-me").apply { isDaemon = true } }
                 .asCoroutineDispatcher()
+
+        /** How long a launch or sign-in that met an unreadable answer waits for Health. */
+        private const val HEALTH_PATIENCE_MS = 5_000L
 
         /** The key the replica's queue keeps the server at [base]'s last Me under. */
         fun keptMe(base: String) = "me $base"

@@ -117,14 +117,20 @@ class AutoLibrary(
         const val ALBUMS = "albums"
         const val STATIONS = "stations"
 
-        /** What the car shows in place of the tree when the app at [phase] has none to browse. */
-        fun unavailable(phase: AppModel.Phase): String =
+        /**
+         * What the car shows in place of the tree when the app at [phase] has none to browse;
+         * [mismatch] is the app model's.
+         */
+        fun unavailable(phase: AppModel.Phase, mismatch: VersionMismatch? = null): String =
             when (phase) {
                 AppModel.Phase.SignedOut,
                 AppModel.Phase.ChoosingHousehold -> "Sign in to Rabbit Ears on your phone."
                 AppModel.Phase.ChoosingProfile ->
                     "Choose who’s watching in Rabbit Ears on your phone."
                 AppModel.Phase.Unreachable -> "Rabbit Ears can’t reach your server."
+                AppModel.Phase.Mismatched ->
+                    mismatch?.let { "${it.title}. ${it.detail}" }
+                        ?: "Open Rabbit Ears on your phone to load your library."
                 AppModel.Phase.Starting,
                 AppModel.Phase.Browsing -> "Open Rabbit Ears on your phone to load your library."
             }

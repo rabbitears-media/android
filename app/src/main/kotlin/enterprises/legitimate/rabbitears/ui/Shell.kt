@@ -79,6 +79,7 @@ import enterprises.legitimate.rabbitears.kit.OfflineLibrary
 import enterprises.legitimate.rabbitears.kit.ServerEndpoint
 import enterprises.legitimate.rabbitears.kit.SyncSession
 import enterprises.legitimate.rabbitears.kit.TitleState
+import enterprises.legitimate.rabbitears.kit.VersionMismatch
 import enterprises.legitimate.rabbitears.kit.downloadExpansion
 import enterprises.legitimate.rabbitears.kit.keepArt
 import enterprises.legitimate.rabbitears.ui.theme.Palette
@@ -168,6 +169,12 @@ fun Root(app: AppModel) {
                                 { scope.launch { app.restore() } },
                                 { scope.launch { app.signOut() } },
                             )
+                        Phase.Mismatched ->
+                            Mismatched(
+                                app.mismatch,
+                                { scope.launch { app.restore() } },
+                                { scope.launch { app.signOut() } },
+                            )
                         Phase.SignedOut -> SignIn(app)
                         Phase.ChoosingHousehold -> WhichHousehold(app)
                         Phase.ChoosingProfile -> Who(app)
@@ -218,6 +225,24 @@ private fun Unreachable(
         val endpoint = ServerEndpoint.parse(server)
         Text(endpoint?.typed ?: server, color = Palette.secondary)
         if (endpoint?.encrypted == false) NotEncryptedTag()
+        Pill("Try again", retry, primary = true)
+        Pill("Sign out", signOut)
+    }
+}
+
+@Composable
+private fun Mismatched(mismatch: VersionMismatch?, retry: () -> Unit, signOut: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            mismatch?.title.orEmpty(),
+            style = MaterialTheme.typography.headlineMedium,
+            textAlign = TextAlign.Center,
+        )
+        Text(mismatch?.detail.orEmpty(), color = Palette.secondary, textAlign = TextAlign.Center)
         Pill("Try again", retry, primary = true)
         Pill("Sign out", signOut)
     }
