@@ -1,5 +1,12 @@
 [
   {
+    "date": "2026-12-28",
+    "changes": [
+      "When this app and your server are releases that can’t work together, opening the app or signing in says which one to update and names both versions, instead of saying it can’t reach the server.",
+      "When a newer server no longer syncs with this app, the notice says to update this app and names both versions."
+    ]
+  },
+  {
     "date": "2026-12-25",
     "changes": [
       "Who’s watching and Link a TV name your household by its own name.",
