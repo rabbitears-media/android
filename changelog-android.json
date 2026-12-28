@@ -2,8 +2,7 @@
   {
     "date": "2026-12-28",
     "changes": [
-      "If this app and your server can’t work together, it says which one to update.",
-      "When a newer server stops syncing with this app, it says to update this app."
+      "If this app and your server can’t work together, it says which one to update."
     ]
   },
   {
