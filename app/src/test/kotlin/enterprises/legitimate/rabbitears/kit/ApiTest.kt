@@ -1,6 +1,7 @@
 package enterprises.legitimate.rabbitears.kit
 
 import com.sun.net.httpserver.HttpServer
+import enterprises.legitimate.rabbitears.BuildConfig
 import enterprises.legitimate.rabbitears.api.models.ItemKind
 import java.net.InetSocketAddress
 import okhttp3.Protocol
@@ -93,8 +94,8 @@ class ApiTest {
     }
 
     @Test
-    fun everyRequestNamesTheAppVersionAndTheDeviceModel() {
-        Api.clientHeaders = Api.identity("1.0.42", "Google Pixel 9")
+    fun everyRequestNamesTheAppItsVersionsAndTheDeviceModel() {
+        Api.clientHeaders = Api.identity("1.0.42", "Google Pixel 9", "android-tablet")
         try {
             val server = FakeServer(Api.shared)
             server.on("GET /items", body = Json.page())
@@ -106,10 +107,24 @@ class ApiTest {
             for (call in server.calls) {
                 assertEquals(call.route, "1.0.42", call.headers["X-Client-Version"])
                 assertEquals(call.route, "Google Pixel 9", call.headers["X-Device-Model"])
+                assertEquals(call.route, "android-tablet", call.headers["X-Client-Name"])
+                assertEquals(
+                    call.route,
+                    BuildConfig.API_VERSION,
+                    call.headers["X-Client-Api-Version"],
+                )
             }
         } finally {
             Api.clientHeaders = emptyMap()
         }
+    }
+
+    @Test
+    fun namesTheClientByTheScreensItShows() {
+        assertEquals("android-tv", Api.clientName(tv = true, tablet = true))
+        assertEquals("android-tv", Api.clientName(tv = true, tablet = false))
+        assertEquals("android-tablet", Api.clientName(tv = false, tablet = true))
+        assertEquals("android-phone", Api.clientName(tv = false, tablet = false))
     }
 
     @Test

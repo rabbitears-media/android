@@ -27,6 +27,7 @@ import enterprises.legitimate.rabbitears.kit.ServerEndpoint
 import enterprises.legitimate.rabbitears.kit.Snapshot
 import enterprises.legitimate.rabbitears.kit.local
 import enterprises.legitimate.rabbitears.ui.BROWSE_PREFS
+import enterprises.legitimate.rabbitears.ui.WidthClass
 import enterprises.legitimate.rabbitears.ui.isTelevision
 import java.io.File
 import kotlinx.coroutines.MainScope
@@ -82,7 +83,15 @@ class RabbitEarsApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Api.clientHeaders =
-            Api.identity(BuildConfig.VERSION_NAME, Api.deviceModel(Build.MANUFACTURER, Build.MODEL))
+            Api.identity(
+                BuildConfig.VERSION_NAME,
+                Api.deviceModel(Build.MANUFACTURER, Build.MODEL),
+                // The width from which the player, too, takes the device for a tablet.
+                Api.clientName(
+                    tv,
+                    resources.configuration.smallestScreenWidthDp >= WidthClass.MEDIUM_MIN_DP,
+                ),
+            )
         ClientErrors.shared =
             ClientErrors(
                     File(filesDir, "client-errors.json"),

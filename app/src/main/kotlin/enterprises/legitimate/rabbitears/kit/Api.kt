@@ -1,5 +1,6 @@
 package enterprises.legitimate.rabbitears.kit
 
+import enterprises.legitimate.rabbitears.BuildConfig
 import enterprises.legitimate.rabbitears.api.apis.AuthApi
 import enterprises.legitimate.rabbitears.api.apis.CollectionsApi
 import enterprises.legitimate.rabbitears.api.apis.DownloadsApi
@@ -150,8 +151,25 @@ class Api(
         /** What every request to the server carries, set once at launch from [identity]. */
         @Volatile var clientHeaders: Map<String, String> = emptyMap()
 
-        fun identity(appVersion: String, deviceModel: String) =
-            mapOf("X-Client-Version" to appVersion, "X-Device-Model" to deviceModel)
+        /**
+         * [client] is the set of screens the app runs as, one of the server's client names; the API
+         * version is the server release this build is built for.
+         */
+        fun identity(appVersion: String, deviceModel: String, client: String) =
+            mapOf(
+                "X-Client-Version" to appVersion,
+                "X-Device-Model" to deviceModel,
+                "X-Client-Name" to client,
+                "X-Client-Api-Version" to BuildConfig.API_VERSION,
+            )
+
+        /** The server's name for the screens shown: a television's, a tablet's or a phone's. */
+        fun clientName(tv: Boolean, tablet: Boolean): String =
+            when {
+                tv -> "android-tv"
+                tablet -> "android-tablet"
+                else -> "android-phone"
+            }
 
         /** `Google Pixel 9`, but `OnePlus 12` where the model already names its maker. */
         fun deviceModel(manufacturer: String, model: String): String =
