@@ -414,6 +414,18 @@ class AppModel(
     }
 
     /**
+     * Whether [error], from a call to [api] while browsing, is the server's refusal of this build
+     * as too old, which then shows in place of browsing.
+     */
+    private fun refused(error: Throwable, api: Api): Boolean {
+        if (!VersionMismatch.refusesClient(error)) return false
+        mismatch = VersionMismatch.ClientBehind(api.endpoint.typed)
+        offline = false
+        phase = Phase.Mismatched
+        return true
+    }
+
+    /**
      * What a sign-in's call to [api] failing with [error] shows: the server's refusal in its own
      * words, but for this build as too old, else the [mismatch] its server names, else
      * [AppError.from].
@@ -448,7 +460,7 @@ class AppModel(
             try {
                 api.call { lenient.readMe() }
             } catch (e: Exception) {
-                if (this.api !== api) return
+                if (this.api !== api || refused(e, api)) return
                 if (ApiError.from(e)?.code != "unauthorized") {
                     offline = true
                     return
@@ -547,6 +559,7 @@ class AppModel(
             try {
                 api.call { lenient.readMe() }
             } catch (e: Exception) {
+                if (refused(e, api)) return
                 if (ApiError.from(e)?.code == "unauthorized") signOut()
                 return
             }

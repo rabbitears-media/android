@@ -27,6 +27,7 @@ class KeptLaunchTest {
     private val server = FakeServer()
     private val store = MemoryCredentialStore()
     private val base = "https://192.168.1.20"
+    private val tooOld = """{"code":"client_too_old","message":"Update this app."}"""
 
     /** Avery's Me, with Gary in the household too, as the server and the last launch know it. */
     private val me =
@@ -177,6 +178,32 @@ class KeptLaunchTest {
         assertNull(store.token)
         assertNull(next.me)
         assertNull("nor the kept Me", Replica(fixture.directory).kept(AppModel.keptMe(base)))
+    }
+
+    @Test
+    fun aServerRefusingThisAppAsTooOldAfterTheKeptLaunchAsksForTheAppsUpdate() = runBlocking {
+        val next = relaunch()
+        server.on("GET /me", 426, tooOld)
+        next.restore()
+        assertEquals(Phase.Mismatched, next.phase)
+        assertEquals(VersionMismatch.ClientBehind("192.168.1.20"), next.mismatch)
+        assertFalse(next.offline)
+        assertEquals("t1", store.token)
+    }
+
+    @Test
+    fun reconnectingToAServerThatRefusesThisAppAsTooOldAsksForTheAppsUpdate() = runBlocking {
+        val next = relaunch()
+        server.before = { throw IOException("connection refused") }
+        next.restore()
+        assertTrue(next.offline)
+        server.before = {}
+        server.on("GET /me", 426, tooOld)
+        next.reconnect()
+        assertEquals(Phase.Mismatched, next.phase)
+        assertEquals(VersionMismatch.ClientBehind("192.168.1.20"), next.mismatch)
+        assertFalse(next.offline)
+        assertEquals("t1", store.token)
     }
 
     /**
