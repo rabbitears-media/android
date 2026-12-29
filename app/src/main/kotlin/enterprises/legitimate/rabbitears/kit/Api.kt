@@ -118,6 +118,7 @@ class Api(
     val together by lazy { TogetherApi(endpoint.api, http) }
     val youtube by lazy { YoutubeApi(endpoint.api, http) }
     val lenient by lazy { Lenient(this) }
+    val health by lazy { HealthReader(this) }
 
     /**
      * Sends the queued client errors after a signed-in call succeeds; reports a signed-in answer

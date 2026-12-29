@@ -297,6 +297,12 @@ class AppModel(
     var serverVersion by mutableStateOf<String?>(null)
         private set
 
+    /** The [Features] the server's last health answer in this launch listed; none before one. */
+    private var features by mutableStateOf(emptySet<String>())
+
+    /** Whether the server has [feature], one of [Features.known]. */
+    fun has(feature: String): Boolean = Features.has(features, feature)
+
     /** The server's address from outside its network, as it last reported it. */
     val serverPublicUrl: String?
         get() = store.serverPublicUrl
@@ -312,10 +318,11 @@ class AppModel(
 
     /** Best effort: a server out of reach keeps the name and zone last stored. */
     private suspend fun refreshName(api: Api) {
-        runCatching { api.call { system.getHealth() } }
-            .onSuccess {
+        runCatching { api.call { health.readHealth() } }
+            .onSuccess { (it, listed) ->
                 nameServer(it.serverName, it.timeZone, it.publicUrl?.toString())
                 serverVersion = it.version
+                features = listed
             }
     }
 
@@ -1063,6 +1070,7 @@ class AppModel(
             http.cache?.let { runCatching { it.evictAll() } }
             serverName = null
             serverVersion = null
+            features = emptySet()
         }
         if (!reset || reachable) runCatching { signedIn?.call { auth.signOut() } }
     }
