@@ -29,6 +29,8 @@ import java.time.OffsetDateTime
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Cache
 import okhttp3.CacheControl
 import okhttp3.Interceptor
@@ -244,7 +246,7 @@ data class ApiError(
             return decoded?.let {
                 ApiError(
                     status,
-                    it.code.value,
+                    code(body) ?: it.code.value,
                     it.message,
                     retryAfter,
                     it.fields.orEmpty().associate { f -> f.field to f.message },
@@ -252,5 +254,15 @@ data class ApiError(
                 )
             } ?: ApiError(status, "internal", "The server answered $status.", retryAfter)
         }
+
+        /** The code as the server sent it, one this build's spec lacks included. */
+        private fun code(body: String): String? = runCatching {
+            Serializer.kotlinxSerializationJson
+                .parseToJsonElement(body)
+                .jsonObject["code"]
+                ?.jsonPrimitive
+                ?.content
+        }
+            .getOrNull()
     }
 }

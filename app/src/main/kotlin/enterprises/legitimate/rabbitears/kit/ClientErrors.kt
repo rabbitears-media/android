@@ -196,6 +196,7 @@ class ClientErrors(
                 "pin_required",
                 "pin_locked",
                 "too_many_requests",
+                "client_too_old",
             )
 
         /** A random UUIDv7 whose timestamp is [ms]. */

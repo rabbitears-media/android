@@ -280,11 +280,49 @@ class VersionMismatchTest {
         )
     }
 
+    /**
+     * The server refuses this build as below its floor: the app needs the update, not the server.
+     */
+    @Test
+    fun aServerThatRefusesThisAppAsTooOldAsksForTheAppsUpdate() = runBlocking {
+        ClientErrors.shared = errors
+        server.on("GET /me", 426, TOO_OLD)
+        health("0.70.0")
+        app.restore()
+        val behind = VersionMismatch.ClientBehind("media.example.com")
+        assertEquals(Phase.Mismatched, app.phase)
+        assertEquals(behind, app.mismatch)
+        assertEquals("This app needs an update", behind.title)
+        assertEquals(
+            "media.example.com no longer supports this version. Update Rabbit Ears to continue.",
+            behind.detail,
+        )
+        assertEquals("the session is kept", "old", store.token)
+        assertEquals("a refusal with its own screen", emptyList<Any>(), errors.recent)
+    }
+
+    @Test
+    fun signingInToAServerThatRefusesThisAppAsTooOldAsksForTheAppsUpdate() = runBlocking {
+        store.server = null
+        store.token = null
+        server.on("POST /auth/sign-in", 426, TOO_OLD)
+        health("0.70.0")
+        val error = failed { app.signIn("192.168.1.20", "a@example.com", "x") }
+        assertEquals(
+            "This app needs an update. 192.168.1.20 no longer supports this version. Update " +
+                "Rabbit Ears to continue.",
+            error?.message,
+        )
+        assertNull(store.token)
+    }
+
     companion object {
         /** Me as server 0.59.1 sends it, before skipSegments. */
         val ME_0591 = Json.me().replace(""""skipSegments":false,""", "")
 
         /** A Me this build can't read: it lacks a field the build requires. */
         val UNREADABLE = Json.me().replace(""""requests":false,""", "")
+
+        private const val TOO_OLD = """{"code":"client_too_old","message":"Update this app."}"""
     }
 }

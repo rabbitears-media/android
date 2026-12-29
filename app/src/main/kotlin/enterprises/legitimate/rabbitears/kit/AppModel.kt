@@ -381,14 +381,16 @@ class AppModel(
      * The mismatch [api]'s server names, by the version its Health gives now, when [error] is an
      * answer from it that this build can't use: one that did not read, or a refusal of its own
      * below 500. No answer, a 5xx, an error status in another shape than the server's own, as a
-     * proxy's page, and a Health that gets no answer or an error status are none.
+     * proxy's page, and a Health that gets no answer or an error status are none. The server's
+     * refusal of this build as too old names the app, without Health.
      */
     private suspend fun mismatch(error: Throwable, api: Api): VersionMismatch? {
         if (error is CancellationException) throw error
         if (error is IOException || error is AppError) return null
+        val host = api.endpoint.typed
+        if (VersionMismatch.refusesClient(error)) return VersionMismatch.ClientBehind(host)
         val refusal = ApiError.from(error)
         if (refusal != null && (refusal.status >= 500 || refusal.code == "internal")) return null
-        val host = api.endpoint.typed
         val patient = api.base.newBuilder().callTimeout(HEALTH_PATIENCE_MS, MILLISECONDS).build()
         val version =
             try {
@@ -406,11 +408,12 @@ class AppModel(
 
     /**
      * What a sign-in's call to [api] failing with [error] shows: the server's refusal in its own
-     * words, else the [mismatch] its server names, else [AppError.from].
+     * words, but for this build as too old, else the [mismatch] its server names, else
+     * [AppError.from].
      */
     private suspend fun failure(error: Throwable, api: Api): AppError {
         val failure = AppError.from(error)
-        if (ApiError.from(error) != null) return failure
+        if (ApiError.from(error) != null && !VersionMismatch.refusesClient(error)) return failure
         return mismatch(error, api)?.let(AppError::Mismatch) ?: failure
     }
 
