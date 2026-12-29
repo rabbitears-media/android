@@ -36,3 +36,27 @@
   committed. A shipped bundle or a tag needs full history; a shallow clone
   builds with a wrong `N`.
 - Store temporal values as UTC instants.
+- The app keeps the client side of the server's client/server compatibility
+  rules (`../server/AGENTS.md` defines them):
+  - Unknown fields, enum values, replica tables and replica columns never
+    fail a read. A generated enum decodes a value it lacks to its
+    `unknown_default_open_api` case; a replica column read as an enum skips
+    the row or reads it as unknown. An absent optional field is its
+    documented default.
+  - Something new is sent only to a server whose Health lists its feature.
+    `Features.known` declares each gate with the server release that added
+    it, and `AppModel.has` answers it; a new response field is gated by its
+    presence. The one version comparison is the floor,
+    `ActionQueue.REPLAY_VERSION`: `FeaturesTest` fails on a gate at or below
+    it, which is dead code to remove.
+  - A part of an answer that does not read stays local: its default, or its
+    feature hidden, and one report per operation to the server's Logs
+    through `ClientErrors.unread`. Launch and sign-in need only Me's device,
+    account and active profile (`Lenient`); nothing signs out or shows a
+    global error for the rest.
+  - `app/src/test/resources/contract/` holds a server's recorded answers,
+    which `ContractFixturesTest` decodes, launches on and adopts the replica
+    of: `current/` and `future/` are `make -C server fixtures`' output, from
+    `server/build/contract-fixtures/` at the release `openapi.yaml` names,
+    taken with each `make spec`; the set named for `REPLAY_VERSION` is the
+    floor's `current/`, replaced when the floor rises.
