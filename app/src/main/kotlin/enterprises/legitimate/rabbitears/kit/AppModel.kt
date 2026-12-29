@@ -359,7 +359,7 @@ class AppModel(
         }
         launching.begin(LaunchStage.Account)
         try {
-            enter(api, api.call { auth.getMe() }, launching = true)
+            enter(api, api.call { lenient.readMe() }, launching = true)
             refreshName(api)
         } catch (e: Exception) {
             // Only the server's own code says it no longer knows the device; a proxy's 401 does
@@ -439,7 +439,7 @@ class AppModel(
         val shown = phase to activeProfile?.id
         val fresh =
             try {
-                api.call { auth.getMe() }
+                api.call { lenient.readMe() }
             } catch (e: Exception) {
                 if (this.api !== api) return
                 if (ApiError.from(e)?.code != "unauthorized") {
@@ -538,7 +538,7 @@ class AppModel(
         if (!offline) return
         val fresh =
             try {
-                api.call { auth.getMe() }
+                api.call { lenient.readMe() }
             } catch (e: Exception) {
                 if (ApiError.from(e)?.code == "unauthorized") signOut()
                 return
@@ -569,7 +569,7 @@ class AppModel(
         val result: SignInResult
         val api = Api(found.endpoint, null, client(found))
         try {
-            result = api.call { auth.signIn(request) }
+            result = api.call { lenient.readSignIn(request) }
         } catch (e: Exception) {
             throw failure(e, api)
         }
@@ -618,7 +618,7 @@ class AppModel(
         val api = Api(found.endpoint, null, client(found))
         val poll =
             try {
-                api.call { auth.pollDeviceLink(linkId = link.id, token = link.pollToken) }
+                api.call { lenient.readLinkPoll(link.id, link.pollToken) }
             } catch (e: Exception) {
                 val status = ApiError.from(e)?.status
                 if (status == 404) return DeviceLinkStatus.expired
@@ -658,7 +658,7 @@ class AppModel(
         val result: SignInResult
         val api = Api(found.endpoint, null, client(found))
         try {
-            result = api.call { auth.acceptJoin(code = canonical, acceptRequest = request) }
+            result = api.call { lenient.readJoin(canonical, request) }
         } catch (e: Exception) {
             throw if (ApiError.from(e)?.status == 404) AppError.InviteInvalid else failure(e, api)
         }
@@ -730,7 +730,7 @@ class AppModel(
             arrived.takeIf { !moving }
                 ?: try {
                     api.call { profiles.moveDevice(DeviceHouseholdInput(household.id)) }
-                    api.call { auth.getMe() }.also { sync?.reset() }
+                    api.call { lenient.readMe() }.also { sync?.reset() }
                 } catch (e: Exception) {
                     throw AppError.from(e, AppError.SignedOut)
                 }
@@ -747,7 +747,7 @@ class AppModel(
         val api = signedIn()
         val me =
             try {
-                api.call { auth.getMe() }
+                api.call { lenient.readMe() }
             } catch (e: Exception) {
                 if (ApiError.from(e)?.code == "unauthorized") return signOut()
                 throw AppError.from(e, AppError.SignedOut)
@@ -946,7 +946,7 @@ class AppModel(
      */
     suspend fun reload() {
         if (!offline)
-            runCatching { signedIn().call { auth.getMe() } }
+            runCatching { signedIn().call { lenient.readMe() } }
                 .onSuccess {
                     learnKey(it)
                     me = it
@@ -1103,7 +1103,7 @@ class AppModel(
             connect(endpoint, token, fresh = true, flush = false, refreshed = true)
             val fresh =
                 try {
-                    api.call { auth.getMe() }
+                    api.call { lenient.readMe() }
                 } catch (e: Exception) {
                     if (ApiError.from(e)?.code == "unauthorized") {
                         forget()

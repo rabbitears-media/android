@@ -71,6 +71,15 @@ class ClientErrors(
     fun report(error: Throwable, context: String = where(error)) =
         report(context, describe(error), error.stackTraceToString())
 
+    /** The operations whose answer did not read since sign-in, each reported once. */
+    private val unreadIn = mutableSetOf<String>()
+
+    /** Reports an answer to [context] that did not read, once until sign-out. */
+    @Synchronized
+    fun unread(error: Throwable, context: String = where(error)) {
+        if (signedIn() && unreadIn.add(context)) report(error, context)
+    }
+
     /**
      * Sends [text] as a Troubleshooting report at once, past the queue, so the caller learns what
      * the server answers, its rate limit's included.
@@ -131,6 +140,7 @@ class ClientErrors(
         synchronized(this) {
             queue = Queue()
             recent = emptyList()
+            unreadIn.clear()
         }
         save()
     }
@@ -238,6 +248,7 @@ class ClientErrors(
          * app's class it was thrown in.
          */
         fun where(error: Throwable): String {
+            if (error is Unread) return error.operation
             val frames = error.stackTrace
             frames
                 .firstOrNull { it.className.startsWith(GENERATED) }

@@ -316,12 +316,57 @@ class VersionMismatchTest {
         assertNull(store.token)
     }
 
+    /**
+     * A launch needs only the device, the account and the active profile: the rest takes its
+     * default or is left out, and the answer that did not read is reported once.
+     */
+    @Test
+    fun aMeWhoseOtherFieldsDoNotReadLaunchesOnItsMinimum() = runBlocking {
+        ClientErrors.shared = errors
+        server.on("GET /me", body = PARTLY)
+        health("0.70.0")
+        app.restore()
+        assertEquals(Phase.Browsing, app.phase)
+        assertEquals(false, app.me?.requests)
+        assertNull(app.me?.household)
+        assertEquals(listOf("Helga"), app.profiles.map { it.name })
+        assertEquals("old", store.token)
+        assertEquals(listOf("getMe"), errors.recent.map { it.context })
+
+        app.restore()
+        assertEquals(Phase.Browsing, app.phase)
+        assertEquals("one report however often it recurs", 1, errors.recent.size)
+    }
+
+    @Test
+    fun signingInWithAMeWhoseOtherFieldsDoNotReadSignsIn() = runBlocking {
+        store.server = null
+        store.token = null
+        server.on("POST /auth/sign-in", 201, """{"token":"t1","me":$PARTLY}""")
+        server.on("GET /me", body = PARTLY)
+        health("0.70.0")
+        app.signIn("192.168.1.20", "a@example.com", "x")
+        assertEquals(Phase.ChoosingProfile, app.phase)
+        assertEquals(listOf("Helga"), app.profiles.map { it.name })
+        assertEquals("t1", store.token)
+    }
+
     companion object {
         /** Me as server 0.59.1 sends it, before skipSegments. */
         val ME_0591 = Json.me().replace(""""skipSegments":false,""", "")
 
-        /** A Me this build can't read: it lacks a field the build requires. */
-        val UNREADABLE = Json.me().replace(""""requests":false,""", "")
+        /** A Me this build can't read, not even the minimum a launch needs: no active profile. */
+        val UNREADABLE = Json.me().replace(""""activeProfileId":1,""", "")
+
+        /**
+         * A Me whose fields past the minimum don't read: requests is gone, household has another
+         * type and the second profile lacks its kind.
+         */
+        val PARTLY =
+            Json.me(1, Json.account("1", "Helga"), Json.account("2", "Sam"))
+                .replace(""""requests":false,""", "")
+                .replace(Regex(""""household":\{[^}]*\}"""), """"household":"Helga's"""")
+                .replace(""""kind":"adult","name":"Sam"""", """"name":"Sam"""")
 
         private const val TOO_OLD = """{"code":"client_too_old","message":"Update this app."}"""
     }

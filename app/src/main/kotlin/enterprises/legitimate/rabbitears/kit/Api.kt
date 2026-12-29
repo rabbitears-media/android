@@ -117,6 +117,7 @@ class Api(
     val system by lazy { SystemApi(endpoint.api, http) }
     val together by lazy { TogetherApi(endpoint.api, http) }
     val youtube by lazy { YoutubeApi(endpoint.api, http) }
+    val lenient by lazy { Lenient(this) }
 
     /**
      * Sends the queued client errors after a signed-in call succeeds; reports a signed-in answer
@@ -129,7 +130,7 @@ class Api(
         } catch (e: Exception) {
             if (e is IOException && e !is NotResent) onUnreachable()
             if (ApiError.from(e)?.code == "device_locked") onLocked()
-            if (token != null && ClientErrors.undecoded(e)) ClientErrors.shared?.report(e)
+            if (token != null && ClientErrors.undecoded(e)) ClientErrors.shared?.unread(e)
             throw e
         }
 

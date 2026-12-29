@@ -51,6 +51,19 @@ class ClientErrorsTest {
 
     private fun JsonObject.text(key: String) = get(key)?.jsonPrimitive?.content
 
+    /** One broken field fails every answer of its operation alike; the first tells the admin. */
+    @Test
+    fun anAnswerThatDoesNotReadIsReportedOncePerOperationUntilSignOut() {
+        val unread = IllegalStateException("Field 'requests' is required")
+        errors.unread(unread, "getMe")
+        errors.unread(unread, "getMe")
+        errors.unread(unread, "getHome")
+        assertEquals(listOf("getMe", "getHome"), errors.recent.map { it.context })
+        errors.clear()
+        errors.unread(unread, "getMe")
+        assertEquals(listOf("getMe"), errors.recent.map { it.context })
+    }
+
     @Test
     fun aReportIsSentAsItIsWrittenForTheServerToScrubAndCut() = runBlocking {
         val message =
