@@ -17,6 +17,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -289,6 +290,10 @@ class CastReceiver(
     var buffering by mutableStateOf(false)
         private set
 
+    /** Rises with each status the receiver sends, as a seek or a pause answers. */
+    var beat by mutableIntStateOf(0)
+        private set
+
     var durationMs by mutableLongStateOf(0L)
         private set
 
@@ -392,6 +397,7 @@ class CastReceiver(
         playing = client.isPlaying
         buffering = client.isBuffering
         paused = !(client.isPlaying || client.isBuffering)
+        beat++
         if (client.hasMediaSession()) lastMs = client.approximateStreamPosition
         showText()
     }
@@ -522,9 +528,11 @@ class CastableOutput(context: Context) : VideoOutput, CastListener {
     override var onStall: (() -> Unit)? = null
     override var onAudioLanguage: ((String?) -> Unit)? = null
     override var onStream: ((PlaybackStream) -> Unit)? = null
+    override var onPausedChanged: (() -> Unit)? = null
 
     init {
         local.onFailure = { if (cast == null) onFailure?.invoke(it) }
+        local.onPausedChanged = { if (cast == null) onPausedChanged?.invoke() }
         local.onStall = { if (cast == null) onStall?.invoke() }
         local.onAudioLanguage = { if (cast == null) onAudioLanguage?.invoke(it) }
         local.onEnded = { if (cast == null) onEnded?.invoke() }
@@ -570,6 +578,9 @@ class CastableOutput(context: Context) : VideoOutput, CastListener {
     override val isBuffering: Boolean
         get() = cast?.buffering ?: local.isBuffering
 
+    override val beat: Int
+        get() = cast?.beat ?: local.beat
+
     override val hasStarted: Boolean
         get() = local.hasStarted
 
@@ -596,9 +607,11 @@ class CastableAudio(private val local: ExoAudioOutput, private val onPlay: () ->
     override var onFailure: ((String) -> Unit)? = null
     override var onEnd: (() -> Unit)? = null
     override var onStream: ((PlaybackStream) -> Unit)? = null
+    override var onPausedChanged: (() -> Unit)? = null
 
     init {
         local.onFailure = { if (cast == null) onFailure?.invoke(it) }
+        local.onPausedChanged = { if (cast == null) onPausedChanged?.invoke() }
         local.onEnd = { if (cast == null) onEnd?.invoke() }
     }
 
@@ -637,6 +650,9 @@ class CastableAudio(private val local: ExoAudioOutput, private val onPlay: () ->
 
     override val isPaused: Boolean
         get() = cast?.paused ?: local.isPaused
+
+    override val beat: Int
+        get() = cast?.beat ?: local.beat
 }
 
 /** Moves [output] to the connected receiver, or back to this device, through [moved]. */

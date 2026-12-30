@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -60,7 +61,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -106,8 +106,8 @@ import enterprises.legitimate.rabbitears.api.models.MusicSong
 import enterprises.legitimate.rabbitears.kit.AudioQueue
 import enterprises.legitimate.rabbitears.kit.Format
 import enterprises.legitimate.rabbitears.kit.MusicPlayer
-import enterprises.legitimate.rabbitears.kit.POSITION_POLL_MS
 import enterprises.legitimate.rabbitears.kit.PlaceholderKind
+import enterprises.legitimate.rabbitears.kit.PlayerClock
 import enterprises.legitimate.rabbitears.kit.RepeatMode
 import enterprises.legitimate.rabbitears.kit.StationTuner
 import enterprises.legitimate.rabbitears.kit.Stations
@@ -116,21 +116,19 @@ import enterprises.legitimate.rabbitears.kit.length
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** The music position, polled for the screens that show it; the song's length comes with it. */
+/** The music position for the views that show it; the song's length comes with it. */
 @Composable
-private fun rememberClock(player: MusicPlayer): Pair<Long, Long> {
-    var now by remember { mutableLongStateOf(player.positionMs) }
-    LaunchedEffect(player) {
-        while (true) {
-            now = player.positionMs
-            delay(POSITION_POLL_MS)
-        }
+private fun rememberClock(player: MusicPlayer): PlayerClock =
+    rememberPlayerClock(
+        player.playing,
+        { player.beat },
+        player.current?.id,
+        length = { player.current?.durationMs ?: 0 },
+    ) {
+        player.positionMs
     }
-    return now to (player.current?.durationMs ?: 0)
-}
 
 @Composable
 fun AlbumArt(albumId: String, url: String?, size: Dp, radius: Dp = 8.dp) {
@@ -334,7 +332,9 @@ private fun AudioPanel(audio: AudioDetails, modifier: Modifier) {
 }
 
 @Composable
-private fun Progress(player: MusicPlayer, now: Long, length: Long) {
+private fun Progress(player: MusicPlayer, clock: PlayerClock) {
+    val now = clock.now
+    val length = clock.duration
     var scrub by remember { mutableStateOf<Float?>(null) }
     val fraction = scrub ?: Format.fraction(now, length)
     Column {
@@ -570,7 +570,7 @@ fun MiniPlayer(player: MusicPlayer) {
     }
     val song = player.current ?: return
     val nav = LocalNav.current
-    val (now, length) = rememberClock(player)
+    val clock = rememberClock(player)
     Box(
         Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
             .fillMaxWidth()
@@ -598,14 +598,21 @@ fun MiniPlayer(player: MusicPlayer) {
             )
             Stop(player)
         }
-        if (length > 0)
-            Box(
-                Modifier.align(Alignment.BottomStart)
-                    .fillMaxWidth(Format.fraction(now, length))
-                    .height(2.dp)
-                    .background(Palette.accent),
-            )
+        MiniProgress(clock, Modifier.align(Alignment.BottomStart))
     }
+}
+
+/** The hairline along a mini player's foot, as far as the song has played. */
+@Composable
+private fun MiniProgress(clock: PlayerClock, modifier: Modifier, shown: Boolean = true) {
+    val length = clock.duration
+    if (shown && length > 0)
+        Box(
+            modifier
+                .fillMaxWidth(Format.fraction(clock.now, length))
+                .height(2.dp)
+                .background(Palette.accent),
+        )
 }
 
 @Composable
@@ -631,7 +638,7 @@ fun NowPlayingBar(player: MusicPlayer) {
     }
     val song = player.current ?: return
     val nav = LocalNav.current
-    val (now, length) = rememberClock(player)
+    val clock = rememberClock(player)
     Column(
         Modifier.windowInsetsPadding(
             WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.End),
@@ -678,9 +685,7 @@ fun NowPlayingBar(player: MusicPlayer) {
                 { player.scope.launch { player.next() } },
             )
             Stop(player)
-            Text(Format.length(now), fontSize = 12.sp, color = Palette.secondary)
-            ProgressBar(Format.fraction(now, length), Modifier.weight(1f))
-            Text(Format.length(length), fontSize = 12.sp, color = Palette.secondary)
+            BarProgress(clock)
             IconAction(
                 R.drawable.ic_lucide_list_end,
                 "Up next",
@@ -690,11 +695,21 @@ fun NowPlayingBar(player: MusicPlayer) {
     }
 }
 
+/** The tablet bar's time played, the bar and the song's length. */
+@Composable
+private fun RowScope.BarProgress(clock: PlayerClock) {
+    val now = clock.now
+    val length = clock.duration
+    Text(Format.length(now), fontSize = 12.sp, color = Palette.secondary)
+    ProgressBar(Format.fraction(now, length), Modifier.weight(1f))
+    Text(Format.length(length), fontSize = 12.sp, color = Palette.secondary)
+}
+
 /** The expanded Music tab's right-hand pane: now playing and Up next. */
 @Composable
 fun NowPlayingPane(player: MusicPlayer, modifier: Modifier) {
     val song = player.current ?: return
-    val (now, length) = rememberClock(player)
+    val clock = rememberClock(player)
     Column(
         modifier.clip(RoundedCornerShape(24.dp)).background(Palette.raised).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -718,7 +733,7 @@ fun NowPlayingPane(player: MusicPlayer, modifier: Modifier) {
                 Text(song.artistName, color = Palette.secondary)
             }
         }
-        Progress(player, now, length)
+        Progress(player, clock)
         Transport(player, 64.dp)
         Stop(player)
         UpNextHeader(player, big = false)
@@ -740,7 +755,7 @@ fun NowPlaying(route: Route.NowPlaying) {
     }
     val song = player.current ?: return
     if (LocalTv.current) return TvNowPlaying(player, song)
-    val (now, length) = rememberClock(player)
+    val clock = rememberClock(player)
     var queue by remember(route) { mutableStateOf(route.queue) }
     ClosesOnDragDown({ nav.back() }) {
         Column(
@@ -789,7 +804,7 @@ fun NowPlaying(route: Route.NowPlaying) {
                         )
                         GoTo(song.albumTitle, 16.sp, FontWeight.Medium, Route.Album(song.albumId))
                     }
-                    Box(Modifier.padding(top = 8.dp)) { Progress(player, now, length) }
+                    Box(Modifier.padding(top = 8.dp)) { Progress(player, clock) }
                     Transport(player, 72.dp)
                     Row(
                         Modifier.padding(bottom = 16.dp),
@@ -878,7 +893,7 @@ internal fun nowPlayingKey(keyCode: Int): NowPlayingKey? =
  */
 @Composable
 private fun TvNowPlaying(player: MusicPlayer, song: MusicSong) {
-    val (now, length) = rememberClock(player)
+    val clock = rememberClock(player)
     val audio = player.stream?.audio
     val surface = remember { FocusRequester() }
     val art = remember { FocusRequester() }
@@ -940,7 +955,7 @@ private fun TvNowPlaying(player: MusicPlayer, song: MusicSong) {
                     maxLines = 1,
                 )
                 Text(song.albumTitle, color = Palette.secondary, fontSize = 15.sp, maxLines = 1)
-                TvProgress(now, length)
+                TvProgress(clock)
                 TvTransport(
                     player,
                     song,
@@ -1000,7 +1015,9 @@ private fun TvArt(
 }
 
 @Composable
-private fun TvProgress(now: Long, length: Long) {
+private fun TvProgress(clock: PlayerClock) {
+    val now = clock.now
+    val length = clock.duration
     Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ProgressBar(Format.fraction(now, length))
         Row {
@@ -1171,7 +1188,7 @@ private fun Stop(player: MusicPlayer, size: Dp? = null) {
 private fun StationMini(player: MusicPlayer, tuner: StationTuner) {
     val nav = LocalNav.current
     val song = player.current
-    val (now, length) = rememberClock(player)
+    val clock = rememberClock(player)
     Box(
         Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
             .fillMaxWidth()
@@ -1211,13 +1228,20 @@ private fun StationMini(player: MusicPlayer, tuner: StationTuner) {
             }
             Stop(player)
         }
-        if (length > 0 && player.playing)
-            Box(
-                Modifier.align(Alignment.BottomStart)
-                    .fillMaxWidth(Format.fraction(now, length))
-                    .height(2.dp)
-                    .background(Palette.accent),
-            )
+        MiniProgress(clock, Modifier.align(Alignment.BottomStart), shown = player.playing)
+    }
+}
+
+/** A station's progress bar, with no knob, and the time played and left under it. */
+@Composable
+private fun StationProgress(clock: PlayerClock) {
+    val now = clock.now
+    val length = clock.duration
+    ProgressBar(Format.fraction(now, length), Modifier.padding(top = 16.dp))
+    Row {
+        Text(Format.length(now), fontSize = 12.sp, color = Palette.secondary)
+        Spacer(Modifier.weight(1f))
+        Text("-" + Format.length(length - now), fontSize = 12.sp, color = Palette.secondary)
     }
 }
 
@@ -1230,7 +1254,7 @@ private fun StationMini(player: MusicPlayer, tuner: StationTuner) {
 private fun StationNowPlaying(player: MusicPlayer, tuner: StationTuner) {
     val nav = LocalNav.current
     val song = player.current
-    val (now, length) = rememberClock(player)
+    val clock = rememberClock(player)
     var showUpNext by remember { mutableStateOf(false) }
     val name = tuner.station.name
     val upNext = player.stationUpNext
@@ -1290,16 +1314,7 @@ private fun StationNowPlaying(player: MusicPlayer, tuner: StationTuner) {
                     }
                     Title(song.title)
                     Text(song.artistName, fontSize = 18.sp, color = Palette.secondary)
-                    ProgressBar(Format.fraction(now, length), Modifier.padding(top = 16.dp))
-                    Row {
-                        Text(Format.length(now), fontSize = 12.sp, color = Palette.secondary)
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            "-" + Format.length(length - now),
-                            fontSize = 12.sp,
-                            color = Palette.secondary,
-                        )
-                    }
+                    StationProgress(clock)
                 }
                 Column(
                     Modifier.fillMaxWidth().padding(top = 8.dp),

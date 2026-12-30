@@ -77,6 +77,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -148,7 +149,7 @@ import enterprises.legitimate.rabbitears.kit.Editions
 import enterprises.legitimate.rabbitears.kit.Format
 import enterprises.legitimate.rabbitears.kit.Handoff
 import enterprises.legitimate.rabbitears.kit.LocalPlayback
-import enterprises.legitimate.rabbitears.kit.POSITION_POLL_MS
+import enterprises.legitimate.rabbitears.kit.PlayerClock
 import enterprises.legitimate.rabbitears.kit.PlayerModel
 import enterprises.legitimate.rabbitears.kit.PlaylistRun
 import enterprises.legitimate.rabbitears.kit.QualityChoice
@@ -171,6 +172,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -470,8 +472,26 @@ private fun PlayerScreen(route: Route.Player) {
     var scrubbing by remember { mutableStateOf<Long?>(null) }
     BackHandler(sheet != null) { sheet = null }
     BackHandler(sheet == null && synced) { close() }
-    var now by remember { mutableLongStateOf(0L) }
-    var duration by remember { mutableLongStateOf(0L) }
+    // A Watch together's start is the group's, not guessed here.
+    val clock =
+        rememberPlayerClock(
+            output.playing,
+            { output.beat },
+            listOf(model.stream != null, asked, editions, together?.current == null),
+            length = {
+                if (together?.current == null)
+                    ScrubStart.duration(
+                        output.durationMs,
+                        Editions.runtimeMs(editions, route.run?.editionId ?: route.editionId),
+                        nav.catalog.catalog.durationMs(route.itemId),
+                    )
+                else output.durationMs
+            },
+        ) {
+            if (together?.current == null)
+                ScrubStart.position(model.stream != null, asked, output.positionMs)
+            else output.positionMs
+        }
     val chrome =
         rememberControlsShown(tv, output.playing, busy = sheet != null || scrubbing != null)
     val poke = chrome::poke
@@ -506,25 +526,26 @@ private fun PlayerScreen(route: Route.Player) {
         poke()
     }
     val skipLatest by rememberUpdatedState(skipSegment)
-    LaunchedEffect(Unit) {
-        while (true) {
-            val skips = skips
-            // Until the output has the stream, and so its length, it is not yet where it starts.
-            val loaded = model.stream != null && output.durationMs > 0
-            segment =
-                if (skips == null || !loaded || scrubbing != null || upNext != null) null
-                else {
-                    val at = skips.at(output.positionMs, output.durationMs)
-                    at.skip?.let { skipLatest(it) }
-                    at.show
-                }
-            delay(POSITION_POLL_MS)
-        }
+    LaunchedEffect(skips, model.stream != null, scrubbing != null, upNext != null) {
+        snapshotFlow { clock.now to clock.duration }
+            .collect {
+                val skips = skips
+                // Until the output has the stream, and so its length, it is not yet where it
+                // starts.
+                val loaded = model.stream != null && output.durationMs > 0
+                segment =
+                    if (skips == null || !loaded || scrubbing != null || upNext != null) null
+                    else {
+                        val at = skips.at(output.positionMs, output.durationMs)
+                        at.skip?.let { skipLatest(it) }
+                        at.show
+                    }
+            }
     }
     val seek: (Long) -> Unit = { to ->
         skips?.seeked(to)
         commands.seek(to)
-        now = to
+        clock.jump(to)
         scrubbing = null
         poke()
     }
@@ -564,30 +585,12 @@ private fun PlayerScreen(route: Route.Player) {
     // On a receiver the controls stay in the notification with the app out of sight.
     if (output.cast != null) CastVideoSessionEffect(output.sessionPlayer, controls)
     else VideoSessionEffect(output.sessionPlayer, controls)
-    LaunchedEffect(Unit) {
-        while (true) {
-            // A Watch together's start is the group's, not guessed here.
-            val guess = together?.current == null
-            now =
-                if (guess) ScrubStart.position(model.stream != null, asked, output.positionMs)
-                else output.positionMs
-            duration =
-                if (guess)
-                    ScrubStart.duration(
-                        output.durationMs,
-                        Editions.runtimeMs(editions, route.run?.editionId ?: route.editionId),
-                        nav.catalog.catalog.durationMs(route.itemId),
-                    )
-                else output.durationMs
-            delay(POSITION_POLL_MS)
-        }
-    }
     val fade = controlsAlpha(chrome.shown, chrome.idle)
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         VideoSurface(output, window)
         TapToToggle(chrome, sheet != null) { sheet = null }
-        Cue(model, now, chrome.shown, pip)
+        Cue(model, clock, chrome.shown, pip)
         if (together?.waiting == true && !pip)
             WaitingForEveryone(together.holdRows, together.finishing)
         if (fade > 0f && !pip && !tv) {
@@ -597,8 +600,7 @@ private fun PlayerScreen(route: Route.Player) {
                 output = output,
                 title = title,
                 subtitle = subtitle,
-                now = scrubbing ?: now,
-                duration = duration,
+                clock = clock,
                 scrubbing = scrubbing,
                 next =
                     when {
@@ -668,8 +670,7 @@ private fun PlayerScreen(route: Route.Player) {
                 subtitle,
                 together?.takeIf { synced }?.syncLabel,
                 output.playing,
-                now,
-                duration,
+                clock,
                 scrubbing,
                 onScrub = {
                     scrubbing = it
@@ -730,7 +731,8 @@ private fun PlayerScreen(route: Route.Player) {
                 when (sheet) {
                     Sheet.Quality -> QualitySheet(model, capabilities, scope) { sheet = null }
                     Sheet.Subtitles -> SubtitleSheet(model, scope) { sheet = null }
-                    Sheet.Chapters -> ChapterSheet(model.chapters, now, seek) { sheet = null }
+                    Sheet.Chapters ->
+                        ChapterSheet(model.chapters, { clock.now }, seek) { sheet = null }
                     null -> Unit
                 }
         }
@@ -769,7 +771,7 @@ private const val REMOTE_CONTROLS_MS = 3_000L
 private const val FADE_MS = 1_000
 
 /** Whether a player's controls show: a touch or a key shows them, playing untouched hides them. */
-private class ControlsShown {
+internal class ControlsShown {
     var shown by mutableStateOf(true)
     /** Hidden by the idle timer, so fading out rather than gone at once. */
     var idle by mutableStateOf(false)
@@ -788,14 +790,19 @@ private class ControlsShown {
 
 /** The controls go once playing has gone untouched a while, unless the screen is [busy]. */
 @Composable
-private fun rememberControlsShown(tv: Boolean, playing: Boolean, busy: Boolean): ControlsShown {
+internal fun rememberControlsShown(tv: Boolean, playing: Boolean, busy: Boolean): ControlsShown {
     val controls = remember { ControlsShown() }
-    LaunchedEffect(controls.touches, busy, playing) {
-        delay(if (tv) REMOTE_CONTROLS_MS else CONTROLS_MS)
-        if (!busy && playing) {
-            controls.idle = true
-            controls.shown = false
-        }
+    // The touches are read here and not while composing, so a key held down does not run the
+    // screen again with each repeat.
+    LaunchedEffect(busy, playing) {
+        snapshotFlow { controls.touches }
+            .collectLatest {
+                delay(if (tv) REMOTE_CONTROLS_MS else CONTROLS_MS)
+                if (!busy && playing) {
+                    controls.idle = true
+                    controls.shown = false
+                }
+            }
     }
     return controls
 }
@@ -819,17 +826,17 @@ private fun rememberPlayerWindow(
 ): PlayerWindow {
     val activity = LocalActivity.current
     val view = LocalView.current
-    SideEffect { view.keepScreenOn = output.playing }
+    // A receiver plays with the screen and the app out of the way: nothing here keeps either up.
+    val here = output.playing && output.cast == null
+    SideEffect { view.keepScreenOn = here }
     activity?.let { FullScreen(it) }
     val pip = activity?.let { rememberPictureInPicture(it) } == true
     val pipActivity = activity?.takeIf { !LocalTv.current && canPip(it) }
-    val remote = rememberPipActions(pipActivity, pipActions, output.playing)
+    val remote = rememberPipActions(pipActivity, pipActions, here)
     var bounds by remember { mutableStateOf<Rect?>(null) }
-    LaunchedEffect(output.aspect, bounds, output.playing, remote) {
+    LaunchedEffect(output.aspect, bounds, here, remote) {
         runCatching {
-            pipActivity?.setPictureInPictureParams(
-                pipParams(output.aspect, bounds, output.playing, remote),
-            )
+            pipActivity?.setPictureInPictureParams(pipParams(output.aspect, bounds, here, remote))
         }
     }
     DisposableEffect(pipActivity) {
@@ -877,11 +884,11 @@ private fun TapToToggle(controls: ControlsShown, sheetOpen: Boolean, closeSheet:
     )
 }
 
-/** The subtitle cue at [now] in the device's caption style, above the controls while they show. */
+/** The subtitle cue at the clock's time in the device's caption style, above the controls. */
 @Composable
-private fun BoxScope.Cue(model: PlayerModel, now: Long, shown: Boolean, pip: Boolean) {
+private fun BoxScope.Cue(model: PlayerModel, clock: PlayerClock, shown: Boolean, pip: Boolean) {
     val captions = rememberCaptionStyle()
-    model.cue(now)?.let {
+    model.cue(clock.now)?.let {
         Caption(
             it,
             captions,
@@ -943,14 +950,14 @@ private fun TopBar(
 
 /** The time played, the [bar], and the time left. */
 @Composable
-private fun TimeRow(now: Long, length: Long, bar: @Composable RowScope.() -> Unit) {
+private fun TimeRow(now: () -> Long, length: () -> Long, bar: @Composable RowScope.() -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(Format.clock(now / 1000), color = CLOCK, fontSize = 13.sp)
+        Text(Format.clock(now() / 1000), color = CLOCK, fontSize = 13.sp)
         bar()
-        Text("-" + Format.clock((length - now) / 1000), color = CLOCK, fontSize = 13.sp)
+        Text("-" + Format.clock((length() - now()) / 1000), color = CLOCK, fontSize = 13.sp)
     }
 }
 
@@ -963,8 +970,7 @@ private fun Controls(
     output: CastableOutput,
     title: String,
     subtitle: String?,
-    now: Long,
-    duration: Long,
+    clock: PlayerClock,
     scrubbing: Long?,
     next: String?,
     skipForward: Int,
@@ -979,6 +985,9 @@ private fun Controls(
     onSkip: (Long) -> Unit,
     onNext: () -> Unit,
 ) {
+    // Read only by what draws time, so this does not run again as it passes.
+    val now = { scrubbing ?: clock.now }
+    val duration = { clock.duration }
     ControlsScrim(fade) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
             TopBar(title, subtitle, onBack, onPip) { sync?.invoke() }
@@ -1043,14 +1052,15 @@ private fun Controls(
     }
 }
 
-/** The chapter at [now], which follows a drag, between steps that [onSeek] as any seek. */
+/** The chapter at [position], which follows a drag, between steps that [onSeek] as any seek. */
 @Composable
 private fun ChapterLine(
     chapters: Chapters,
-    now: Long,
+    position: () -> Long,
     onSeek: (Long) -> Unit,
     onList: () -> Unit,
 ) {
+    val now = position()
     val index = chapters.at(now)
     val previous = chapters.previous(now)
     val next = chapters.next(now)
@@ -1135,14 +1145,16 @@ private fun QualityPill(model: PlayerModel, modifier: Modifier, onClick: () -> U
 @Composable
 private fun ScrubBar(
     model: PlayerModel,
-    now: Long,
-    duration: Long,
+    position: () -> Long,
+    length: () -> Long,
     scrubbing: Long?,
     onScrub: (Long?) -> Unit,
     onCommit: (Long) -> Unit,
     modifier: Modifier,
 ) {
     BoxWithConstraints(modifier.height(24.dp), contentAlignment = Alignment.CenterStart) {
+        val now = position()
+        val duration = length()
         val width = constraints.maxWidth.toFloat()
         val fraction = Format.fraction(now, duration)
         val at = { x: Float -> ((x / width).coerceIn(0f, 1f) * duration).toLong() }
@@ -1397,11 +1409,11 @@ private fun SubtitleSheet(model: PlayerModel, scope: CoroutineScope, onClose: ()
 @Composable
 private fun ChapterSheet(
     chapters: Chapters,
-    now: Long,
+    position: () -> Long,
     onSeek: (Long) -> Unit,
     onClose: () -> Unit,
 ) {
-    val current = chapters.at(now)
+    val current = chapters.at(position())
     val inView = remember { BringIntoViewRequester() }
     LaunchedEffect(Unit) {
         // A frame first, so the row has been placed in the sheet's scroll.
@@ -1577,15 +1589,12 @@ private fun StationPlayerScreen(station: Station) {
     val pip = window.pip
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     BackHandler(sheet != null) { sheet = null }
-    var now by remember { mutableLongStateOf(0L) }
+    val clock =
+        rememberPlayerClock(output.playing, { output.beat }, model.stream?.live) {
+            if (model.stream?.live == true) tuner.elapsedMs() else output.positionMs
+        }
     val chrome = rememberControlsShown(tv, output.playing, busy = sheet != null)
     val poke = chrome::poke
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = if (model.stream?.live == true) tuner.elapsedMs() else output.positionMs
-            delay(POSITION_POLL_MS)
-        }
-    }
     val fade = controlsAlpha(chrome.shown, chrome.idle)
     val onAir = tuner.onAir
     val lines = Stations.caption(onAir, station.kind, LocalNav.current.app.serverZone)
@@ -1627,7 +1636,7 @@ private fun StationPlayerScreen(station: Station) {
             return@Box
         }
         TapToToggle(chrome, sheet != null) { sheet = null }
-        Cue(model, now, chrome.shown, pip)
+        Cue(model, clock, chrome.shown, pip)
         if (tv)
             TvStationControls(
                 fade,
@@ -1638,7 +1647,7 @@ private fun StationPlayerScreen(station: Station) {
                 station.name,
                 lines.first(),
                 live,
-                now,
+                clock,
                 onAir.now?.durationMs ?: 0,
                 sheet,
                 onSheet = {
@@ -1658,8 +1667,8 @@ private fun StationPlayerScreen(station: Station) {
                         .padding(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TimeRow(now, length) {
-                        val fraction = Format.fraction(now, length)
+                    TimeRow({ clock.now }, { length }) {
+                        val fraction = Format.fraction(clock.now, length)
                         ProgressBar(
                             fraction,
                             Modifier.weight(1f).semantics {

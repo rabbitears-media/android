@@ -3,6 +3,7 @@ package enterprises.legitimate.rabbitears
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
@@ -45,11 +46,25 @@ class ExoAudioOutput(context: Context, private val onPlay: () -> Unit) : AudioOu
     override var isPaused by mutableStateOf(true)
         private set
 
+    override var beat by mutableIntStateOf(0)
+        private set
+
+    override var onPausedChanged: (() -> Unit)? = null
+
     init {
         player.addListener(
             object : Player.Listener {
                 override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                     isPaused = !playWhenReady
+                    onPausedChanged?.invoke()
+                }
+
+                override fun onPositionDiscontinuity(
+                    oldPosition: Player.PositionInfo,
+                    newPosition: Player.PositionInfo,
+                    reason: Int,
+                ) {
+                    beat++
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
@@ -57,6 +72,7 @@ class ExoAudioOutput(context: Context, private val onPlay: () -> Unit) : AudioOu
                 }
 
                 override fun onPlaybackStateChanged(state: Int) {
+                    beat++
                     if (state == Player.STATE_ENDED) onEnd?.invoke()
                 }
             },

@@ -7,6 +7,7 @@ import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.AudioAttributes
@@ -138,6 +139,11 @@ class ExoOutput(context: Context) : VideoOutput {
     var aspect by mutableFloatStateOf(Aspect.WIDE)
         private set
 
+    override var beat by mutableIntStateOf(0)
+        private set
+
+    override var onPausedChanged: (() -> Unit)? = null
+
     private var stalls = 0
     // Holds only a scheduled start or pause, so clearing it cancels that.
     private val handler = Handler(Looper.getMainLooper())
@@ -158,6 +164,18 @@ class ExoOutput(context: Context) : VideoOutput {
                     playing = isPlaying
                 }
 
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                    onPausedChanged?.invoke()
+                }
+
+                override fun onPositionDiscontinuity(
+                    oldPosition: Player.PositionInfo,
+                    newPosition: Player.PositionInfo,
+                    reason: Int,
+                ) {
+                    beat++
+                }
+
                 override fun onTracksChanged(tracks: Tracks) {
                     val audio =
                         tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
@@ -168,6 +186,7 @@ class ExoOutput(context: Context) : VideoOutput {
                 }
 
                 override fun onPlaybackStateChanged(state: Int) {
+                    beat++
                     when (state) {
                         Player.STATE_READY -> {
                             ready = true

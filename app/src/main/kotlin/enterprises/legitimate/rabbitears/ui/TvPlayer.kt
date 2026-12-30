@@ -41,12 +41,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +79,7 @@ import enterprises.legitimate.rabbitears.R
 import enterprises.legitimate.rabbitears.SystemCapabilities
 import enterprises.legitimate.rabbitears.kit.Chapters
 import enterprises.legitimate.rabbitears.kit.Format
+import enterprises.legitimate.rabbitears.kit.PlayerClock
 import enterprises.legitimate.rabbitears.kit.PlayerModel
 import enterprises.legitimate.rabbitears.kit.QualityChoice
 import enterprises.legitimate.rabbitears.kit.RemoteScrub
@@ -84,7 +88,6 @@ import enterprises.legitimate.rabbitears.ui.theme.PanelShape
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -263,8 +266,8 @@ private fun uptime() = SystemClock.uptimeMillis()
 /**
  * The TV player's controls and remote, after the Apple TV app's: focus rests on an invisible
  * surface standing for the seek bar, which Left and Right scrub; Up reaches the buttons and Down
- * the chapters. Every key shows the controls. [now] is the position playing and [scrubbing] the
- * pending one; [seek] and [setPlaying] are the screen's, which a Watch Together goes through.
+ * the chapters. Every key shows the controls. [clock] holds the position playing and [scrubbing]
+ * the pending one; [seek] and [setPlaying] are the screen's, which a Watch Together goes through.
  */
 @Composable
 internal fun TvVideoControls(
@@ -277,8 +280,7 @@ internal fun TvVideoControls(
     subtitle: String?,
     sync: String?,
     playing: Boolean,
-    now: Long,
-    duration: Long,
+    clock: PlayerClock,
     scrubbing: Long?,
     onScrub: (Long?) -> Unit,
     sheet: Sheet?,
@@ -304,13 +306,16 @@ internal fun TvVideoControls(
     val focus = remember { TvPlayerFocus() }
     val remote = remember(skipBack, skipForward) { RemoteScrub(skipBack, skipForward) }
     var ticker by remember { mutableStateOf<Job?>(null) }
-    // Read by the badges, which change with time as well as with the target.
-    var clock by remember { mutableLongStateOf(uptime()) }
+    // Read by the badges, which change with time as well as with the target: kept current while
+    // they can, and once more after, and started again by a press.
+    var time by remember { mutableLongStateOf(uptime()) }
+    var presses by remember { mutableIntStateOf(0) }
     if (scrubbing != null)
-        LaunchedEffect(Unit) {
-            while (isActive) {
-                clock = uptime()
+        LaunchedEffect(presses) {
+            time = uptime()
+            while (remote.changing(time)) {
                 delay(RemoteScrub.SCAN_INTERVAL_MS)
+                time = uptime()
             }
         }
     val modal = leaving != null || upNext != null
@@ -320,12 +325,13 @@ internal fun TvVideoControls(
 
     fun stopScan() {
         ticker?.cancel()
-        clock = uptime()
+        time = uptime()
     }
     fun press(direction: RemoteScrub.Direction, media: Boolean) {
-        if (duration <= 0) return
+        if (clock.duration <= 0) return
         if (remote.target == null) setPlaying(false)
-        onScrub(remote.press(direction, uptime(), now, duration, media, playing))
+        onScrub(remote.press(direction, uptime(), clock.now, clock.duration, media, playing))
+        presses++
         focus.surface.requestFocus()
         ticker?.cancel()
         ticker = scope.launch {
@@ -443,12 +449,20 @@ internal fun TvVideoControls(
         if (fade > 0f) {
             TvFrame(fade, strip) {
                 if (popup) TvPopup(sheet, model, capabilities) { focus.closePopup(sheet, onSheet) }
-                val position = scrubbing ?: now
-                val chapter = model.chapter(position)
+                // Read only by what draws time, so the frame does not run again as it passes.
+                val position = { scrubbing ?: clock.now }
+                val duration = { clock.duration }
                 Row(verticalAlignment = Alignment.Bottom) {
                     TvHeading(
                         title,
-                        if (strip) emptyList() else listOfNotNull(subtitle, chapter),
+                        {
+                            if (strip) emptyList()
+                            else
+                                listOfNotNull(
+                                    subtitle,
+                                    if (chapters) model.chapter(position()) else null,
+                                )
+                        },
                         Modifier.weight(1f),
                     ) {
                         sync?.let {
@@ -483,13 +497,13 @@ internal fun TvVideoControls(
                         TvScrubbing(
                             model,
                             scrubbing,
-                            now,
-                            duration,
+                            clock.now,
+                            clock.duration,
                             width,
                             scrubBadges(
-                                remote.scanning(clock),
-                                remote.nextStep(clock),
-                                ((scrubbing - now) / 1000).toInt(),
+                                remote.scanning(time),
+                                remote.nextStep(time),
+                                ((scrubbing - clock.now) / 1000).toInt(),
                             ),
                         )
                 }
@@ -498,11 +512,11 @@ internal fun TvVideoControls(
                     duration,
                     when {
                         scrubbing == null -> null
-                        remote.scanning(clock) != null -> "Release to stop"
+                        remote.scanning(time) != null -> "Release to stop"
                         else -> "Select to play from here · Back to return"
                     },
                 )
-                if (strip) TvChapterStrip(model, scrubbing ?: now, now, ::playFrom)
+                if (strip) TvChapterStrip(model, position, { clock.now }, ::playFrom)
             }
         }
         skip?.let {
@@ -537,7 +551,7 @@ internal fun TvStationControls(
     name: String,
     line: String?,
     live: Boolean,
-    now: Long,
+    clock: PlayerClock,
     length: Long,
     sheet: Sheet?,
     onSheet: (Sheet?) -> Unit,
@@ -580,18 +594,18 @@ internal fun TvStationControls(
             TvFrame(fade, strip = false) {
                 if (popup) TvPopup(sheet, model, capabilities) { focus.closePopup(sheet, onSheet) }
                 Row(verticalAlignment = Alignment.Bottom) {
-                    TvHeading(name, listOfNotNull(line), Modifier.weight(1f)) {}
+                    TvHeading(name, { listOfNotNull(line) }, Modifier.weight(1f)) {}
                     TvStationPause()
                     if (buttons) TvButtons(model, focus, onSheet, live) {}
                 }
                 TvTrack(
                     Chapters(emptyList()),
-                    now,
-                    length,
+                    { clock.now },
+                    { length },
                     Modifier.padding(top = 13.dp),
                     knob = false,
                 )
-                TvTimeRow(now, length, null)
+                TvTimeRow({ clock.now }, { length }, null)
             }
     }
 }
@@ -671,7 +685,7 @@ private fun TvFrame(fade: Float, strip: Boolean, content: @Composable ColumnScop
 @Composable
 private fun TvHeading(
     title: String,
-    lines: List<String>,
+    lines: () -> List<String>,
     modifier: Modifier,
     tags: @Composable RowScope.() -> Unit,
 ) {
@@ -689,7 +703,7 @@ private fun TvHeading(
             )
             tags()
         }
-        lines.forEach {
+        lines().forEach {
             Text(
                 it,
                 color = Palette.secondary,
@@ -793,8 +807,8 @@ private fun TvPlayerButton(
 @Composable
 private fun TvTrack(
     chapters: Chapters,
-    position: Long,
-    duration: Long,
+    position: () -> Long,
+    length: () -> Long,
     modifier: Modifier,
     knob: Boolean = true,
     overlay: @Composable (width: Float) -> Unit = {},
@@ -803,8 +817,9 @@ private fun TvTrack(
         modifier.fillMaxWidth().height(22.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
+        val duration = length()
         val width = constraints.maxWidth.toFloat()
-        val fraction = Format.fraction(position, duration)
+        val fraction = Format.fraction(position(), duration)
         val density = LocalDensity.current
         ProgressBar(fraction, track = Color.White.copy(0.3f), height = 6.dp)
         ChapterMarks(chapters, duration, width, 7.dp)
@@ -886,29 +901,36 @@ private fun Badge(badge: ScrubBadge) {
 }
 
 @Composable
-private fun TvTimeRow(position: Long, duration: Long, hint: String?) {
+private fun TvTimeRow(position: () -> Long, length: () -> Long, hint: String?) {
+    val now = position()
+    val duration = length()
     Row(
         Modifier.fillMaxWidth().padding(top = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ProvideTextStyle(MaterialTheme.typography.bodyLarge) {
-            Text(Format.clock(position / 1000))
+            Text(Format.clock(now / 1000))
             Spacer(Modifier.weight(1f))
             hint?.let {
                 Text(it, color = Palette.secondary)
                 Spacer(Modifier.weight(1f))
             }
-            Text("-" + Format.clock((duration - position) / 1000))
+            Text("-" + Format.clock((duration - now) / 1000))
         }
     }
 }
 
 /** One card a chapter, its picture the preview frame just after its start; focus starts at [at]. */
 @Composable
-private fun TvChapterStrip(model: PlayerModel, at: Long, playing: Long, onPick: (Long) -> Unit) {
+private fun TvChapterStrip(
+    model: PlayerModel,
+    at: () -> Long,
+    playing: () -> Long,
+    onPick: (Long) -> Unit,
+) {
     val chapters = model.chapters
-    val start = remember { chapters.at(at).coerceAtLeast(0) }
-    val current = chapters.at(playing)
+    val start = remember { Snapshot.withoutReadObservation { chapters.at(at()) }.coerceAtLeast(0) }
+    val current by remember { derivedStateOf { chapters.at(playing()) } }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         // A frame first, so the card has been placed in the row.
