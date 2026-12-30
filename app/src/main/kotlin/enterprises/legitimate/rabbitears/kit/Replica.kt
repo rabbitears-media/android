@@ -9,6 +9,7 @@ import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.driver.bundled.SQLITE_OPEN_READONLY
 import java.io.File
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
@@ -716,13 +717,16 @@ internal object Uid {
                 }
             if (!ok) return null
         }
-        return text.replace("-", "").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val id = UUID.fromString(text)
+        return ByteBuffer.allocate(16)
+            .putLong(id.mostSignificantBits)
+            .putLong(id.leastSignificantBits)
+            .array()
     }
 
     fun text(bytes: ByteArray): String {
-        val hex = bytes.joinToString("") { "%02x".format(it) }
-        return "${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-" +
-            "${hex.substring(16, 20)}-${hex.substring(20)}"
+        val buffer = ByteBuffer.wrap(bytes)
+        return UUID(buffer.getLong(), buffer.getLong()).toString()
     }
 }
 
