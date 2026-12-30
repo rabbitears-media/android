@@ -97,7 +97,10 @@ class Downloads(
         schedule()
     }
 
-    fun schedule() = scheduler.schedule(store.device.wifiOnly)
+    /** Starts a run when a title waits or the server holds a claim to be let go of. */
+    fun schedule() {
+        if (store.hasWork) scheduler.schedule(store.device.wifiOnly)
+    }
 
     /**
      * Claims ahead, then fetches every waiting title, one at a time, as [active], the server's

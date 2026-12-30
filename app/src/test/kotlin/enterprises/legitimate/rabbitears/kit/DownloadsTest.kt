@@ -809,6 +809,27 @@ class DownloadsTest {
     }
 
     @Test
+    fun aSyncThatFindsNothingWaitingSchedulesNothing() = runBlocking {
+        server.on("POST /profiles/1/downloads/resolve", body = resolution(title("1")))
+        filed(DownloadTarget(collectionId = "9"))
+        server.on("POST /profiles/1/downloads/batch", body = batch(claimed("1", "5")))
+        server.on("GET /profiles/1/downloads/5", body = download("5", "1"))
+        server.on("DELETE /profiles/1/downloads/5", 204)
+        downloads.run(api, { "1" }, emptySet(), unmetered = true)
+        assertEquals(TitleState.OnDevice, store.title("1")?.state)
+
+        val before = scheduled
+        server.on("POST /profiles/1/downloads/sync", body = """{"keep":[1],"remove":[]}""")
+        downloads.sync(api, "1", expand)
+        assertEquals("everything is on the device", before, scheduled)
+
+        server.on("POST /profiles/1/downloads/resolve", body = resolution(title("1"), title("2")))
+        expanding = listOf("1", "2")
+        downloads.sync(api, "1", expand)
+        assertEquals("a title that arrived waits", before + 1, scheduled)
+    }
+
+    @Test
     fun tryingAgainAllTheFailedTitlesSchedulesOneRun() = runBlocking {
         server.on("POST /profiles/1/downloads/resolve", body = resolution(title("1"), title("2")))
         filed(DownloadTarget(collectionId = "9"), "1", "2")
