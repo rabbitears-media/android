@@ -23,7 +23,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 
-/** False within a kept tab while another tab or a screen is in its place. */
+/** False within a kept tab while another tab or a screen is in its place, and under a player. */
 val LocalTabShown = compositionLocalOf { true }
 
 /**
@@ -46,8 +46,8 @@ fun KeptTabs(current: Tab, shown: Boolean, tabs: List<Tab>, content: @Composable
 
 /**
  * [content] kept while [covered], as the tabs and the screen they show are while a player is over
- * them: out of view as a kept tab is, and back in view, the lifted control last focused in it takes
- * focus again.
+ * them: out of view as a kept tab is, and not shown, so what it reads waits; back in view, the
+ * lifted control last focused in it takes focus again.
  */
 @Composable
 fun Covered(covered: Boolean, content: @Composable () -> Unit) {
@@ -59,13 +59,22 @@ fun Covered(covered: Boolean, content: @Composable () -> Unit) {
         memory.restore()
     }
     OutOfView(!covered) {
-        CompositionLocalProvider(LocalFocusMemory provides memory, content = content)
+        CompositionLocalProvider(
+            LocalFocusMemory provides memory,
+            LocalTabShown provides (LocalTabShown.current && !covered),
+            content = content,
+        )
     }
 }
 
 @Composable
 private fun Kept(inView: Boolean, content: @Composable () -> Unit) =
-    OutOfView(inView) { CompositionLocalProvider(LocalTabShown provides inView, content = content) }
+    OutOfView(inView) {
+        CompositionLocalProvider(
+            LocalTabShown provides (LocalTabShown.current && inView),
+            content = content,
+        )
+    }
 
 /**
  * [content] out of view unless [inView]: neither laid out, drawn, read by a screen reader nor

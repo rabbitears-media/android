@@ -59,6 +59,25 @@ class RereadsTest {
     }
 
     @Test
+    fun aChangeToWhatItShowsWhileHiddenReadsOnceOnBecomingVisible() {
+        val screen = rereads(aggregate = false)
+        screen.shown(false)
+
+        assertFalse("not at once", screen.heard(setOf(uid(21)), shown))
+        assertFalse(screen.heard(null, shown))
+        assertEquals("it waits", null, screen.due())
+        screen.shown(true)
+        assertEquals(0L, screen.due())
+        screen.read()
+        screen.shown(false)
+        screen.shown(true)
+        assertNull("once", screen.due())
+        assertFalse("another item is not its", screen.heard(setOf(uid(30)), shown))
+        assertNull(screen.due())
+        assertTrue("shown again, a match reads at once", screen.heard(setOf(uid(21)), shown))
+    }
+
+    @Test
     fun aMatchCountsAsTheAggregatesRead() {
         val home = rereads(aggregate = true)
         now += 61_000

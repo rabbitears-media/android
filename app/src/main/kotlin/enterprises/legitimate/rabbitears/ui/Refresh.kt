@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
@@ -24,6 +25,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import enterprises.legitimate.rabbitears.kit.Rereads
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -97,8 +99,9 @@ fun <T> rememberLoaded(vararg keys: Any?, read: suspend () -> T?): Loaded<T> {
 /**
  * Moves when what a screen shows reads again for the active profile's watch changes, as [Rereads]
  * decides: at once for a change to one of the items [shows] gives, and, for an [aggregate] list,
- * under its once-a-minute rule while the app is in view. A new [key], as another sort, starts the
- * rule afresh, the list having just read.
+ * under its once-a-minute rule, while the screen is in view: the app started and no other tab or
+ * player over it. A change heard out of view reads once as it returns. A new [key], as another
+ * sort, starts the rule afresh, the list having just read.
  */
 @Composable
 fun rememberWatchRevision(
@@ -111,11 +114,12 @@ fun rememberWatchRevision(
     var revision by remember { mutableIntStateOf(0) }
     var pending by remember { mutableIntStateOf(0) }
     val current by rememberUpdatedState(shows)
-    val visible =
+    val started =
         LocalLifecycleOwner.current.lifecycle.currentStateFlow
             .collectAsState()
             .value
             .isAtLeast(Lifecycle.State.STARTED)
+    val visible = started && LocalTabShown.current
     LaunchedEffect(live, rereads) {
         live.watchChanges.collect {
             if (rereads.heard(it, current())) revision++
@@ -123,11 +127,15 @@ fun rememberWatchRevision(
             pending++
         }
     }
-    LaunchedEffect(rereads, visible, pending) {
+    // Reads `pending` here and not in composition, so a change heard does not compose the screen.
+    LaunchedEffect(rereads, visible) {
         rereads.shown(visible)
-        delay(rereads.due() ?: return@LaunchedEffect)
-        rereads.read()
-        revision++
+        snapshotFlow { pending }
+            .collectLatest {
+                delay(rereads.due() ?: return@collectLatest)
+                rereads.read()
+                revision++
+            }
     }
     return revision
 }

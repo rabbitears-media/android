@@ -83,7 +83,11 @@ fun Grid(kind: ItemKind) {
             GridView.Stations,
         )
     val starred = nav.favorites.of(if (tv) FavoriteKind.show else FavoriteKind.movie).toSet()
-    val titles = c.grid(kind, filters, sort, starred, playable, reversed.value)
+    val titles =
+        remember(c, kind, filters, sort, starred, playable, reversed.value) {
+            c.grid(kind, filters, sort, starred, playable, reversed.value)
+        }
+    val genres = remember(c, kind) { c.genres(kind).map { it.id to it.name } }
     val noun = if (tv) "show" else "movie"
     val controls =
         nav.controls(
@@ -91,7 +95,7 @@ fun Grid(kind: ItemKind) {
             GridSort.entries.map { Option(it.label, it == sort) { sort = it } },
             listOfNotNull(ListFilter.Unwatched, ListFilter.Favorites),
             "Show ${Format.plural(titles.size, noun)}",
-            options = c.genres(kind).map { it.id to it.name },
+            options = genres,
             audiences = true,
             reverse = reversed,
         )

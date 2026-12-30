@@ -77,6 +77,40 @@ class CoveredTest {
     }
 
     @Test
+    fun whatIsCoveredIsNotShownAndShownAgainOnceUncovered() {
+        val seen = mutableListOf<Boolean>()
+        rule.setContent {
+            Covered(covered) {
+                val shown = LocalTabShown.current
+                SideEffect { seen += shown }
+            }
+        }
+        assertEquals(true, seen.last())
+        cover(true)
+        assertEquals(false, seen.last())
+        cover(false)
+        assertEquals(true, seen.last())
+    }
+
+    @Test
+    fun aKeptTabInViewUnderAPlayerIsNotShownEither() {
+        val seen = mutableListOf<Boolean>()
+        rule.setContent {
+            Covered(covered) {
+                KeptTabs(Tab.Home, true, listOf(Tab.Home, Tab.Movies)) {
+                    val shown = LocalTabShown.current
+                    SideEffect { seen += shown }
+                }
+            }
+        }
+        assertEquals(true, seen.last())
+        cover(true)
+        assertEquals(false, seen.last())
+        cover(false)
+        assertEquals(true, seen.last())
+    }
+
+    @Test
     fun whatIsCoveredHearsNoBack() {
         var backs = 0
         rule.setContent { Covered(covered) { BackHandler { backs++ } } }

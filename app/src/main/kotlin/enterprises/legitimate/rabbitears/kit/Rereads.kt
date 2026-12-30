@@ -2,9 +2,9 @@ package enterprises.legitimate.rabbitears.kit
 
 /**
  * When a screen reads again for the active profile's watch changes. A change to an item it [shows]
- * reads at once. On an [aggregate], whose order, membership or counts derive from watch state
- * across many items, any other change reads at most once per [gapMs] after its last read while
- * visible, and once on becoming visible after a change it missed while hidden.
+ * reads at once while visible. On an [aggregate], whose order, membership or counts derive from
+ * watch state across many items, any other change reads at most once per [gapMs] after its last
+ * read while visible. A change heard while hidden reads once on becoming visible.
  */
 class Rereads(
     private val aggregate: Boolean,
@@ -19,6 +19,10 @@ class Rereads(
     /** True when [ids], null for every item, touches [shows] and the screen reads now. */
     fun heard(ids: Set<String>?, shows: Set<String>): Boolean {
         if (ids == null || ids.any(shows::contains)) {
+            if (!visible) {
+                missed = true
+                return false
+            }
             read()
             return true
         }
@@ -42,8 +46,9 @@ class Rereads(
     /** How long until an aggregate reads again; null while it need not. */
     fun due(): Long? =
         when {
-            !stale || !visible -> null
+            !visible -> null
             missed -> 0
+            !stale -> null
             else -> maxOf(0, lastRead + gapMs - now())
         }
 
