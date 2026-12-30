@@ -322,11 +322,11 @@ class ReplicaTest {
         assertTrue(runCatching { replica.read { it.execute("SELECT * FROM nothing") } }.isFailure)
         assertTrue(
             runCatching {
-                    replica.write {
-                        it.execute("INSERT INTO nothing VALUES (1)")
-                        Replica.Written(Unit, Replica.Changed.NONE)
-                    }
+                replica.write {
+                    it.execute("INSERT INTO nothing VALUES (1)")
+                    Replica.Written(Unit, Replica.Changed.NONE)
                 }
+            }
                 .isFailure,
         )
 
