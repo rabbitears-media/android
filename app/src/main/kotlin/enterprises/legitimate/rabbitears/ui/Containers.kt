@@ -81,7 +81,7 @@ fun RowsWatched(rows: List<PlaylistPlayOrderItem>, changed: () -> Unit) {
  */
 suspend fun playContainer(nav: Navigator, container: Container, name: String, index: Int? = null) {
     val place = if (index == null) nav.progress.place(container) else null
-    val run = nav.progress.run(container, name, index ?: place?.startIndex) ?: return
+    val run = nav.progress.run(container, name, index ?: place?.startIndex ?: 0) ?: return
     val row = run.rows[run.index]
     val position =
         if (place?.inProgress == true)
