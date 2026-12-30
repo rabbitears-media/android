@@ -209,8 +209,8 @@ class ClientErrors(
                 "client_too_old",
             )
 
-        /** A random UUIDv7 whose timestamp is [ms]. */
-        fun uuid7(ms: Long, random: Random = Random.Default): String {
+        /** A random UUIDv7 whose timestamp is [ms], now unless given: a client-chosen id. */
+        fun uuid7(ms: Long = System.currentTimeMillis(), random: Random = Random.Default): String {
             val high = (ms shl 16) or 0x7000L or (random.nextLong() and 0xFFFL)
             val low = (random.nextLong() and 0x3FFFFFFFFFFFFFFFL) or Long.MIN_VALUE
             return UUID(high, low).toString()

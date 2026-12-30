@@ -258,7 +258,7 @@ class PlaylistsModel(
     /** Queued, so it shows at once under the id made here, which the server keeps. */
     suspend fun create(name: String, kind: LibraryKind): Playlist? {
         val trimmed = name(name) ?: return null
-        val id = newId()
+        val id = ClientErrors.uuid7()
         var created: Playlist? = null
         write {
             queue.createPlaylist(profileId, id, trimmed, kind)
@@ -276,7 +276,7 @@ class PlaylistsModel(
     suspend fun create(draft: SmartDraft): Playlist? {
         val kind = draft.kind
         if (!adult || !draft.validate()) return null
-        val id = newId()
+        val id = ClientErrors.uuid7()
         return draft.submit {
             queue.createPlaylist(profileId, id, name(draft.name)!!, kind)
             try {
@@ -399,7 +399,7 @@ class PlaylistsModel(
                     }
                     val rank = PlaylistRows.rank(db, target, null, Int.MAX_VALUE)
                     PlaylistEntryInput(
-                        id = newId(),
+                        id = ClientErrors.uuid7(),
                         itemId = itemId,
                         rank = rank,
                         editionId = edition,
@@ -417,7 +417,7 @@ class PlaylistsModel(
             val target = ReplicaRows.id(playlistId)
             if (playlist(db, me, target).kind != LibraryKind.movies) throw AppError(WRONG_KIND)
             PlaylistEntryInput(
-                id = newId(),
+                id = ClientErrors.uuid7(),
                 collectionId = collectionId,
                 rank = PlaylistRows.rank(db, target, null, Int.MAX_VALUE),
             )
@@ -449,7 +449,12 @@ class PlaylistsModel(
                 val edition =
                     if (kind in TITLES) Editions.of(item, db).firstOrNull { it.isDefault }?.id
                     else null
-                PlaylistEntryInput(id = newId(), itemId = itemId, rank = rank, editionId = edition)
+                PlaylistEntryInput(
+                    id = ClientErrors.uuid7(),
+                    itemId = itemId,
+                    rank = rank,
+                    editionId = edition,
+                )
             }
         }
         queue.addEntries(profileId, playlistId, entries)
@@ -519,8 +524,6 @@ class PlaylistsModel(
 
         private fun name(name: String): String? =
             name.trim().ifEmpty { null }?.let { ClientErrors.bounded(it, NAME_MAX) }
-
-        private fun newId() = ClientErrors.uuid7(System.currentTimeMillis())
 
         /**
          * The playlist the profile may add to, as the server refuses one it may only read; one it

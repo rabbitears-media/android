@@ -394,7 +394,7 @@ class FriendsModel(
                         else -> null
                     } ?: AppError.from(e, AppError.SignedOut).message
                 try {
-                    enqueue(newId(), trimmed)
+                    enqueue(ClientErrors.uuid7(), trimmed)
                 } catch (e: Exception) {
                     return AppError.from(e, AppError.SignedOut).message
                 }
@@ -412,7 +412,7 @@ class FriendsModel(
     private suspend fun post(conflictTaken: Boolean, call: Api.(id: String) -> Unit) {
         for (retry in listOf(false, true)) {
             try {
-                api.call { call(newId()) }
+                api.call { call(ClientErrors.uuid7()) }
                 return
             } catch (e: Exception) {
                 if (ApiError.from(e)?.code != "conflict") throw e
@@ -492,8 +492,6 @@ class FriendsModel(
         private const val CONFLICT = 409
         private val EMAIL = Regex("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")
         private const val INVALID_EMAIL = "Enter a valid email address."
-
-        private fun newId() = ClientErrors.uuid7(System.currentTimeMillis())
 
         /** Whether [text] is shaped like an email; nothing else about it is checked. */
         fun isEmail(text: String) = EMAIL.matches(text.trim())
