@@ -204,41 +204,45 @@ internal fun ActionQueue.Companion.mark(
     }
 }
 
+/**
+ * The statements [targets] runs, each asked ?1 the selected id and ?2 the profile. The visibility
+ * test is correlated on the row, so each looks its rows up and the view decides only those.
+ */
+internal object TargetSql {
+    private fun seen(item: String) =
+        "EXISTS (SELECT 1 FROM profile_item_open p WHERE p.account_id = ?2 AND p.item_id = $item)"
+
+    val KIND = "SELECT kind FROM item WHERE id = ?1 AND ${seen("item.id")}"
+
+    val SHOW =
+        "SELECT e.id FROM item e JOIN item s ON s.id = e.parent_id " +
+            "WHERE s.parent_id = ?1 AND e.kind = ${FavoriteKind.episode.sql} AND ${seen("e.id")} " +
+            "ORDER BY s.season_number, e.episode_number"
+
+    val SEASON =
+        "SELECT i.id FROM item i WHERE i.parent_id = ?1 AND i.kind = ${FavoriteKind.episode.sql} " +
+            "AND ${seen("i.id")} ORDER BY ${ReplicaSearch.TITLE_ORDER}"
+}
+
 /** The leaf items a putWatchStates selection marks, each once, in order. */
 internal fun ActionQueue.Companion.targets(
     ids: List<String>,
     profile: String,
     db: SQLiteConnection,
 ): List<String> {
-    val seen = "IN (SELECT item_id FROM profile_item_open WHERE account_id = ?2)"
     val targets = mutableListOf<String>()
     fun all(sql: String, vararg args: Any?) = db.rows(sql, *args) { Uid.text(it.getBlob(0)) }
     for (item in ids) {
         val kind =
-            db.rows("SELECT kind FROM item WHERE id = ?1 AND id $seen", id(item), id(profile)) {
-                    it.getText(0)
-                }
-                .firstOrNull() ?: throw WatchRefusal.NotFound
+            db.rows(TargetSql.KIND, id(item), id(profile)) { it.getText(0) }.firstOrNull()
+                ?: throw WatchRefusal.NotFound
         targets +=
             when (replicaKind(kind)) {
                 FavoriteKind.movie,
                 FavoriteKind.episode,
                 FavoriteKind.video -> listOf(item)
-                FavoriteKind.show ->
-                    all(
-                        "SELECT e.id FROM item e JOIN item s ON s.id = e.parent_id " +
-                            "WHERE s.parent_id = ?1 AND e.kind = ${FavoriteKind.episode.sql} AND e.id $seen " +
-                            "ORDER BY s.season_number, e.episode_number",
-                        id(item),
-                        id(profile),
-                    )
-                FavoriteKind.season ->
-                    all(
-                        "SELECT i.id FROM item i WHERE i.parent_id = ?1 AND i.kind = ${FavoriteKind.episode.sql} " +
-                            "AND i.id $seen ORDER BY ${ReplicaSearch.TITLE_ORDER}",
-                        id(item),
-                        id(profile),
-                    )
+                FavoriteKind.show -> all(TargetSql.SHOW, id(item), id(profile))
+                FavoriteKind.season -> all(TargetSql.SEASON, id(item), id(profile))
                 // Every video of it, as the server marks them whoever sees them.
                 FavoriteKind.channel ->
                     all(
