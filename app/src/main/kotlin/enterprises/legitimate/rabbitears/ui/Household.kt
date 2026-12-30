@@ -37,9 +37,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun HouseholdBadge() {
     val nav = LocalNav.current
+    if (nav.app.visiting) return
     val model = nav.friends
     FriendsLoad(model)
-    if (!nav.app.visiting) ToAnswer(model.offerBadge)
+    ToAnswer(model.offerBadge)
 }
 
 /**
@@ -59,7 +60,7 @@ internal fun HouseholdPage() {
     var sharing by remember { mutableStateOf(false) }
     val members = app.householdMembers
     val owns = !app.visiting
-    FriendsLoad(model)
+    if (owns) FriendsLoad(model)
     Page(PreferenceSection.Household.title, error ?: model.error.takeIf { owns }) {
         if (owns)
             HouseholdName(app.householdName.orEmpty(), !app.offline) { name ->

@@ -14,6 +14,8 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -257,7 +259,12 @@ class FriendsModel(
             }
         }
         val got = read.getOrNull() ?: Read()
-        val pictures = pictures()
+        val pictures =
+            pictures(
+                got.friends.map { it.id } +
+                    got.received.map { it.fromProfileId } +
+                    got.offersReceived.map { it.fromProfileId },
+            )
         unanswered = got.received.map { it.copy(fromAvatarUrl = pictures[it.fromProfileId]) }
         sent = got.sent
         friends = got.friends.map { it.copy(avatarUrl = pictures[it.id]) }
@@ -267,15 +274,25 @@ class FriendsModel(
         offerable = got.offerable
     }
 
+    private val picturing = Mutex()
+    private var picturesByPerson = emptyMap<String, String>()
+    private var asked = emptySet<String>()
+
     /**
      * Pictures by person, from the server, as the replica holds none; they go only on people the
-     * replica shows. A list the server does not answer adds none.
+     * replica shows. They are asked again only for a person in [shown] not yet asked, or after a
+     * list the server did not answer, which adds none.
      */
-    private suspend fun pictures(): Map<String, String> {
+    private suspend fun pictures(shown: List<String>): Map<String, String> = picturing.withLock {
+        if (asked.containsAll(shown)) return picturesByPerson
+        var answered = true
         suspend fun <T> got(list: suspend () -> List<T>) = runCatching {
             list()
         }
-            .getOrDefault(emptyList())
+            .getOrElse {
+                answered = false
+                emptyList()
+            }
         val friends = got {
             pages { o ->
                 api.call { profiles.listFriends(limit = Paging.PAGE, offset = o ?: 0) }
@@ -284,11 +301,16 @@ class FriendsModel(
         }
         val requests = got { api.call { profiles.listFriendRequests() }.incoming }
         val offers = got { api.call { profiles.listProfileOffers() }.incoming }
-        return buildMap {
+        val fetched = buildMap {
             friends.forEach { f -> f.avatarUrl?.let { put(f.id, it) } }
             requests.forEach { r -> r.fromAvatarUrl?.let { put(r.fromProfileId, it) } }
             offers.forEach { o -> o.fromAvatarUrl?.let { put(o.fromProfileId, it) } }
         }
+        if (answered) {
+            picturesByPerson = fetched
+            asked = shown.toSet()
+        } else picturesByPerson += fetched
+        picturesByPerson
     }
 
     private class Read(

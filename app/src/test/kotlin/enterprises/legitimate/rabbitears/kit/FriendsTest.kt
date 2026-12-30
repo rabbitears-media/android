@@ -6,6 +6,8 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Locale
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
@@ -263,6 +265,65 @@ class FriendsTest {
         }
         model.load()
         assertEquals(listOf("/a/11", "/a/10"), model.friends.map { it.avatarUrl })
+    }
+
+    private fun answerPictures(vararg friends: Pair<Int, String>) {
+        synced.server.on(
+            "GET /friends",
+            body =
+                Json.page(
+                    *friends
+                        .map { (id, picture) ->
+                            Json.account("\"${uid(id)}\"", "n$id").dropLast(1) +
+                                ""","avatarUrl":"$picture"}"""
+                        }
+                        .toTypedArray(),
+                ),
+        )
+        synced.server.on("GET /friend-requests", body = """{"incoming":[],"outgoing":[]}""")
+        synced.server.on("GET /household/offers", body = """{"incoming":[],"outgoing":[]}""")
+    }
+
+    private fun pictureRequests() =
+        listOf("GET /friends", "GET /friend-requests", "GET /household/offers").map {
+            synced.server.called(it).size
+        }
+
+    @Test
+    fun picturesAreAskedOnceWhilePeopleStayTheSame() = runBlocking {
+        answerPictures(10 to "/a/10")
+        coroutineScope {
+            launch { model.load() }
+            launch { model.load() }
+        }
+        model.load()
+        assertEquals(listOf(1, 1, 1), pictureRequests())
+        assertEquals(listOf(null, "/a/10"), model.friends.map { it.avatarUrl })
+    }
+
+    @Test
+    fun picturesAreAskedAgainForAPersonNotYetAsked() = runBlocking {
+        answerPictures(10 to "/a/10", 20 to "/a/20")
+        model.load()
+        synced.replica.seed { db ->
+            db.friend(20, "Ivy")
+            db.visible(1, 20)
+            db.friendship(1, 20)
+        }
+        model.load()
+        assertEquals(listOf(2, 2, 2), pictureRequests())
+        assertEquals(listOf(null, "/a/20", "/a/10"), model.friends.map { it.avatarUrl })
+    }
+
+    @Test
+    fun picturesAreAskedAgainWhenAnAnswerFailed() = runBlocking {
+        answerPictures(10 to "/a/10")
+        offline()
+        model.load()
+        assertEquals(listOf(null, null), model.friends.map { it.avatarUrl })
+        synced.server.before = {}
+        model.load()
+        assertEquals(listOf(null, "/a/10"), model.friends.map { it.avatarUrl })
     }
 
     @Test
