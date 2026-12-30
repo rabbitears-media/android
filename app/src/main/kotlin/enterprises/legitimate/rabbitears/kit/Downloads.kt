@@ -49,6 +49,7 @@ class Downloads(
     private val scheduler: DownloadScheduler,
     private val snapshot: (Api) -> CapabilitySnapshot,
     private val pollMs: Long = POLL_MS,
+    private val wait: suspend (Long) -> Unit = { delay(it) },
 ) {
     /** What downloading [target] would keep, each title at its library's quality. */
     suspend fun plan(
@@ -308,12 +309,15 @@ class Downloads(
                                 claimed = made
                                 store.claimed(id, made)
                             }
-                    // A status this app does not know keeps waiting, as queued does.
+                    // A status this app does not know keeps waiting, as queued does. The server
+                    // converts one title at a time, so the wait between asks grows to a cap.
+                    var pause = pollMs
                     while (
                         download.status != ConversionStatus.ready &&
                             download.status != ConversionStatus.failed
                     ) {
-                        delay(pollMs)
+                        wait(pause)
+                        pause = Backoff.next(pause)
                         download = api.call {
                             downloads.getDownload(profileId = profileId, downloadId = download.id)
                         }

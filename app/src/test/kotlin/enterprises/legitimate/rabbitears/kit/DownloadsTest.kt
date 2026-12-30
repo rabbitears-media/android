@@ -11,6 +11,11 @@ import enterprises.legitimate.rabbitears.api.models.NetworkPathCapabilities
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -709,6 +714,53 @@ class DownloadsTest {
         assertEquals(TitleState.OnDevice, store.title("1")?.state)
         assertEquals(3, server.called("GET /profiles/1/downloads/5").size)
         assertEquals(1, fetched.size)
+    }
+
+    @Test
+    fun theConversionWaitGrowsToACapBeforeTheNextAsk() = runBlocking {
+        server.on("POST /profiles/1/downloads/resolve", body = resolution(title("1")))
+        filed()
+        server.on("POST /profiles/1/downloads/batch", body = batch(claimed("1", "5", "converting")))
+        server.on("GET /profiles/1/downloads/5", body = download("5", "1", "converting"))
+        server.on("DELETE /profiles/1/downloads/5", 204)
+        server.before = { route ->
+            if (route == "GET /profiles/1/downloads/5" && server.called(route).size > 8)
+                server.on(route, body = download("5", "1"))
+        }
+        val waits = mutableListOf<Long>()
+        val slow = Downloads(store, transfer, scheduler, { snapshot }, 3_000) { waits += it }
+        assertFalse(slow.run(api, { "1" }, emptySet(), unmetered = true))
+        assertEquals(TitleState.OnDevice, store.title("1")?.state)
+        assertEquals(
+            listOf(3_000L, 6_000L, 12_000L, 24_000L, 30_000L, 30_000L, 30_000L, 30_000L),
+            waits,
+        )
+    }
+
+    @Test
+    fun aWorkerCancelledDuringTheConversionWaitStopsAskingAndKeepsItsClaim() = runBlocking {
+        server.on("POST /profiles/1/downloads/resolve", body = resolution(title("1")))
+        filed()
+        server.on("POST /profiles/1/downloads/batch", body = batch(claimed("1", "5", "converting")))
+        server.on("GET /profiles/1/downloads/5", body = download("5", "1", "converting"))
+        val waiting = CompletableDeferred<Unit>()
+        val slow =
+            Downloads(store, transfer, scheduler, { snapshot }, 3_000) {
+                waiting.complete(Unit)
+                awaitCancellation()
+            }
+        val job =
+            launch(Dispatchers.Default) { slow.run(api, { "1" }, emptySet(), unmetered = true) }
+        waiting.await()
+        job.cancelAndJoin()
+        assertEquals(TitleState.Pending, store.title("1")?.state)
+        assertEquals(Claim("5", "1"), store.title("1")?.claim)
+        assertEquals(
+            "it asked once and not again",
+            1,
+            server.called("GET /profiles/1/downloads/5").size,
+        )
+        assertTrue(server.called("DELETE /profiles/1/downloads/5").isEmpty())
     }
 
     @Test
