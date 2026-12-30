@@ -199,8 +199,10 @@ class ProgressModel(
         val rows = rows(container) ?: return@runCatching null
         val positions = replica.read { db ->
             db.rows(
-                    "SELECT item_id, position_ms FROM watch_state WHERE account_id = ?",
+                    "SELECT item_id, position_ms FROM watch_state WHERE account_id = ?1 AND " +
+                        ReplicaRows.inIds("item_id", "?2"),
                     me,
+                    ReplicaRows.json(rows.map { it.itemId }),
                 ) {
                     Uid.text(it.getBlob(0)) to it.getLong(1)
                 }
