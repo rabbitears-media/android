@@ -139,6 +139,47 @@ class ReplicaTest {
         }
     }
 
+    private fun shownIn(fixture: ReplicaFixture): List<String> =
+        ReplicaFixture.driver.open(File(fixture.directory, fixture.current()).path).use { db ->
+            db.rows("SELECT id FROM ${ReplicaPeople.ACTIVE_TABLE}") { Uid.text(it.getBlob(0)) }
+        }
+
+    @Test
+    fun aReopenedReplicaKeepsTheProfileItShowsThroughTheOutdatedCheck() = runBlocking {
+        val replica = fixture.v1(sample = true)
+        replica.profile = uid(1)
+        replica.read {}
+        replica.close()
+        assertEquals(listOf(uid(1)), shownIn(fixture))
+
+        val reopened = fixture.open()
+        assertFalse(reopened.dropOutdated())
+
+        assertEquals("the check reads no views", listOf(uid(1)), shownIn(fixture))
+    }
+
+    @Test
+    fun aReplicaReopenedForTheProfileItShowsWritesNothingToShowIt() = runBlocking {
+        val replica = fixture.v1(sample = true)
+        replica.profile = uid(1)
+        replica.read {}
+        replica.close()
+
+        val reopened = Replica(fixture.directory).also { it.profile = uid(1) }
+        reopened.open()
+        ReplicaFixture.driver.open(File(fixture.directory, fixture.current()).path).use { db ->
+            fun version() = db.rows("PRAGMA data_version") { it.getLong(0) }.single()
+            val before = version()
+            reopened.read {}
+            assertEquals("no commit by the replica", before, version())
+
+            reopened.profile = uid(2)
+            reopened.read {}
+            assertEquals("another profile is written once", before + 1, version())
+            assertEquals(listOf(uid(2)), shownIn(fixture))
+        }
+    }
+
     @Test
     fun adoptingReplacesTheReplicaAndDeletesTheOldFile() = runBlocking {
         val replica = fixture.open()

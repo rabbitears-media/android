@@ -200,7 +200,7 @@ class Replica(val directory: File) {
     suspend fun dropOutdated(): Boolean {
         if (isEmpty) return false
         val holds = runCatching {
-            read { db ->
+            read(views = false) { db ->
                 shipped.all { (name, columns) ->
                     val held =
                         db.rows("SELECT name FROM pragma_table_info(?, 'main')", name) {
@@ -272,10 +272,13 @@ class Replica(val directory: File) {
             }
         }
 
-    /** Off the caller's thread. A read that meets a swap runs again on the new replica. */
-    suspend fun <T> read(body: (SQLiteConnection) -> T): T =
+    /**
+     * Off the caller's thread. A read that meets a swap runs again on the new replica. A read of
+     * tables alone, [views] false, leaves the profile the views show as it is.
+     */
+    suspend fun <T> read(views: Boolean = true, body: (SQLiteConnection) -> T): T =
         withContext(Dispatchers.IO) {
-            val (current, db) = lend()
+            val (current, db) = lend(views)
             try {
                 db.transaction("BEGIN") { body(db) }
             } finally {
@@ -287,12 +290,12 @@ class Replica(val directory: File) {
      * A reader of the current replica, whose views show [profile]; a pool closed by a swap lends
      * none, so the next is asked.
      */
-    private suspend fun lend(): Pair<Store, SQLiteConnection> {
+    private suspend fun lend(views: Boolean): Pair<Store, SQLiteConnection> {
         while (true) {
             val current = current()
             val wanted = profile
             // Before a reader is taken: a swap closes the writer only once every reader is back.
-            if (current.shown != wanted) {
+            if (views && current.shown != wanted) {
                 writing.withLock { withContext(NonCancellable) { show(current, wanted) } }
                 continue
             }
@@ -445,6 +448,11 @@ class Replica(val directory: File) {
             writer.close()
             throw e
         }
+        // The views already show whom the file last named, so the first read writes nothing.
+        val shown =
+            writer
+                .rows("SELECT id FROM ${ReplicaPeople.ACTIVE_TABLE}") { Uid.text(it.getBlob(0)) }
+                .firstOrNull()
         val readers = Channel<SQLiteConnection>(READERS)
         repeat(READERS) {
             val reader = connect(path)
@@ -456,7 +464,7 @@ class Replica(val directory: File) {
             }
             readers.trySend(reader)
         }
-        return Store(name, writer, readers)
+        return Store(name, writer, readers, shown)
     }
 
     private fun connect(path: String): SQLiteConnection =
@@ -509,10 +517,9 @@ class Replica(val directory: File) {
         val name: String,
         val writer: SQLiteConnection,
         val readers: Channel<SQLiteConnection>,
-    ) {
-        /** The profile its views show, as last written; [UNSHOWN] before the first write. */
-        @Volatile var shown: String? = UNSHOWN
-    }
+        /** The profile its views show, as last written; null for none. */
+        @Volatile var shown: String?,
+    )
 
     companion object {
         /** The sync schemas this build reads. */
@@ -638,8 +645,6 @@ class Replica(val directory: File) {
          */
         const val APPLIED_TABLE = "action_applied"
 
-        /** No profile id: the views of a store just opened show whom its file last named. */
-        private const val UNSHOWN = "unshown"
         private const val POINTER = "current"
         private const val QUEUE = "queue.sqlite"
         private const val READERS = 4
