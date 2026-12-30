@@ -30,7 +30,7 @@ fun Replica.downloadExpansion(): DownloadExpansion = { profile, target ->
  */
 internal object DownloadRows {
     private const val OPEN =
-        "item.id IN (SELECT item_id FROM profile_item_open WHERE account_id = ?1)"
+        "EXISTS (SELECT 1 FROM profile_item_open ov WHERE ov.account_id = ?1 AND ov.item_id = item.id)"
     private const val COLUMNS = "SELECT item.id, item.kind, item.library_id"
     private const val SONG_ORDER =
         "COALESCE(item.disc_number, 1), item.track_number IS NULL, item.track_number, " +
@@ -64,8 +64,8 @@ internal object DownloadRows {
                 ) {}
             if (opens.isEmpty()) throw notFound()
             return db.rows(
-                    "$COLUMNS, r.edition_id FROM ${PlaylistRows.ROW} r JOIN item ON item.id = r.item_id " +
-                        "WHERE r.playlist_id = ?2 AND $OPEN ORDER BY r.seq",
+                    "$COLUMNS, r.edition_id FROM ${PlaylistRows.rowsOf("= ?2")} r " +
+                        "JOIN item ON item.id = r.item_id WHERE $OPEN ORDER BY r.seq",
                     me,
                     ReplicaRows.id(id),
                 ) {

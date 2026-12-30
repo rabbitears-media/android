@@ -41,50 +41,65 @@ internal object PlaylistRows {
      * item plays its entry's edition, else its default one; a row whose edition has no file is left
      * out.
      */
-    val ROW =
+    private fun row(entries: String) =
         "(SELECT pe.playlist_id, ROW_NUMBER() OVER (PARTITION BY pe.playlist_id ORDER BY x.pos, " +
             "x.entry_id, x.k1, x.k2, x.k3 COLLATE NOCASE, x.k4, x.k5, x.k6, x.k7, " +
             "x.k8 COLLATE NOCASE, x.item_id) - 1 AS seq, x.entry_id, x.item_id, x.edition_id, " +
             "${ActionQueue.runtimeOf("x.edition_id")} AS runtime_ms FROM (" +
             "SELECT e.id AS entry_id, e.rank AS pos, i.id AS item_id, " +
             "COALESCE(e.edition_id, ${edition("i.id")}) AS edition_id, 0 AS k1, 0 AS k2, '' AS k3, " +
-            "0 AS k4, 0 AS k5, 0 AS k6, 0 AS k7, '' AS k8 FROM playlist_entry e " +
+            "0 AS k4, 0 AS k5, 0 AS k6, 0 AS k7, '' AS k8 FROM $entries e " +
             "CROSS JOIN item i ON i.id = e.item_id " +
             "WHERE i.kind IN ('movie', 'episode', 'song', 'video') " +
             "UNION ALL SELECT e.id, e.rank, v.id, ${edition("v.id")}, yv.published_at IS NULL, " +
-            "COALESCE(yv.published_at, 0), '', v.added_at, 0, 0, 0, '' FROM playlist_entry e " +
+            "COALESCE(yv.published_at, 0), '', v.added_at, 0, 0, 0, '' FROM $entries e " +
             "CROSS JOIN item v ON v.parent_id = e.item_id AND v.kind = 'video' " +
             "LEFT JOIN item_metadata yv ON yv.item_id = v.id " +
             "UNION ALL SELECT e.id, e.rank, ep.id, ${edition("ep.id")}, " +
             "COALESCE(se.season_number, 0) = 0, se.season_number, '', se.id, 0, 0, " +
-            "ep.episode_number, '' FROM playlist_entry e " +
+            "ep.episode_number, '' FROM $entries e " +
             "CROSS JOIN item se ON se.parent_id = e.item_id AND se.kind = 'season' " +
             "CROSS JOIN item ep ON ep.parent_id = se.id AND ep.kind = 'episode' " +
             "UNION ALL SELECT e.id, e.rank, ep.id, ${edition("ep.id")}, 0, 0, '', 0, 0, 0, " +
-            "ep.episode_number, '' FROM playlist_entry e " +
+            "ep.episode_number, '' FROM $entries e " +
             "CROSS JOIN item ep ON ep.parent_id = e.item_id AND ep.kind = 'episode' " +
             "UNION ALL SELECT e.id, e.rank, s.id, ${edition("s.id")}, 0, 0, '', 0, $TRACK " +
-            "FROM playlist_entry e CROSS JOIN item s ON s.parent_id = e.item_id AND s.kind = 'song' " +
+            "FROM $entries e CROSS JOIN item s ON s.parent_id = e.item_id AND s.kind = 'song' " +
             "UNION ALL SELECT e.id, e.rank, s.id, ${edition("s.id")}, $ALBUM_TRACK " +
-            "FROM playlist_entry e " +
+            "FROM $entries e " +
             "CROSS JOIN item al ON al.parent_id = e.item_id AND al.kind = 'album' " +
             "CROSS JOIN item s ON s.parent_id = al.id AND s.kind = 'song' " +
             "UNION ALL SELECT e.id, e.rank, s.id, ${edition("s.id")}, $ALBUM_TRACK " +
-            "FROM playlist_entry e CROSS JOIN item s ON s.artist_id = e.item_id AND +s.kind = 'song' " +
+            "FROM $entries e CROSS JOIN item s ON s.artist_id = e.item_id AND +s.kind = 'song' " +
             "CROSS JOIN item al ON al.id = s.parent_id AND al.parent_id != e.item_id " +
             "UNION ALL SELECT e.id, e.rank, item.id, ${edition("item.id")}, 0, 0, " +
             "COALESCE(COALESCE((SELECT md.release_date FROM shown_metadata md " +
             "WHERE md.item_id = item.id), CAST(item.parsed_year AS TEXT)), '~'), 0, 0, 0, 0, " +
-            "item.sort_title FROM playlist_entry e " +
+            "item.sort_title FROM $entries e " +
             "CROSS JOIN collection_movie cm ON cm.collection_id = e.collection_id " +
             "CROSS JOIN item ON item.id = cm.item_id" +
             ") x CROSS JOIN playlist_entry pe ON pe.id = x.entry_id WHERE (x.edition_id IS NULL " +
             "OR EXISTS (SELECT 1 FROM edition_file vf WHERE vf.edition_id = x.edition_id)))"
 
+    val ROW = row("playlist_entry")
+
+    /**
+     * [ROW] of the playlists whose id satisfies [playlists], a predicate such as `= ?2`, which the
+     * entries are cut to before they expand, so a playlist's index finds them and no other
+     * playlist's rows are made.
+     */
+    internal fun rowsOf(playlists: String) =
+        row("(SELECT * FROM playlist_entry WHERE playlist_id $playlists)")
+
     /** Whether the item in [column] is one the profile bound at ?1 may see. */
     fun seen(column: String) = "$column IN (SELECT item_id FROM profile_item WHERE account_id = ?1)"
 
-    private val SEEN_ROWS = "FROM $ROW r WHERE r.playlist_id = p.id AND ${seen("r.item_id")}"
+    /**
+     * [seen], for the few rows of one playlist: the view decides each item alone, where [seen]
+     * decides every item of the library first.
+     */
+    internal fun seenAmong(column: String) =
+        "EXISTS (SELECT 1 FROM profile_item sv WHERE sv.account_id = ?1 AND sv.item_id = $column)"
 
     /**
      * Whether the profile bound at [me] may open playlist `p`, as playlist access decides: one
@@ -112,12 +127,11 @@ internal object PlaylistRows {
     fun steps(db: SQLiteConnection, profile: ByteArray): Map<String, WatchStep> =
         db.rows(
                 "SELECT r.playlist_id, COUNT(*), COALESCE(SUM(w.watched = 1), 0), " +
-                    "COALESCE(MAX(w.position_ms > 0), 0) FROM $ROW r " +
+                    "COALESCE(MAX(w.position_ms > 0), 0) FROM ${rowsOf("IN (SELECT p.id FROM playlist p " +
+                        "WHERE p.kind <> 'music' " +
+                        "AND p.id IN (SELECT playlist_id FROM profile_playlist WHERE account_id = ?1))",)} r " +
                     "LEFT JOIN watch_state w ON w.account_id = ?1 AND w.item_id = r.item_id " +
-                    "WHERE ${seen("r.item_id")} AND r.playlist_id IN (SELECT p.id FROM playlist p " +
-                    "WHERE p.kind <> 'music' " +
-                    "AND p.id IN (SELECT playlist_id FROM profile_playlist WHERE account_id = ?1)) " +
-                    "GROUP BY r.playlist_id",
+                    "WHERE ${seen("r.item_id")} GROUP BY r.playlist_id",
                 profile,
             ) {
                 Uid.text(it.getBlob(0)) to
@@ -140,6 +154,18 @@ internal object PlaylistRows {
         condition: String,
     ): List<Playlist> {
         val me = Uid.text(profile)
+        val seen = if (id == null) ::seen else ::seenAmong
+        val rows =
+            if (id == null) rowsOf("IN (SELECT p.id FROM playlist p WHERE $condition)")
+            else rowsOf("= ?2")
+        // One pass over every row, not one for each playlist.
+        val totals =
+            "SELECT r.playlist_id, COUNT(*) AS item_count, COALESCE(SUM(r.runtime_ms), 0) AS duration_ms, " +
+                "COALESCE(SUM(NOT EXISTS (SELECT 1 FROM watch_state w WHERE w.account_id = ?1 " +
+                "AND w.item_id = r.item_id AND w.watched = 1)), 0) AS unwatched_count, " +
+                "COALESCE(MAX(EXISTS (SELECT 1 FROM watch_state w WHERE w.account_id = ?1 " +
+                "AND w.item_id = r.item_id AND w.position_ms > 0)), 0) AS started " +
+                "FROM $rows r WHERE ${seen("r.item_id")} GROUP BY r.playlist_id"
         return db.rows(
                 "SELECT q.*, ${ReplicaRows.art("poster_url", "q.art_item_id", "?1")} AS poster_url FROM (" +
                     "SELECT p.id, p.owner_id, p.name, p.kind, p.last_played_at, p.created_at, " +
@@ -152,14 +178,10 @@ internal object PlaylistRows {
                     "EXISTS (SELECT 1 FROM playlist_share s WHERE s.playlist_id = p.id) " +
                     "OR EXISTS (SELECT 1 FROM playlist_household_share s WHERE s.playlist_id = p.id) " +
                     "AS any_share, " +
-                    "(SELECT COUNT(*) $SEEN_ROWS) AS item_count, " +
-                    "(SELECT COALESCE(SUM(r.runtime_ms), 0) $SEEN_ROWS) AS duration_ms, " +
-                    "(SELECT COUNT(*) $SEEN_ROWS AND NOT EXISTS (SELECT 1 FROM watch_state w " +
-                    "WHERE w.account_id = ?1 AND w.item_id = r.item_id AND w.watched = 1)) " +
-                    "AS unwatched_count, " +
-                    "EXISTS (SELECT 1 $SEEN_ROWS AND EXISTS (SELECT 1 FROM watch_state w " +
-                    "WHERE w.account_id = ?1 AND w.item_id = r.item_id AND w.position_ms > 0)) " +
-                    "AS started, " +
+                    "COALESCE(t.item_count, 0) AS item_count, " +
+                    "COALESCE(t.duration_ms, 0) AS duration_ms, " +
+                    "COALESCE(t.unwatched_count, 0) AS unwatched_count, " +
+                    "COALESCE(t.started, 0) AS started, " +
                     "(SELECT a FROM (SELECT f.rank, f.id, " +
                     "COALESCE(CASE WHEN ${seen("f.item_id")} THEN f.item_id END, " +
                     "(SELECT item.id FROM collection_movie cm JOIN item ON item.id = cm.item_id " +
@@ -173,7 +195,8 @@ internal object PlaylistRows {
                     "AND ${seen("c.item_id")})) AS cover_id, " +
                     "(SELECT c.name FROM ${ReplicaRows.visibleCard("?1", "p.owner_id")}) AS owner_name, " +
                     "EXISTS (SELECT 1 FROM smart_list l WHERE l.playlist_id = p.id) AS smart " +
-                    "FROM playlist p WHERE $condition) q " +
+                    "FROM playlist p LEFT JOIN ($totals) t ON t.playlist_id = p.id " +
+                    "WHERE $condition) q " +
                     "ORDER BY q.name COLLATE NOCASE, q.id",
                 *listOfNotNull(profile, id).toTypedArray(),
             ) {
@@ -238,8 +261,9 @@ internal object PlaylistRows {
                         "COALESCE(SUM(w.watched), 0), COALESCE(MAX(w.position_ms > 0), 0), " +
                         "COALESCE(MAX(w.position_ms), 0), " +
                         "MAX(${ActionQueue.runtimeOf("COALESCE(w.edition_id, ${edition("r.item_id")})")}) " +
-                        "FROM $ROW r LEFT JOIN watch_state w ON w.account_id = ?1 AND w.item_id = r.item_id " +
-                        "WHERE r.playlist_id = ?2 AND ${seen("r.item_id")} GROUP BY r.entry_id",
+                        "FROM ${rowsOf("= ?2")} r LEFT JOIN watch_state w ON w.account_id = ?1 " +
+                        "AND w.item_id = r.item_id " +
+                        "WHERE ${seenAmong("r.item_id")} GROUP BY r.entry_id",
                     profile,
                     playlist,
                 ) {
@@ -380,9 +404,9 @@ internal object PlaylistRows {
     ): List<PlaylistPlayOrderItem> {
         val rows =
             db.rows(
-                "SELECT r.entry_id, r.item_id, i.kind, r.edition_id, r.runtime_ms FROM $ROW r " +
+                "SELECT r.entry_id, r.item_id, i.kind, r.edition_id, r.runtime_ms FROM ${rowsOf("= ?2")} r " +
                     "JOIN item i ON i.id = r.item_id " +
-                    "WHERE r.playlist_id = ?2 AND ${seen("r.item_id")} ORDER BY r.seq",
+                    "WHERE ${seenAmong("r.item_id")} ORDER BY r.seq",
                 profile,
                 playlist,
             ) {
