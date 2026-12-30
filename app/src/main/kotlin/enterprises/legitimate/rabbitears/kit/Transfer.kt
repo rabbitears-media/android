@@ -4,6 +4,7 @@ import enterprises.legitimate.rabbitears.api.infrastructure.Serializer
 import enterprises.legitimate.rabbitears.api.models.Error
 import java.io.File
 import java.io.FileOutputStream
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -39,66 +40,82 @@ class HttpTransfer(private val http: () -> OkHttpClient) : Transfer {
         progress: (Long, String?) -> Unit,
     ) =
         withContext(Dispatchers.IO) {
-            into.parentFile?.mkdirs()
-            val part = File(into.path + ".part")
-            if (etag == null) part.delete()
-            val have = if (part.exists()) part.length() else 0L
-            val request =
-                Request.Builder()
-                    .url(url)
-                    // The client's disk cache is sized for artwork, not media.
-                    .cacheControl(CacheControl.Builder().noStore().build())
-                    .apply {
-                        if (have > 0 && etag != null) {
-                            header("Range", "bytes=$have-")
-                            header("If-Range", etag)
-                        }
-                    }
-                    .build()
-            http().newCall(request).execute().use { response ->
-                if (response.code != 200 && response.code != 206) {
-                    val body = response.body.string()
-                    val error = runCatching {
-                        Serializer.kotlinxSerializationJson.decodeFromString(
-                            Error.serializer(),
-                            body,
-                        )
-                    }
-                        .getOrNull()
-                    throw ApiError(
-                        response.code,
-                        error?.code?.value ?: "internal",
-                        error?.message ?: "The server answered ${response.code}.",
-                    )
-                }
-                val tag = response.header("ETag")
-                val append = response.code == 206
-                var received = if (append) have else 0L
-                progress(received, tag)
-                var reported = received
-                FileOutputStream(part, append).use { out ->
-                    val source = response.body.byteStream()
-                    val buffer = ByteArray(BUFFER)
-                    while (true) {
-                        ensureActive()
-                        val n = source.read(buffer)
-                        if (n < 0) break
-                        out.write(buffer, 0, n)
-                        received += n
-                        if (received - reported >= REPORT_BYTES) {
-                            progress(received, tag)
-                            reported = received
-                        }
-                    }
-                }
-                progress(received, tag)
-                into.delete()
-                if (!part.renameTo(into)) throw java.io.IOException("Couldn't keep ${into.name}")
+            try {
+                copy(url, into, etag, progress)
+            } catch (e: ApiError) {
+                // A partial file as long as the file asks for bytes past its end: it starts over.
+                if (e.status != RANGE_NOT_SATISFIABLE || etag == null) throw e
+                copy(url, into, null, progress)
             }
         }
 
+    private fun CoroutineScope.copy(
+        url: String,
+        into: File,
+        etag: String?,
+        progress: (Long, String?) -> Unit,
+    ) {
+        into.parentFile?.mkdirs()
+        val part = File(into.path + ".part")
+        if (etag == null) part.delete()
+        val have = if (part.exists()) part.length() else 0L
+        val request =
+            Request.Builder()
+                .url(url)
+                // The client's disk cache is sized for artwork, not media.
+                .cacheControl(CacheControl.Builder().noStore().build())
+                .apply {
+                    if (have > 0 && etag != null) {
+                        header("Range", "bytes=$have-")
+                        header("If-Range", etag)
+                    }
+                }
+                .build()
+        http().newCall(request).execute().use { response ->
+            if (response.code != 200 && response.code != 206) {
+                val body = response.body.string()
+                val error = runCatching {
+                    Serializer.kotlinxSerializationJson.decodeFromString(
+                        Error.serializer(),
+                        body,
+                    )
+                }
+                    .getOrNull()
+                throw ApiError(
+                    response.code,
+                    error?.code?.value ?: "internal",
+                    error?.message ?: "The server answered ${response.code}.",
+                )
+            }
+            val tag = response.header("ETag")
+            val append = response.code == 206
+            var received = if (append) have else 0L
+            progress(received, tag)
+            var reported = received
+            FileOutputStream(part, append).buffered(BUFFER).use { out ->
+                val source = response.body.byteStream()
+                val buffer = ByteArray(BUFFER)
+                while (true) {
+                    ensureActive()
+                    val n = source.read(buffer)
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                    received += n
+                    if (received - reported >= REPORT_BYTES) {
+                        progress(received, tag)
+                        reported = received
+                    }
+                }
+            }
+            progress(received, tag)
+            into.delete()
+            if (!part.renameTo(into)) throw java.io.IOException("Couldn't keep ${into.name}")
+        }
+    }
+
     companion object {
         private const val BUFFER = 64 * 1024
+        private const val RANGE_NOT_SATISFIABLE = 416
         /** Progress is told at most every this many bytes, since each telling is a disk write. */
         private const val REPORT_BYTES = 1024L * 1024
     }
