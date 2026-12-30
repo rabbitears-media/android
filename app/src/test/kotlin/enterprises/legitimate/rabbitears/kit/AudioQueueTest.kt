@@ -42,6 +42,22 @@ class AudioQueueTest {
     }
 
     @Test
+    fun upNextIsEmptyAtTheLastSongAndWhenTheIndexIsPastTheEnd() {
+        val q = AudioQueue.of(songs, start = 4, source = "x")
+        assertTrue(q.upNext.isEmpty())
+        assertTrue(q.copy(index = 9).upNext.isEmpty())
+        assertTrue(AudioQueue().upNext.isEmpty())
+    }
+
+    @Test
+    fun upNextReadsTheQueueInPlaceInsteadOfCopyingIt() {
+        val entries = songs.mapIndexed { i, s -> AudioQueue.Entry(i, s, i) }.toMutableList()
+        val upNext = AudioQueue(entries, index = 1).upNext
+        entries[3] = entries[3].copy(id = 99)
+        assertEquals(99, upNext[1].id)
+    }
+
+    @Test
     fun aShuffledStartPlaysAnySongFirst() {
         val queues =
             (1..60).map { AudioQueue.of(songs, source = "x", shuffled = true, random = Random(it)) }

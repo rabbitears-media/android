@@ -43,7 +43,7 @@ data class AudioQueue(
         get() = entries.getOrNull(index)
 
     val upNext: List<Entry>
-        get() = entries.drop(index + 1)
+        get() = entries.subList(minOf(index + 1, entries.size), entries.size)
 
     /**
      * Shuffling reorders only Up next; turning it off puts every song back in its unshuffled place
