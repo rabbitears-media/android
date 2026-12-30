@@ -7,10 +7,8 @@ import androidx.sqlite.SQLiteConnection
 import enterprises.legitimate.rabbitears.api.models.ActiveOccasion
 import enterprises.legitimate.rabbitears.api.models.Item
 import enterprises.legitimate.rabbitears.api.models.OccasionWash
-import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
-import java.util.Arrays
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -108,7 +106,6 @@ class OccasionsModel(
             replica.read { db ->
                 shelves(
                     active(day, profileId, db, holding = itemId),
-                    day,
                     profileId,
                     db,
                     excluding = itemId,
@@ -144,34 +141,23 @@ class OccasionsModel(
                 "ON ok.keyword_id = ik.keyword_id WHERE ok.occasion_id = $occasion))"
 
         /**
-         * A row of each occasion's titles the profile browses, in the order given; one left with no
-         * title but [excluding] is left out. A row's titles, and which of them it holds, are
-         * shuffled by [day], so they stay put through a day and turn over with the next.
+         * A row of each occasion's first titles the profile browses but [excluding], by title, in
+         * the order given; one left with no title is left out.
          */
         internal fun shelves(
             active: List<ActiveOccasion>,
-            day: LocalDate,
             profile: String,
             db: SQLiteConnection,
             excluding: String? = null,
         ): List<OccasionShelf> =
             active
                 .map { occasion ->
-                    val browsed =
-                        db.rows(
-                            "SELECT m.id FROM (${memberIds("?1")}) m WHERE m.id $BROWSED_BY",
-                            ReplicaRows.id(occasion.id),
-                            ReplicaRows.id(profile),
-                        ) {
-                            Uid.text(it.getBlob(0))
-                        }
-                    val ids =
-                        browsed
-                            .filter { it != excluding }
-                            .map { hash("$day ${occasion.id} $it") to it }
-                            .sortedWith { a, b -> Arrays.compareUnsigned(a.first, b.first) }
-                            .map { it.second }
-                    OccasionShelf(occasion, ReplicaRows.items(db, ids.take(SHELF), profile))
+                    OccasionShelf(
+                        occasion,
+                        members(occasion.id, profile, db, limit = SHELF + 1, offset = 0)
+                            .filter { it.id != excluding }
+                            .take(SHELF),
+                    )
                 }
                 .filter { it.items.isNotEmpty() }
 
@@ -194,8 +180,8 @@ class OccasionsModel(
 
         /**
          * listActiveOccasions: the occasions in season on [day] holding a title the profile
-         * browses, [holding] among them when given, nearest their anchor first, then by name, each
-         * titled by a random phrase.
+         * browses, [holding] among them when given, nearest their anchor first, then by name, with
+         * no headline: a details page titles each row by the occasion's name.
          */
         internal fun active(
             day: LocalDate,
@@ -208,11 +194,6 @@ class OccasionsModel(
                 .forEach { (key, text) ->
                     calendarDay(text)?.let { holidays.getOrPut(key) { mutableListOf() } += it }
                 }
-            val phrases = mutableMapOf<String, MutableList<String>>()
-            db.rows("SELECT occasion_id, phrase FROM occasion_phrase") {
-                    Uid.text(it.getBlob(0)) to it.getText(1)
-                }
-                .forEach { (id, phrase) -> phrases.getOrPut(id) { mutableListOf() } += phrase }
             val found = mutableListOf<Pair<ActiveOccasion, Long>>()
             for (row in db.rows("SELECT * FROM occasion ORDER BY name, id") { it.row() }) {
                 val id = Uid.text(row["id"] as ByteArray)
@@ -257,7 +238,6 @@ class OccasionsModel(
                         anchorDate = window.anchor,
                         firstDate = window.first,
                         lastDate = window.last,
-                        headline = phrases[id]?.random(),
                         colors = colors,
                     ) to window.distance
             }
@@ -303,8 +283,5 @@ class OccasionsModel(
             if (parts.size != 3) return null
             return runCatching { LocalDate.of(parts[0], parts[1], parts[2]) }.getOrNull()
         }
-
-        private fun hash(text: String): ByteArray =
-            MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
     }
 }

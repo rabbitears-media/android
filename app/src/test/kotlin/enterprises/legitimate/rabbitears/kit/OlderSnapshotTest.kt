@@ -235,9 +235,7 @@ class OlderSnapshotTest {
                 val active = OccasionsModel.active(day, uid(ADA), db)
                 listOf(
                     HomeRows.read(db, uid(ADA)),
-                    OccasionsModel.shelves(active, day, uid(ADA), db).map {
-                        it.occasion to it.items
-                    },
+                    OccasionsModel.shelves(active, uid(ADA), db).map { it.occasion to it.items },
                 )
             }
         }

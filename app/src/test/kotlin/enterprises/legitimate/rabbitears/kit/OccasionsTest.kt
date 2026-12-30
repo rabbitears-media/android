@@ -8,7 +8,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -43,7 +42,6 @@ class OccasionsTest {
             before = 30,
             after = 5,
             members = (101..126).map(::idBytes),
-            phrases = listOf("Ho, Ho, Ho!"),
             colors = listOf("#C8102E", "#00843D", "#FFD100"),
         )
         db.execute(
@@ -87,12 +85,7 @@ class OccasionsTest {
 
     /** The occasions in season today with a row of each one's titles, as a details page reads. */
     private suspend fun shelves(replica: Replica, profile: Int = 1) = replica.read { db ->
-        OccasionsModel.shelves(
-            OccasionsModel.active(today, uid(profile), db),
-            today,
-            uid(profile),
-            db,
-        )
+        OccasionsModel.shelves(OccasionsModel.active(today, uid(profile), db), uid(profile), db)
     }
 
     @Test
@@ -104,9 +97,14 @@ class OccasionsTest {
             shelves.map { it.occasion.name },
         )
         val christmas = shelves.first()
-        assertEquals(20, christmas.items.size)
+        assertEquals(
+            "the first 20 by title, the keyworded one first",
+            listOf(127).map(::uid) + (125 downTo 107).map(::uid),
+            christmas.items.map { it.id },
+        )
         assertFalse("removed by hand", christmas.items.any { it.id == uid(126) })
-        assertEquals("Ho, Ho, Ho!", christmas.title)
+        assertNull("a details row is titled by its name", christmas.occasion.headline)
+        assertEquals("Christmas", christmas.title)
         assertEquals(listOf("#C8102E", "#00843D", "#FFD100"), christmas.occasion.colors)
         assertEquals(
             listOf("2026-12-25", "2026-11-25", "2026-12-30").map(LocalDate::parse),
@@ -117,7 +115,7 @@ class OccasionsTest {
             ),
         )
         val newYear = shelves[1]
-        assertEquals("no phrase", "New Year", newYear.title)
+        assertEquals("New Year", newYear.title)
         assertNull(newYear.occasion.colors)
         assertEquals(
             listOf("2027-01-01", "2026-12-22").map(LocalDate::parse),
@@ -138,41 +136,16 @@ class OccasionsTest {
     }
 
     @Test
-    fun aRowHoldsItsOrderThroughADayAndTurnsOverWithTheNext() = runBlocking {
+    fun aRowIsInTitleOrderWhateverTheDay() = runBlocking {
         val replica = seasons()
         suspend fun row(day: LocalDate): List<String> {
             today = day
-            return shelves(replica).firstOrNull()?.items.orEmpty().map { it.id }
+            return shelves(replica).first().items.map { it.id }
         }
         val morning = row(LocalDate.of(2026, 12, 24))
         assertEquals(20, morning.size)
-        assertEquals(morning, row(LocalDate.of(2026, 12, 24)))
-        assertNotEquals(morning, row(LocalDate.of(2026, 12, 25)))
-        val seen = (1..7).flatMap { row(LocalDate.of(2026, 12, it)) }.toSet()
-        assertEquals(
-            "each member has its days, the keyworded one too, not only the first by title",
-            26,
-            seen.size,
-        )
-    }
-
-    @Test
-    fun twoOccasionsOnADayOrderTheSameTitlesTheirOwnWays() = runBlocking {
-        val replica = seasons {
-            it.occasion(
-                idBytes(5),
-                "Christmas Eve",
-                month = 12,
-                day = 24,
-                before = 0,
-                after = 0,
-                members = (101..127).map(::idBytes),
-            )
-        }
-        val rows =
-            shelves(replica).associate { it.occasion.name to it.items.map { item -> item.id } }
-        assertEquals(20, rows["Christmas Eve"]?.size)
-        assertNotEquals(rows["Christmas"], rows["Christmas Eve"])
+        assertEquals(morning, row(LocalDate.of(2026, 12, 25)))
+        assertEquals(morning, row(LocalDate.of(2026, 12, 1)))
     }
 
     @Test
@@ -276,6 +249,13 @@ class OccasionsTest {
         replica.seed { it.execute("DROP TABLE occasion_exclusion") }
         assertNull(model.members(Uid.text(CHRISTMAS)))
         assertNotNull(model.error)
+    }
+
+    @Test
+    fun aDetailsRowLeavesOutTheTitleItIsOnAndStillHoldsTwenty() = runBlocking {
+        val row = model(seasons()).containing(uid(125)).first()
+        assertEquals("Christmas", row.occasion.name)
+        assertEquals(listOf(127).map(::uid) + (124 downTo 106).map(::uid), row.items.map { it.id })
     }
 
     @Test
