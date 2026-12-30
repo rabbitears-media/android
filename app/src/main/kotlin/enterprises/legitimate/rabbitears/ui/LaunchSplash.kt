@@ -224,9 +224,6 @@ internal fun LaunchMark(spinning: Boolean, done: Boolean, diameter: Dp = 16.dp) 
     val spin by
         animateFloatAsState(if (spinning) 1f else 0f, tween(LaunchPace.SLIDE), label = "spin")
     val tick by animateFloatAsState(if (done) 1f else 0f, tween(LaunchPace.SLIDE), label = "tick")
-    val turn by
-        rememberInfiniteTransition("spinner")
-            .animateFloat(0f, 360f, infiniteRepeatable(tween(800, easing = LinearEasing)), "turn")
     Box(Modifier.size(diameter)) {
         Icon(
             painterResource(R.drawable.ic_lucide_circle),
@@ -234,7 +231,17 @@ internal fun LaunchMark(spinning: Boolean, done: Boolean, diameter: Dp = 16.dp) 
             Modifier.fillMaxSize(),
             Palette.tonal,
         )
-        if (spin > 0f)
+        if (spin > 0f) {
+            // Only while it shows, as the transition runs a frame at a time for as long as it
+            // lives.
+            val turn by
+                rememberInfiniteTransition("spinner")
+                    .animateFloat(
+                        0f,
+                        360f,
+                        infiniteRepeatable(tween(800, easing = LinearEasing)),
+                        "turn",
+                    )
             Icon(
                 painterResource(R.drawable.ic_lucide_loader_circle),
                 null,
@@ -244,6 +251,7 @@ internal fun LaunchMark(spinning: Boolean, done: Boolean, diameter: Dp = 16.dp) 
                 },
                 Palette.accent,
             )
+        }
         if (tick > 0f) {
             Icon(
                 painterResource(R.drawable.ic_lucide_circle_filled),
