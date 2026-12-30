@@ -51,11 +51,27 @@ class KeystoreCredentialStore(context: Context) : CredentialStore {
         get() = prefs.getString("serverPublicUrl", null)
         set(value) = prefs.edit { putString("serverPublicUrl", value) }
 
+    // Opened once per process: each open loads the Keystore key and decrypts.
+    private var tokenRead = false
+    private var cachedToken: String? = null
+
     override var token: String?
-        get() = prefs.getString("token", null)?.let { runCatching { open(it) }.getOrNull() }
+        @Synchronized
+        get() {
+            if (!tokenRead) {
+                cachedToken =
+                    prefs.getString("token", null)?.let { runCatching { open(it) }.getOrNull() }
+                tokenRead = true
+            }
+            return cachedToken
+        }
         // A Keystore that cannot seal keeps no token, which a sign-in reads back to refuse.
-        set(value) = prefs.edit {
-            putString("token", value?.let { runCatching { seal(it) }.getOrNull() })
+        @Synchronized
+        set(value) {
+            val sealed = value?.let { runCatching { seal(it) }.getOrNull() }
+            prefs.edit { putString("token", sealed) }
+            cachedToken = value.takeIf { sealed != null }
+            tokenRead = true
         }
 
     override var dataSchema: Int?
@@ -93,7 +109,12 @@ class KeystoreCredentialStore(context: Context) : CredentialStore {
 
     override fun forgetPlainHttp(server: String) = prefs.edit { remove("plainHttp:$server") }
 
-    override fun clear() = prefs.edit { clear() }
+    @Synchronized
+    override fun clear() {
+        prefs.edit { clear() }
+        cachedToken = null
+        tokenRead = true
+    }
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
