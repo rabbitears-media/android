@@ -76,6 +76,23 @@ class ContainerFavoritesTest {
     }
 
     @Test
+    fun aStarredCollectionOfTitlesAKidCannotSeeIsNotTheKids() = runBlocking {
+        synced.replica.seed { db ->
+            db.account(3, "Kit", kind = "kid", movies = "PG")
+            db.item(13, "movie", "Gore", rating = "R")
+            db.item(14, "movie", "Gore II", rating = "R")
+            db.collection(7, "Gore saga")
+            for (movie in listOf(13, 14)) db.collect(movie, 7)
+            for (collection in listOf(6, 7)) db.execute(
+                "INSERT INTO favorite_collection VALUES (?, ?, 8000)",
+                idBytes(3),
+                idBytes(collection),
+            )
+        }
+        assertEquals(listOf(uid(6)), loaded(3).of(FavoriteKind.collection))
+    }
+
+    @Test
     fun starringAPlaylistWritesItsOwnTableAndQueuesTheSameCall() = runBlocking {
         val avery = loaded()
         avery.set(uid(61), true, FavoriteKind.playlist)

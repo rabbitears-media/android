@@ -55,7 +55,6 @@ class FavoritesModel(val replica: Replica, val queue: ActionQueue, val profileId
                         ) {
                             Star(Uid.text(it.getBlob(0)), FavoriteKind.playlist, it.getLong(1))
                         }
-                    val seen = CollectionRows.list(db, profileId).map { it.id }.toSet()
                     val collections =
                         db.rows(
                                 "SELECT collection_id, created_at FROM favorite_collection " +
@@ -68,7 +67,9 @@ class FavoritesModel(val replica: Replica, val queue: ActionQueue, val profileId
                                     it.getLong(1),
                                 )
                             }
-                            .filter { it.id in seen }
+                            .filter {
+                                CollectionRows.list(db, profileId, only = it.id).isNotEmpty()
+                            }
                     (items.filterNotNull() + playlists + collections).sortedWith(
                         compareByDescending<Star> { it.at }.thenBy { it.id },
                     )
