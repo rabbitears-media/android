@@ -51,15 +51,7 @@ data class PlaylistRun(
 
     /** Up next as the row at [index]. */
     val upNext: UpNextPlay
-        get() =
-            rows[index].let {
-                UpNextPlay(
-                    it.item?.let(Catalog::title) ?: it.song?.title ?: it.video?.title ?: "",
-                    it.itemId,
-                    this,
-                    it.editionId,
-                )
-            }
+        get() = rows[index].let { UpNextPlay(it.title, it.itemId, this, it.editionId) }
 
     companion object {
         /**
@@ -91,7 +83,7 @@ fun Catalog.entryStart(
 ): IndexedValue<Start>? {
     val own = rows.withIndex().filter { it.value.entryId == entry.id }
     if (own.isEmpty()) return null
-    val title = (entry.itemId?.let(::item) ?: entry.item)?.takeIf { entry.kind in TITLES }
+    val title = (entry.itemId?.let(::item) ?: entry.item)?.takeIf { entry.kind in TITLE_ENTRIES }
     val start = title?.let(::start)
     val at = own.firstOrNull { it.value.itemId == start?.itemId }
     if (start != null && at != null) return IndexedValue(at.index, start)
@@ -115,7 +107,8 @@ fun Catalog.collectionFrom(
     return PlaylistRun(null, rows, index, collectionId = id, name = name) to start
 }
 
-private val TITLES =
+/** The kinds of playlist entry that are one title in the catalog. */
+internal val TITLE_ENTRIES =
     setOf(
         PlaylistEntryKind.movie,
         PlaylistEntryKind.show,

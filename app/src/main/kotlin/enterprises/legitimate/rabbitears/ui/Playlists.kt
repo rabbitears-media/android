@@ -74,6 +74,7 @@ import enterprises.legitimate.rabbitears.kit.ProfileColors
 import enterprises.legitimate.rabbitears.kit.SmartDraft
 import enterprises.legitimate.rabbitears.kit.StatusMark
 import enterprises.legitimate.rabbitears.kit.Subject
+import enterprises.legitimate.rabbitears.kit.TITLE_ENTRIES
 import enterprises.legitimate.rabbitears.kit.artId
 import enterprises.legitimate.rabbitears.kit.artUrl
 import enterprises.legitimate.rabbitears.kit.caption
@@ -721,14 +722,6 @@ private suspend fun playEntry(nav: Navigator, playlist: Playlist, entry: Playlis
         editionId = start.editionId ?: rows[index].editionId,
     )
 }
-
-private val TITLE_ENTRIES =
-    setOf(
-        PlaylistEntryKind.movie,
-        PlaylistEntryKind.show,
-        PlaylistEntryKind.season,
-        PlaylistEntryKind.episode,
-    )
 
 @Composable
 private fun EntryRow(
