@@ -217,7 +217,7 @@ class OccasionsTest {
     }
 
     @Test
-    fun theOccasionScreenReadsEveryMemberTheProfileBrowsesByTitle() = runBlocking {
+    fun theOccasionScreenReadsTheMembersTheProfileBrowsesByTitleAPageAtATime() = runBlocking {
         val replica = seasons { db ->
             for (id in 1000..1200) db.item(id, "movie", "Gift $id", rating = "R")
             for (id in 1000..1200) db.execute(
@@ -226,25 +226,32 @@ class OccasionsTest {
                 idBytes(id),
             )
         }
-        val all = model(replica).members(Uid.text(CHRISTMAS))!!
-        assertEquals(227, all.size)
+        val first = model(replica).members(Uid.text(CHRISTMAS))!!
+        assertEquals(200, first.items.size)
+        assertTrue(first.more)
         assertEquals(
             "by title, the keyworded one too",
             listOf(127, 125, 124).map(::uid),
-            all.take(3).map { it.id },
+            first.items.take(3).map { it.id },
         )
+        val last = model(replica).members(Uid.text(CHRISTMAS), offset = 200)!!
+        assertEquals(27, last.items.size)
+        assertFalse(last.more)
         assertEquals(
-            "not the R-rated gifts",
-            26,
-            model(replica, profile = 3).members(Uid.text(CHRISTMAS))?.size,
+            "no title twice, none missed",
+            227,
+            (first.items + last.items).map { it.id }.toSet().size,
         )
+        val kit = model(replica, profile = 3).members(Uid.text(CHRISTMAS))!!
+        assertEquals("not the R-rated gifts", 26, kit.items.size)
+        assertFalse(kit.more)
     }
 
     @Test
     fun theOccasionScreenSaysWhyItsMembersCouldNotBeRead() = runBlocking {
         val replica = seasons()
         val model = model(replica)
-        assertEquals(26, model.members(Uid.text(CHRISTMAS))?.size)
+        assertEquals(26, model.members(Uid.text(CHRISTMAS))?.items?.size)
         assertNull(model.error)
         replica.seed { it.execute("DROP TABLE occasion_exclusion") }
         assertNull(model.members(Uid.text(CHRISTMAS)))

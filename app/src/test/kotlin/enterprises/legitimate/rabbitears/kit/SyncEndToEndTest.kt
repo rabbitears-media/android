@@ -602,11 +602,11 @@ class SyncEndToEndTest {
                         }
                         .let { it.items to it.nextOffset }
                 }
-                assertEquals(
-                    occasion.name,
-                    members.map { it.id },
-                    model.members(occasion.id)?.map { it.id },
-                )
+                val held = pages { offset ->
+                    val page = model.members(occasion.id, offset ?: 0)!!
+                    page.items to (offset ?: 0).plus(page.items.size).takeIf { page.more }
+                }
+                assertEquals(occasion.name, members.map { it.id }, held.map { it.id })
             }
             app.signOut()
         } finally {

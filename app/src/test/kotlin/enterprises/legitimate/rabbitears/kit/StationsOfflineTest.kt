@@ -174,7 +174,7 @@ class StationsOfflineTest {
             OccasionsModel(app.sync!!.replica, app.activeProfile!!.id) {
                 LocalDate.of(2026, 12, 24)
             }
-        assertEquals(listOf(uid(20)), model.members(uid(1))?.map { it.id })
+        assertEquals(listOf(uid(20)), model.members(uid(1))?.items?.map { it.id })
         assertTrue("nothing is asked of the server", server.calls.none { "occasions" in it.route })
     }
 

@@ -88,12 +88,17 @@ class OccasionsModel(
     var error by mutableStateOf<String?>(null)
         private set
 
+    /** A page of an occasion's titles, [more] saying that the next page holds some. */
+    data class Page(val items: List<Item>, val more: Boolean)
+
     /**
-     * Every title the profile browses in an occasion, by title, for its own screen; null if
-     * unreadable, with [error] saying why.
+     * The titles the profile browses in an occasion, by title, [Paging.PAGE] from [offset], for its
+     * own screen; null if unreadable, with [error] saying why.
      */
-    suspend fun members(occasionId: String): List<Item>? = runCatching {
-        replica.read { members(occasionId, profileId, it, limit = -1, offset = 0) }
+    suspend fun members(occasionId: String, offset: Int = 0): Page? = runCatching {
+        replica
+            .read { members(occasionId, profileId, it, limit = Paging.PAGE + 1, offset = offset) }
+            .let { Page(it.take(Paging.PAGE), it.size > Paging.PAGE) }
     }
         .onSuccess { error = null }
         .onFailure { error = AppError.from(it, AppError.SignedOut).message }

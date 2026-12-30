@@ -1,6 +1,7 @@
 package enterprises.legitimate.rabbitears.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
@@ -8,7 +9,12 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -16,6 +22,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import enterprises.legitimate.rabbitears.api.models.ActiveOccasion
+import enterprises.legitimate.rabbitears.kit.OccasionsModel
 import enterprises.legitimate.rabbitears.kit.Wash
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.launch
@@ -29,6 +36,10 @@ fun OccasionScreen(occasion: ActiveOccasion) {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     val loaded = rememberLoaded(occasion.id) { nav.occasions.members(occasion.id) }
+    val first = loaded.value
+    var later by remember(first) { mutableStateOf<OccasionsModel.Page?>(null) }
+    val shown = first?.items.orEmpty() + later?.items.orEmpty()
+    val more = (later ?: first)?.more == true
     val wide = LocalWidth.current.wide
     val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
     Refreshable({ loaded.reload() }) {
@@ -37,11 +48,30 @@ fun OccasionScreen(occasion: ActiveOccasion) {
             item(span = full) {
                 Text(occasion.name, style = MaterialTheme.typography.headlineMedium)
             }
-            if (loaded.value?.isEmpty() == true)
+            if (first?.items?.isEmpty() == true)
                 item(span = full) { Text("Nothing in this occasion yet.", color = Palette.dim) }
-            items(loaded.value.orEmpty(), key = { it.id }) { TitleTile(it) }
+            items(shown, key = { it.id }) { TitleTile(it) }
+            if (more)
+                item(span = full) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Pill(
+                            "Show more",
+                            {
+                                scope.launch {
+                                    nav.occasions.members(occasion.id, shown.size)?.let {
+                                        later =
+                                            OccasionsModel.Page(
+                                                later?.items.orEmpty() + it.items,
+                                                it.more,
+                                            )
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
             nav.occasions.error
-                ?.takeIf { loaded.value == null }
+                ?.takeIf { first == null || more }
                 ?.let { item(span = full) { ErrorNote(it) { scope.launch { loaded.reload() } } } }
             item(span = full) { Box(Modifier.height(16.dp)) }
         }
