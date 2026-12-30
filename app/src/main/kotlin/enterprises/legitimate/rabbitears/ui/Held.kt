@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -15,6 +17,7 @@ import enterprises.legitimate.rabbitears.api.models.Item
 import enterprises.legitimate.rabbitears.api.models.MusicAlbum
 import enterprises.legitimate.rabbitears.api.models.MusicSong
 import enterprises.legitimate.rabbitears.api.models.YouTubeVideo
+import enterprises.legitimate.rabbitears.kit.Catalog
 import enterprises.legitimate.rabbitears.kit.GoTo
 import enterprises.legitimate.rabbitears.kit.MenuId
 import enterprises.legitimate.rabbitears.kit.Selection
@@ -60,11 +63,22 @@ sealed interface Held {
     class Artist(override val id: String, val name: String) : Held
 }
 
+/**
+ * [read] of the catalog as it now is, read once for this title: only a tile whose own answer
+ * changes recomposes when the catalog does.
+ */
+@Composable
+private fun <T> Held.Title.inCatalog(read: (Catalog) -> T): T {
+    val model = LocalNav.current.catalog
+    val latest by rememberUpdatedState(read)
+    return remember(model) { derivedStateOf { latest(model.catalog) } }.value
+}
+
 /** The watch step its tile or row marks; null for what is not watched. */
 @Composable
 fun Held.step(): WatchStep? =
     when (this) {
-        is Held.Title -> LocalNav.current.catalog.catalog.let { it.step(it.item(id) ?: item) }
+        is Held.Title -> inCatalog { it.step(it.item(id) ?: item) }
         is Held.Video -> video.step()
         is Held.Song,
         is Held.Album,
@@ -75,8 +89,7 @@ fun Held.step(): WatchStep? =
 @Composable
 fun Held.progress(): Double? =
     when (this) {
-        is Held.Title ->
-            LocalNav.current.catalog.catalog.let { it.resumeProgress(it.item(id) ?: item) }
+        is Held.Title -> inCatalog { it.resumeProgress(it.item(id) ?: item) }
         is Held.Video -> video.resumeProgress()
         is Held.Song,
         is Held.Album,
@@ -98,8 +111,7 @@ fun Held.play(): (() -> Unit)? {
     val alone = LocalPlaysAlone.current
     return when (this) {
         is Held.Title ->
-            nav.catalog.catalog
-                .let { it.start(it.item(id) ?: item) }
+            inCatalog { it.start(it.item(id) ?: item) }
                 ?.takeIf { nav.canPlay(it.itemId) }
                 ?.let {
                     { nav.play(it.itemId, it.positionMs, editionId = it.editionId, alone = alone) }
@@ -136,12 +148,14 @@ fun Hold(
     content: @Composable (gesture: Modifier) -> Unit,
 ) {
     var shown by remember { mutableStateOf(false) }
+    // The menu is built from the first long press on, then kept: its dialogs outlive its closing.
+    var engaged by remember { mutableStateOf(false) }
     val close = { shown = false }
     val tv = LocalTv.current
     val opener = rememberTvOpener()
     var focused by remember { mutableStateOf(false) }
     val opens = opener?.opening(open) ?: open
-    val plays = (playKey ?: held.play())?.let { opener?.opening(it) ?: it }
+    val plays = if (tv) (playKey ?: held.play())?.let { opener?.opening(it) ?: it } else null
     val gesture =
         if (!tv) Modifier
         else
@@ -151,15 +165,27 @@ fun Hold(
                 .tvLift(true, row)
     Box(modifier) {
         LitContent(row && focused) {
-            content(gesture.pick(selection, held.id, { shown = true }, openLabel, opens))
+            content(
+                gesture.pick(
+                    selection,
+                    held.id,
+                    {
+                        shown = true
+                        engaged = true
+                    },
+                    openLabel,
+                    opens,
+                ),
+            )
         }
-        when (held) {
-            is Held.Title -> TitleHold(held, selection, shown, close, details)
-            is Held.Video -> VideoHold(held, selection, shown, close, details)
-            is Held.Song -> SongHold(held, selection, shown, close)
-            is Held.Album -> AlbumHold(held, selection, shown, close)
-            is Held.Artist -> ArtistHold(held, selection, shown, close)
-        }
+        if (engaged)
+            when (held) {
+                is Held.Title -> TitleHold(held, selection, shown, close, details)
+                is Held.Video -> VideoHold(held, selection, shown, close, details)
+                is Held.Song -> SongHold(held, selection, shown, close)
+                is Held.Album -> AlbumHold(held, selection, shown, close)
+                is Held.Artist -> ArtistHold(held, selection, shown, close)
+            }
     }
 }
 

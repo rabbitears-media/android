@@ -99,10 +99,10 @@ fun Home() {
 
     Refreshable(reload) {
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            item { Header("Home") }
-            model.error?.let { item { Text(it, color = Palette.accent) } }
+            item(key = "header") { Header("Home") }
+            model.error?.let { item(key = "error") { Text(it, color = Palette.accent) } }
             if (home.loaded && rows.isEmpty())
-                item {
+                item(key = "empty") {
                     Text(
                         if (nav.app.me?.account?.isAdmin == true)
                             "Nothing here yet. Add a library in the admin console."
@@ -110,7 +110,11 @@ fun Home() {
                         color = Palette.dim,
                     )
                 }
+            // A row's place in the list moves as Home refreshes; its kind keeps its state.
+            val seen = mutableMapOf<HomeRowKind, Int>()
             for (row in rows) {
+                val at = seen.merge(row.kind, 1, Int::plus)
+                val rowKey = "${row.kind}-$at"
                 val entries = row.propertyEntries
                 val items = entries.mapNotNull { it.item }
                 when (row.kind) {
@@ -118,7 +122,7 @@ fun Home() {
                     HomeRowKind.continue_watching -> {
                         val hero = entries.first()
                         val also = entries.drop(1)
-                        item {
+                        item(key = "$rowKey-hero") {
                             if (also.isNotEmpty() && beside)
                                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                                     Box(Modifier.weight(2f)) { EntryHero(c, hero, wide) }
@@ -150,8 +154,8 @@ fun Home() {
                             else EntryHero(c, hero, wide)
                         }
                         if (!beside && also.isNotEmpty())
-                            item {
-                                Strip("Also in progress", also) {
+                            item(key = "$rowKey-also") {
+                                Strip("Also in progress", also, key = { it.id }) {
                                     val pick = it.pick(c, nav)
                                     WideTile(
                                         pick.held,
@@ -166,11 +170,12 @@ fun Home() {
                             }
                     }
                     HomeRowKind.next_up ->
-                        item {
+                        item(key = rowKey) {
                             val scope = rememberCoroutineScope()
                             Strip(
                                 HomeRows.name(HomeRowSetting.Kind.next_up),
                                 entries.filter { it.item != null },
+                                key = { it.id },
                             ) { entry ->
                                 val it = entry.item!!
                                 // A container's tile names its place where the show would be, and
@@ -208,10 +213,11 @@ fun Home() {
                             }
                         }
                     HomeRowKind.on_now ->
-                        item {
+                        item(key = rowKey) {
                             Strip(
                                 HomeRows.name(HomeRowSetting.Kind.on_now),
                                 onNow(entries.mapNotNull { it.station }, nav.stations.stations),
+                                key = { it.id },
                             ) {
                                 StationTile(it, Modifier.width(tileWidth), onNow = true)
                             }
@@ -223,23 +229,26 @@ fun Home() {
                                     OccasionShelf(occasion, items).title,
                                     items,
                                     SeeAll(occasion.name) { nav.open(Route.Occasion(occasion)) },
-                                    poster,
+                                    key = { it.id },
+                                    tile = poster,
                                 )
                             }
                         }
                     HomeRowKind.recently_added ->
-                        item {
+                        item(key = rowKey) {
                             Strip(
                                 HomeRows.name(HomeRowSetting.Kind.recently_added),
                                 items,
+                                key = { it.id },
                                 tile = poster,
                             )
                         }
                     HomeRowKind.new_videos ->
-                        item {
+                        item(key = rowKey) {
                             Strip(
                                 HomeRows.name(HomeRowSetting.Kind.new_videos),
                                 entries.mapNotNull { it.video },
+                                key = { it.id },
                             ) {
                                 WideTile(
                                     Held.Video(it),
@@ -254,7 +263,7 @@ fun Home() {
                         }
                 }
             }
-            item { Box(Modifier.height(8.dp)) }
+            item(key = "end") { Box(Modifier.height(8.dp)) }
         }
     }
 }
@@ -306,6 +315,9 @@ internal fun HomeLoad(nav: Navigator) {
 
 /** How long the changes to what Home holds must stop before it asks for them. */
 private const val MOVED_PAUSE_MS = 1_000L
+
+private val HomeEntry.id: String
+    get() = item?.id ?: video?.id ?: station?.id.orEmpty()
 
 /** What a tile or row of Also in progress shows. */
 private class Pick(

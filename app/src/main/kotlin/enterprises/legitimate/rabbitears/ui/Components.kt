@@ -34,7 +34,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -64,6 +64,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.currentCompositeKeyHash
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -574,12 +575,20 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 /** The way from a strip to the whole list it shows part of; [name] is what it lists. */
 class SeeAll(val name: String, val open: () -> Unit)
 
-/** A titled horizontal strip of tiles, bleeding off the trailing edge. */
+/** [key] of each of [items], or null when two share one: a lazy list refuses repeated keys. */
+internal fun <T> distinctKeys(items: List<T>, key: (T) -> Any): List<Any>? =
+    items.map(key).let { keys -> keys.takeIf { it.toSet().size == it.size } }
+
+/**
+ * A titled horizontal strip of tiles, bleeding off the trailing edge. With [key], a tile keeps its
+ * state as others come and go ahead of it.
+ */
 @Composable
 fun <T> Strip(
     title: String,
     items: List<T>,
     seeAll: SeeAll? = null,
+    key: ((T) -> Any)? = null,
     tile: @Composable (T) -> Unit,
 ) {
     if (items.isEmpty()) return
@@ -605,7 +614,8 @@ fun <T> Strip(
             verticalAlignment =
                 if (tv && seeAll != null) Alignment.CenterVertically else Alignment.Top,
         ) {
-            items(items) { tile(it) }
+            val keys = key?.let { distinctKeys(items, it) }
+            itemsIndexed(items, key = keys?.let { k -> { i, _ -> k[i] } }) { _, it -> tile(it) }
             if (tv && seeAll != null)
                 item {
                     Pill(
@@ -699,12 +709,15 @@ fun TitleTile(
     replace: Boolean = false,
 ) {
     val nav = LocalNav.current
-    val c = nav.catalog.catalog
-    val shown = c.current(item)
+    val model = nav.catalog
+    // Read apart, so a catalog change recomposes only the tiles whose own item or caption moved.
+    val shown by remember(item) { derivedStateOf { model.catalog.current(item) } }
+    val caption by
+        remember(item) { derivedStateOf { model.catalog.let { it.caption(it.current(item)) } } }
     val route = Route.Details(shown.id)
     PosterTile(
         shown,
-        c.caption(shown),
+        caption,
         { if (replace) nav.replace(route) else nav.open(route) },
         modifier,
         selection,
