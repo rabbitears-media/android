@@ -10,6 +10,7 @@ import enterprises.legitimate.rabbitears.api.models.AcceptRequest
 import enterprises.legitimate.rabbitears.api.models.Account
 import enterprises.legitimate.rabbitears.api.models.Device
 import enterprises.legitimate.rabbitears.api.models.DeviceLinkPoll
+import enterprises.legitimate.rabbitears.api.models.Health
 import enterprises.legitimate.rabbitears.api.models.Household
 import enterprises.legitimate.rabbitears.api.models.Me
 import enterprises.legitimate.rabbitears.api.models.ServerKey
@@ -20,6 +21,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -87,9 +89,18 @@ class Unread(val operation: String, cause: Throwable) : Exception(cause.message,
  * profile's id. Past those, a field that does not read takes its documented default, an optional
  * one is left out and a profile is dropped; the answer is reported to the server's Logs. One
  * without even the minimum throws [Unread].
+ *
+ * Health is read the same way, on its version alone: any other field that does not read is left
+ * out, so a required one takes its default and an optional one is absent.
  */
 class Lenient(private val api: Api) {
     fun readMe(): Me = read(raw(api, api.auth.getMeRequestConfig()), Me.serializer(), "getMe", ::me)
+
+    /** Health, with the [Features] it lists, which its model lacks. */
+    fun readHealth(): Pair<Health, Set<String>> {
+        val raw = raw(api, api.system.getHealthRequestConfig())
+        return read(raw, Health.serializer(), "getHealth", ::health) to Features.listed(raw)
+    }
 
     fun readSignIn(signInRequest: SignInRequest): SignInResult =
         read(
@@ -129,7 +140,7 @@ class Lenient(private val api: Api) {
     ): T =
         try {
             json.decodeFromJsonElement(serializer, raw)
-        } catch (e: RuntimeException) {
+        } catch (e: Exception) {
             val read =
                 minimum(raw)
                     ?.let { runCatching { json.decodeFromJsonElement(serializer, it) } }
@@ -164,6 +175,26 @@ class Lenient(private val api: Api) {
                 skipSegments = field("skipSegments", Boolean.serializer()),
             )
         return json.encodeToJsonElement(Me.serializer(), me).jsonObject
+    }
+
+    private fun health(raw: JsonObject): JsonObject? {
+        val version =
+            raw["version"]?.takeIf { decoded(it, String.serializer()) != null } ?: return null
+        var read =
+            JsonObject(
+                mapOf(
+                    "status" to JsonPrimitive("ok"),
+                    "version" to version,
+                    "setupRequired" to JsonPrimitive(false),
+                    "passwordReset" to JsonPrimitive(false),
+                ),
+            )
+        val fields = Health.serializer().descriptor
+        for (key in (0 until fields.elementsCount).map(fields::getElementName)) {
+            val with = JsonObject(read + (key to (raw[key] ?: continue)))
+            if (decoded(with, Health.serializer()) != null) read = with
+        }
+        return read
     }
 
     private fun <T> decoded(element: JsonElement, serializer: KSerializer<T>): T? = runCatching {

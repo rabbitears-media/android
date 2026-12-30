@@ -144,7 +144,7 @@ class ContractFixturesTest(private val set: String) {
         val segments = url.pathSegments
         return when (val operation = entry.string("operationId")) {
             "getHealth" -> { ->
-                health.readHealth()
+                lenient.readHealth()
             }
             "getMe" -> { ->
                 lenient.readMe()

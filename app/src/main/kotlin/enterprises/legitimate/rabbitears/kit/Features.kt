@@ -1,7 +1,5 @@
 package enterprises.legitimate.rabbitears.kit
 
-import enterprises.legitimate.rabbitears.api.infrastructure.Serializer
-import enterprises.legitimate.rabbitears.api.models.Health
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -31,15 +29,4 @@ object Features {
     /** The [gates] every server from [floor] on passes, so dead code. */
     fun dead(gates: Map<String, String>, floor: String): List<String> =
         gates.filterValues { !VersionMismatch.precedes(floor, it) }.keys.toList()
-}
-
-/** Health through the generated client, with the [Features] it lists, which its model lacks. */
-class HealthReader(private val api: Api) {
-    fun readHealth(): Pair<Health, Set<String>> {
-        val health = raw(api, api.system.getHealthRequestConfig())
-        return Serializer.kotlinxSerializationJson.decodeFromJsonElement(
-            Health.serializer(),
-            health,
-        ) to Features.listed(health)
-    }
 }

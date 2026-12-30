@@ -318,7 +318,7 @@ class AppModel(
 
     /** Best effort: a server out of reach keeps the name and zone last stored. */
     private suspend fun refreshName(api: Api) {
-        runCatching { api.call { health.readHealth() } }
+        runCatching { api.call { lenient.readHealth() } }
             .onSuccess { (it, listed) ->
                 nameServer(it.serverName, it.timeZone, it.publicUrl?.toString())
                 serverVersion = it.version
@@ -401,7 +401,7 @@ class AppModel(
         val patient = api.base.newBuilder().callTimeout(HEALTH_PATIENCE_MS, MILLISECONDS).build()
         val version =
             try {
-                Api(api.endpoint, api.token, patient).call { system.getHealth() }.version
+                Api(api.endpoint, api.token, patient).call { lenient.readHealth().first.version }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

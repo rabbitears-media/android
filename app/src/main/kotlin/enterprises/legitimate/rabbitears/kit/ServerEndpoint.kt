@@ -105,7 +105,7 @@ data class ServerEndpoint(val base: String) {
                     .followSslRedirects(false)
                     .build(),
             )
-            .call { system.getHealth() }
+            .call { lenient.readHealth().first }
 
     val encrypted: Boolean
         get() = base.startsWith("https://")

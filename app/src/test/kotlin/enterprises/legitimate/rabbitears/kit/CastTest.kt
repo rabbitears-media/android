@@ -117,6 +117,21 @@ class CastTest {
     }
 
     @Test
+    fun aRequestTakesThePublicAddressFromAHealthWhoseOtherFieldDoesNotRead() = runBlocking {
+        val server = FakeServer()
+        server.on(
+            "GET /health",
+            body =
+                """{"status":"ok","version":"1.0.0","setupRequired":"yes","passwordReset":false,""" +
+                    """"publicUrl":"https://media.example.com"}""",
+        )
+        val api = Api(ServerEndpoint("http://192.168.1.20:8477"), "t1", server.http)
+        val load = Cast.request(api, stream(kind = "hls"), "Heat", null)
+        val custom = json.parseToJsonElement(load.customData).jsonObject
+        assertEquals("https://media.example.com", custom["server"]?.jsonPrimitive?.content)
+    }
+
+    @Test
     fun aLoadPointsAtTheStreamOnTheBaseAndCarriesTheSession() {
         val load = Cast.load("https://media.example.com", stream(kind = "hls"), null, "Heat", null)
         assertEquals("https://media.example.com/api/v2/streams/k7/index", load.contentId)

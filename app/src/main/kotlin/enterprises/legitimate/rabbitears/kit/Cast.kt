@@ -188,7 +188,7 @@ object Cast {
         imageUrl: String? = null,
     ): CastLoad {
         val publicUrl = runCatching {
-            api.call { system.getHealth() }
+            api.call { lenient.readHealth().first }
         }
             .getOrNull()
             ?.publicUrl
