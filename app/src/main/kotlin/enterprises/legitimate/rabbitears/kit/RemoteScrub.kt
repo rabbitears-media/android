@@ -99,6 +99,15 @@ class RemoteScrub(private val backSeconds: Int = 10, private val forwardSeconds:
         return signed(minOf(MAX_STEPS, click.steps + 1) * seconds(click.direction), click.direction)
     }
 
+    /**
+     * Whether what [scanning] and [nextStep] answer can change as time passes from [at]: a key
+     * still held may begin or advance a scan, and the next-step hint lapses.
+     */
+    fun changing(at: Long): Boolean {
+        val held = hold?.let { !it.released && !it.halted } == true
+        return held || nextStep(at) != null
+    }
+
     /** Commits: the position to seek to, or null when not scrubbing. */
     fun confirm(): Long? = target.also { end() }
 

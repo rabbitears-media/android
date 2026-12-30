@@ -3,7 +3,9 @@ package enterprises.legitimate.rabbitears.kit
 import enterprises.legitimate.rabbitears.kit.RemoteScrub.Direction.Back
 import enterprises.legitimate.rabbitears.kit.RemoteScrub.Direction.Forward
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RemoteScrubTest {
@@ -108,6 +110,36 @@ class RemoteScrubTest {
         s.press(Forward, 0, duration - 35_000, duration) // end-5 s
         assertEquals(duration, s.scan(500))
         assertNull(s.scan(750))
+    }
+
+    @Test
+    fun theBadgesChangeWithTimeWhileAKeyIsHeldAndWhileTheNextStepHintLasts() {
+        val s = scrub()
+        assertFalse(s.changing(0))
+        s.press(Forward, 0, 100_000, duration)
+        // Held, so a scan may begin at any moment.
+        assertTrue(s.changing(100))
+        s.release()
+        // One press leaves no hint to expire.
+        assertFalse(s.changing(100))
+
+        s.press(Forward, 1_000, 100_000, duration)
+        s.press(Forward, 1_100, 100_000, duration)
+        s.release()
+        assertTrue(s.changing(1_700))
+        assertFalse(s.changing(1_100 + RemoteScrub.QUICK_GAP_MS + 1))
+    }
+
+    @Test
+    fun nothingChangesWithTimeOnceAScanHaltsOrTheScrubEnds() {
+        val s = scrub()
+        s.press(Back, 0, 15_000, duration)
+        s.scan(500)
+        assertFalse(s.changing(750))
+
+        s.press(Forward, 5_000, 100_000, duration)
+        s.cancel()
+        assertFalse(s.changing(5_100))
     }
 
     @Test
