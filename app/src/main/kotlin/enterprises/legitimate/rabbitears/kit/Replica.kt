@@ -279,11 +279,14 @@ class Replica(val directory: File) {
     suspend fun <T> read(views: Boolean = true, body: (SQLiteConnection) -> T): T =
         withContext(Dispatchers.IO) {
             val (current, db) = lend(views)
-            try {
-                db.transaction("BEGIN") { body(db) }
-            } finally {
-                current.readers.trySend(db)
-            }
+            val read =
+                try {
+                    runCatching { db.transaction("BEGIN") { body(db) } }
+                } finally {
+                    current.readers.trySend(db)
+                }
+            // After the reader is back, which closing the store waits for.
+            read.onFailure { if (isCorrupt(it)) drop(current) }.getOrThrow()
         }
 
     /**
@@ -323,14 +326,23 @@ class Replica(val directory: File) {
      * runs in one `BEGIN IMMEDIATE` transaction, rolled back when it throws. What it reports
      * changed is emitted once committed, and nothing when it throws.
      */
-    suspend fun <T> write(body: (SQLiteConnection) -> Written<T>): T = writing.withLock {
-        withContext(Dispatchers.IO) {
-            val current = current()
-            val db = current.writer
-            show(current, profile)
-            val written = db.transaction { body(db) }
-            emit(written.changed)
-            written.value
+    suspend fun <T> write(body: (SQLiteConnection) -> Written<T>): T {
+        var current: Store? = null
+        try {
+            return writing.withLock {
+                withContext(Dispatchers.IO) {
+                    val store = current().also { current = it }
+                    val db = store.writer
+                    show(store, profile)
+                    val written = db.transaction { body(db) }
+                    emit(written.changed)
+                    written.value
+                }
+            }
+        } catch (e: Exception) {
+            // After the lock is released, which closing the store takes.
+            current?.takeIf { isCorrupt(e) }?.let { drop(it) }
+            throw e
         }
     }
 
@@ -412,6 +424,21 @@ class Replica(val directory: File) {
         return old.name
     }
 
+    /**
+     * Deletes [corrupt] when it is still the current replica and a read or write met damage in it,
+     * leaving the store empty until the next snapshot, and the queue as it was.
+     */
+    private suspend fun drop(corrupt: Store) {
+        val old = synchronized(lock) { corrupt.takeIf { store === it }?.also { store = null } }
+        if (old == null) return
+        close(old)
+        withContext(Dispatchers.IO) {
+            remove { it.startsWith(old.name) }
+            pointer.delete()
+        }
+        emit(Changed.Everything)
+    }
+
     private suspend fun close(old: Store) {
         writing.withLock { old.writer.close() }
         repeat(READERS) { old.readers.receive().close() }
@@ -422,7 +449,7 @@ class Replica(val directory: File) {
         if (!File(directory, name).exists()) throw Failure.Empty
         val opened = store(name)
         try {
-            check(opened.writer)
+            check(opened.writer, thorough = false)
             checkApplied(opened.writer)
         } catch (e: Exception) {
             runCatching { opened.writer.close() }
@@ -660,9 +687,15 @@ class Replica(val directory: File) {
 
         private val driver = BundledSQLiteDriver()
 
-        /** The replica's version, when it is sound and in a schema this build reads. */
-        private fun check(db: SQLiteConnection): Long {
-            val sound = db.rows("PRAGMA main.quick_check") { it.getText(0) }.firstOrNull() == "ok"
+        /**
+         * The replica's version, when it is sound and in a schema this build reads. Only a
+         * [thorough] check reads every page, which grows with the library: a snapshot gets it, an
+         * open replica does not, and one a read finds damaged is dropped.
+         */
+        private fun check(db: SQLiteConnection, thorough: Boolean = true): Long {
+            val sound =
+                !thorough ||
+                    db.rows("PRAGMA main.quick_check") { it.getText(0) }.firstOrNull() == "ok"
             val meta =
                 db.rows(
                         "SELECT schema, version FROM replica_meta WHERE typeof(schema) = 'integer' " +
@@ -699,7 +732,7 @@ class Replica(val directory: File) {
             if (applied.single() > (issued.firstOrNull() ?: 0)) throw Failure.Damaged
         }
 
-        private fun isCorrupt(e: Exception): Boolean =
+        private fun isCorrupt(e: Throwable): Boolean =
             e is Failure.Damaged ||
                 Regex("Error code: (\\d+)")
                     .find(e.message.orEmpty())

@@ -279,8 +279,59 @@ class ReplicaTest {
     }
 
     @Test
-    fun aReplicaWithABrokenPageLeavesTheStoreEmptyAndTheQueueAsItWas() = runBlocking {
-        assertDamagedReplicaOpensEmpty(ReplicaFixture::breakPage)
+    fun aReplicaWithABrokenPageOpensWithoutAFullCheckAndIsDroppedWhenAReadMeetsIt() = runBlocking {
+        fixture.closedWithAKeptValue()
+        ReplicaFixture.breakPage(File(fixture.directory, fixture.current()))
+
+        val reopened = fixture.open()
+
+        assertFalse("opening reads no page it does not need", reopened.isEmpty)
+        val read = runCatching {
+            reopened.read { db -> db.rows("SELECT title FROM item WHERE id = ?", idBytes(1)) {} }
+        }
+        assertTrue("the read meets the broken page", read.isFailure)
+        assertTrue(reopened.isEmpty)
+        assertFalse(fixture.pointer.exists())
+        assertEquals(emptyList<String>(), fixture.strays())
+        assertEquals("the queue is kept", listOf("a"), fixture.kept())
+        assertTrue(runCatching { reopened.read {} }.exceptionOrNull() is Replica.Failure.Empty)
+    }
+
+    @Test
+    fun aWriteThatMeetsABrokenPageDropsTheReplica() = runBlocking {
+        fixture.closedWithAKeptValue()
+        ReplicaFixture.breakPage(File(fixture.directory, fixture.current()))
+        val reopened = fixture.open()
+
+        val write = runCatching {
+            reopened.seed { db ->
+                db.execute("UPDATE item SET title = 'x' WHERE id = ?", idBytes(1))
+            }
+        }
+
+        assertTrue(write.isFailure)
+        assertTrue(reopened.isEmpty)
+        assertEquals("the queue is kept", listOf("a"), fixture.kept())
+    }
+
+    @Test
+    fun anErrorThatIsNotCorruptionKeepsTheReplica() = runBlocking {
+        val replica = fixture.open()
+        replica.adopt(fixture.snapshot(version = 5))
+
+        assertTrue(runCatching { replica.read { it.execute("SELECT * FROM nothing") } }.isFailure)
+        assertTrue(
+            runCatching {
+                    replica.write {
+                        it.execute("INSERT INTO nothing VALUES (1)")
+                        Replica.Written(Unit, Replica.Changed.NONE)
+                    }
+                }
+                .isFailure,
+        )
+
+        assertFalse(replica.isEmpty)
+        assertEquals(listOf("Antenna"), titles(replica))
     }
 
     @Test
