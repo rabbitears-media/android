@@ -50,7 +50,7 @@ enum class SmartType {
 /** The fields each kind's rules may test, as the server's catalog has them. */
 object SmartCatalog {
     /** Read from the list owner's own data. */
-    val PERSONAL = setOf(watched, playCount, favorite)
+    val PERSONAL = setOf(watched, playCount, favorite, lastPlayed, favorited)
 
     private val MOVIES =
         listOf(
@@ -85,7 +85,22 @@ object SmartCatalog {
             favorite,
         )
     private val MUSIC =
-        listOf(title, artist, album, year, genre, duration, explicit, lossless, playCount, favorite)
+        listOf(
+            title,
+            artist,
+            album,
+            year,
+            genre,
+            duration,
+            explicit,
+            lossless,
+            playCount,
+            favorite,
+            added,
+            released,
+            lastPlayed,
+            favorited,
+        )
     private val YOUTUBE =
         listOf(
             title,
@@ -219,7 +234,7 @@ object SmartCatalog {
             released,
             published,
             lastPlayed,
-            favorited -> "days"
+            favorited -> "days ago"
             else -> null
         }
 
@@ -333,10 +348,7 @@ class SmartDraft(kind: LibraryKind, name: String = "", rules: SmartRules? = null
 
     /** The number fields the matches may be sorted by. */
     val orderFields: List<SmartField>
-        get() =
-            (fields + if (kind == LibraryKind.music) DAYS_AGO else emptyList()).filter {
-                SmartCatalog.type(it) == SmartType.Number
-            }
+        get() = fields.filter { SmartCatalog.type(it) == SmartType.Number }
 
     /** The ascending and descending labels for [orderField]. */
     val directions: Pair<String, String>

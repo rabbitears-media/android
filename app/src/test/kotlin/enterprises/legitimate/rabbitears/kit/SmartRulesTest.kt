@@ -86,6 +86,44 @@ class SmartRulesTest {
         val music = SmartCatalog.fields(LibraryKind.music)
         assertTrue(SmartField.album in music && SmartField.lossless in music)
         assertFalse(SmartField.watched in music || SmartField.contentRating in music)
+        assertTrue(
+            listOf(
+                    SmartField.added,
+                    SmartField.released,
+                    SmartField.lastPlayed,
+                    SmartField.favorited,
+                )
+                .all { it in music },
+        )
+    }
+
+    @Test
+    fun theFieldsThatReadTheOwnersOwnDataAreThePersonalOnes() {
+        assertEquals(
+            setOf(
+                SmartField.watched,
+                SmartField.playCount,
+                SmartField.favorite,
+                SmartField.lastPlayed,
+                SmartField.favorited,
+            ),
+            SmartCatalog.PERSONAL,
+        )
+        val draft = SmartDraft(LibraryKind.youtube)
+        draft.setField(0, 0, SmartField.lastPlayed)
+        assertTrue(draft.personal)
+    }
+
+    @Test
+    fun aCancelledSubmitEndsTheCaller() {
+        val draft = SmartDraft(LibraryKind.movies)
+        try {
+            runBlocking {
+                draft.submit<Unit> { throw java.util.concurrent.CancellationException() }
+            }
+            org.junit.Assert.fail("cancellation was swallowed")
+        } catch (_: java.util.concurrent.CancellationException) {}
+        assertNull(draft.error)
     }
 
     @Test
@@ -104,6 +142,7 @@ class SmartRulesTest {
             listOf("Yes", "No"),
             SmartCatalog.operators(SmartField.hdr).map { SmartCatalog.label(it, SmartField.hdr) },
         )
+        assertEquals("days ago", SmartCatalog.unit(SmartField.added))
         assertEquals("min", SmartCatalog.unit(SmartField.runtime))
         assertEquals("s", SmartCatalog.unit(SmartField.duration))
         assertNull(SmartCatalog.unit(SmartField.year))
@@ -239,7 +278,7 @@ class SmartRulesTest {
         )
         val draft = playlists.draft("5", LibraryKind.music, "New to the library")!!
         assertEquals("Added", SmartCatalog.label(SmartField.added))
-        assertEquals("days", SmartCatalog.unit(SmartField.added))
+        assertEquals("days ago", SmartCatalog.unit(SmartField.added))
         assertTrue(draft.validate())
         assertEquals(
             SmartCondition(SmartField.added, SmartOperator.le, number = 30),

@@ -134,7 +134,7 @@ class YouTubePlaylistsTest {
         assertEquals(SmartType.Text, SmartCatalog.type(SmartField.channel))
         assertEquals("Published", SmartCatalog.label(SmartField.published))
         assertEquals(SmartType.Number, SmartCatalog.type(SmartField.published))
-        assertEquals("days", SmartCatalog.unit(SmartField.published))
+        assertEquals("days ago", SmartCatalog.unit(SmartField.published))
         val draft = SmartDraft(LibraryKind.youtube)
         assertTrue(SmartField.published in draft.orderFields)
         draft.sortBy(SmartField.published)
