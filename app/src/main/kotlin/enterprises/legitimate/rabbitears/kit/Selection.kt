@@ -27,7 +27,9 @@ class Selection {
      * Picks exactly [shown]: what was picked of it stays first, in its order, and the rest follow.
      */
     fun selectAll(shown: List<String>) {
-        picked = picked.filter { it in shown } + shown.filter { it !in picked }
+        val shownSet = shown.toHashSet()
+        val pickedSet = picked.toHashSet()
+        picked = picked.filter { it in shownSet } + shown.filter { it !in pickedSet }
     }
 
     /** Picks nothing but stays in selection mode. */
@@ -35,7 +37,10 @@ class Selection {
         picked = emptyList()
     }
 
-    fun allPicked(shown: List<String>) = shown.isNotEmpty() && shown.all { it in picked }
+    fun allPicked(shown: List<String>): Boolean {
+        val pickedSet = picked.toHashSet()
+        return shown.isNotEmpty() && shown.all { it in pickedSet }
+    }
 
     /** Whether a screen of [kind] shows Select: never while selecting, and music only to adults. */
     fun offers(kind: SelectKind?, adult: Boolean) =
