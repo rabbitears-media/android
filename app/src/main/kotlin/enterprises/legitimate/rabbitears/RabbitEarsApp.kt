@@ -1,10 +1,12 @@
 package enterprises.legitimate.rabbitears
 
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -30,6 +32,7 @@ import enterprises.legitimate.rabbitears.ui.BROWSE_PREFS
 import enterprises.legitimate.rabbitears.ui.WidthClass
 import enterprises.legitimate.rabbitears.ui.isTelevision
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
@@ -82,6 +85,26 @@ class RabbitEarsApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The first open of the token loads the Keystore key; later reads find it kept.
+        scope.launch(Dispatchers.IO) { credentials.token }
+        // A process left in the background may be killed at any time.
+        registerActivityLifecycleCallbacks(
+            object : ActivityLifecycleCallbacks {
+                override fun onActivityStopped(activity: Activity) = downloads.store.save()
+
+                override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
+
+                override fun onActivityStarted(activity: Activity) = Unit
+
+                override fun onActivityResumed(activity: Activity) = Unit
+
+                override fun onActivityPaused(activity: Activity) = Unit
+
+                override fun onActivitySaveInstanceState(activity: Activity, out: Bundle) = Unit
+
+                override fun onActivityDestroyed(activity: Activity) = Unit
+            },
+        )
         Api.clientHeaders =
             Api.identity(
                 BuildConfig.VERSION_NAME,

@@ -26,7 +26,7 @@ import enterprises.legitimate.rabbitears.api.models.AccountKind
 import enterprises.legitimate.rabbitears.kit.DownloadScheduler
 import enterprises.legitimate.rabbitears.kit.DownloadStore
 import enterprises.legitimate.rabbitears.kit.Downloads
-import enterprises.legitimate.rabbitears.kit.TitleState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -55,15 +55,10 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             process.downloads.claim(api, active(), kids)
             return Result.success()
         }
-        runCatching { setForeground(getForegroundInfo()) }
         val connectivity = applicationContext.getSystemService(ConnectivityManager::class.java)
+        val store = process.downloads.store
         return coroutineScope {
-            val notifying = launch {
-                while (isActive) {
-                    delay(NOTIFY_MS)
-                    runCatching { setForeground(getForegroundInfo()) }
-                }
-            }
+            var notifying: Job? = null
             val again =
                 process.downloads.run(
                     api,
@@ -71,16 +66,29 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                     kids,
                     unmetered = !connectivity.isActiveNetworkMetered,
                     dataSaver = connectivity.dataSaver,
-                )
-            notifying.cancel()
+                ) {
+                    // The foreground service starts once there is a title to fetch.
+                    var shown = store.notice()
+                    runCatching { setForeground(foregroundInfo(shown)) }
+                    notifying = launch {
+                        while (isActive) {
+                            delay(NOTIFY_MS)
+                            val now = store.notice()
+                            if (now == shown) continue
+                            shown = now
+                            runCatching { setForeground(foregroundInfo(now)) }
+                        }
+                    }
+                }
+            notifying?.cancel()
             if (again) Result.retry() else Result.success()
         }
     }
 
-    override suspend fun getForegroundInfo(): ForegroundInfo {
-        val store = process.downloads.store
-        val current = store.state.titles.values.firstOrNull { it.state == TitleState.Downloading }
-        val waiting = store.state.titles.values.count { it.state in DownloadStore.WAITING }
+    override suspend fun getForegroundInfo() = foregroundInfo(process.downloads.store.notice())
+
+    private fun foregroundInfo(notice: DownloadStore.Notice): ForegroundInfo {
+        val waiting = notice.waiting
         val notification =
             NotificationCompat.Builder(applicationContext, channel(applicationContext))
                 .setSmallIcon(R.drawable.ic_lucide_download)
@@ -95,8 +103,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                 .setOngoing(true)
                 .setSilent(true)
                 .apply {
-                    if (current != null && current.sizeBytes > 0)
-                        setProgress(PROGRESS_MAX, (current.progress * PROGRESS_MAX).toInt(), false)
+                    if (notice.percent != null) setProgress(PROGRESS_MAX, notice.percent, false)
                     else setProgress(0, 0, true)
                 }
                 .build()
@@ -150,13 +157,7 @@ class WorkDownloadScheduler(private val context: Context, private val store: () 
             context,
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
-                    val titles = store().state.titles.values
-                    if (
-                        titles.any {
-                            it.state in DownloadStore.WAITING || it.state == TitleState.Downloading
-                        }
-                    )
-                        schedule(store().device.wifiOnly)
+                    if (store().hasWork) schedule(store().device.wifiOnly)
                 }
             },
             IntentFilter(ConnectivityManager.ACTION_RESTRICT_BACKGROUND_CHANGED),
@@ -173,7 +174,8 @@ class WorkDownloadScheduler(private val context: Context, private val store: () 
         }
         val held = Downloads.waitingFor(wifiOnly, metered = true, dataSaver) != null
         val rule = if (held) WIFI_ONLY else ANY_NETWORK
-        val request = request(rule, if (held) NetworkType.UNMETERED else NetworkType.CONNECTED)
+        val request =
+            request(rule, if (held) NetworkType.UNMETERED else NetworkType.CONNECTED, head = !held)
         val work = WorkManager.getInstance(context)
         val chain = work.getWorkInfosForUniqueWork(WORK)
         chain.addListener(
@@ -187,6 +189,7 @@ class WorkDownloadScheduler(private val context: Context, private val store: () 
                             rule,
                             NetworkType.CONNECTED,
                             workDataOf(DownloadWorker.CLAIM_ONLY to true),
+                            head = true,
                         )
                     work.beginUniqueWork(WORK, policy, claims).then(request).enqueue()
                 }
@@ -195,9 +198,15 @@ class WorkDownloadScheduler(private val context: Context, private val store: () 
         )
     }
 
-    private fun request(rule: String, network: NetworkType, input: Data = Data.EMPTY) =
+    private fun request(
+        rule: String,
+        network: NetworkType,
+        input: Data = Data.EMPTY,
+        head: Boolean,
+    ) =
         OneTimeWorkRequestBuilder<DownloadWorker>()
             .addTag(rule)
+            .apply { if (head) addTag(HEAD) }
             .setInputData(input)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(network).build())
             .build()
@@ -207,9 +216,25 @@ class WorkDownloadScheduler(private val context: Context, private val store: () 
         private const val WIFI_ONLY = "wifi"
         private const val ANY_NETWORK = "any"
 
-        fun policy(chain: List<WorkInfo>, rule: String): ExistingWorkPolicy =
-            if (chain.any { it.state == WorkInfo.State.RUNNING && rule in it.tags })
-                ExistingWorkPolicy.APPEND_OR_REPLACE
-            else ExistingWorkPolicy.REPLACE
+        /**
+         * Marks the run that starts a queued pair, which a transfer held behind its claims is not.
+         */
+        internal const val HEAD = "head"
+
+        /**
+         * A run in progress under [rule] is let finish with one run queued behind it, however many
+         * ask; any other chain is replaced.
+         */
+        fun policy(chain: List<WorkInfo>, rule: String): ExistingWorkPolicy {
+            val here = chain.filter { rule in it.tags }
+            return when {
+                here.none { it.state == WorkInfo.State.RUNNING } -> ExistingWorkPolicy.REPLACE
+                here.any { HEAD in it.tags && it.state.isQueued } -> ExistingWorkPolicy.KEEP
+                else -> ExistingWorkPolicy.APPEND_OR_REPLACE
+            }
+        }
+
+        private val WorkInfo.State.isQueued
+            get() = this == WorkInfo.State.ENQUEUED || this == WorkInfo.State.BLOCKED
     }
 }

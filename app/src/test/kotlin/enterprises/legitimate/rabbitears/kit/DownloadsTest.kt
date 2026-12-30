@@ -47,19 +47,14 @@ class DownloadsTest {
         }
     private var scheduled = 0
     private var whenScheduled: () -> Unit = {}
-    private val downloads =
-        Downloads(
-            store,
-            transfer,
-            object : DownloadScheduler {
-                override fun schedule(wifiOnly: Boolean) {
-                    scheduled++
-                    whenScheduled()
-                }
-            },
-            { snapshot },
-            pollMs = 0,
-        )
+    private val scheduler =
+        object : DownloadScheduler {
+            override fun schedule(wifiOnly: Boolean) {
+                scheduled++
+                whenScheduled()
+            }
+        }
+    private val downloads = Downloads(store, transfer, scheduler, { snapshot }, pollMs = 0)
 
     private val snapshot =
         CapabilitySnapshot(
@@ -511,7 +506,7 @@ class DownloadsTest {
         downloads.run(api, { "1" }, emptySet(), unmetered = true)
         assertEquals(TitleState.Failed, store.title("1")?.state)
         assertEquals("Can’t be kept on this device.", store.title("1")?.error)
-        downloads.retry("1")
+        downloads.retry(listOf("1"))
         assertEquals(TitleState.Pending, store.title("1")?.state)
     }
 
@@ -714,5 +709,64 @@ class DownloadsTest {
         assertEquals(TitleState.OnDevice, store.title("1")?.state)
         assertEquals(3, server.called("GET /profiles/1/downloads/5").size)
         assertEquals(1, fetched.size)
+    }
+
+    @Test
+    fun theForegroundIsAskedForOnceWhenTheFirstTitleIsAboutToBeFetched() = runBlocking {
+        server.on(
+            "POST /profiles/1/downloads/resolve",
+            body = resolution(title("1"), title("2")),
+        )
+        filed(DownloadTarget(collectionId = "9"), "1", "2")
+        server.on(
+            "POST /profiles/1/downloads/batch",
+            body = batch(claimed("1", "5"), claimed("2", "6")),
+        )
+        for ((item, id) in listOf("1" to "5", "2" to "6")) {
+            server.on("GET /profiles/1/downloads/$id", body = download(id, item))
+            server.on("DELETE /profiles/1/downloads/$id", 204)
+        }
+        var told = 0
+        var fetchedWhenTold = -1
+        downloads.run(api, { "1" }, emptySet(), unmetered = false) { told++ }
+        assertEquals("a network that holds transfers back fetches nothing", 0, told)
+
+        downloads.run(api, { "1" }, emptySet(), unmetered = true) {
+            told++
+            fetchedWhenTold = fetched.size
+        }
+        assertEquals(1, told)
+        assertEquals(0, fetchedWhenTold)
+        assertEquals(2, fetched.size)
+
+        downloads.run(api, { "1" }, emptySet(), unmetered = true) { told++ }
+        assertEquals("a run with nothing to fetch asks for nothing", 1, told)
+    }
+
+    @Test
+    fun whatARunChangedIsOnDiskWhenItEnds() = runBlocking {
+        server.on("POST /profiles/1/downloads/resolve", body = resolution(title("1")))
+        filed()
+        server.on("POST /profiles/1/downloads/batch", body = batch(claimed("1", "5")))
+        server.on("GET /profiles/1/downloads/5", body = download("5", "1"))
+        server.on("DELETE /profiles/1/downloads/5", 204)
+        downloads.run(api, { "1" }, emptySet(), unmetered = true)
+        val reread = DownloadStore(store.dir).title("1")!!
+        assertEquals(TitleState.OnDevice, reread.state)
+        assertNull("the claim let go of too", reread.claim)
+    }
+
+    @Test
+    fun tryingAgainAllTheFailedTitlesSchedulesOneRun() = runBlocking {
+        server.on("POST /profiles/1/downloads/resolve", body = resolution(title("1"), title("2")))
+        filed(DownloadTarget(collectionId = "9"), "1", "2")
+        for (id in listOf("1", "2")) store.setTitle(id) {
+            it.copy(state = TitleState.Failed, error = "x")
+        }
+        val before = scheduled
+        downloads.retry(listOf("1", "2"))
+        assertEquals(before + 1, scheduled)
+        assertEquals(TitleState.Pending, store.title("1")?.state)
+        assertEquals(TitleState.Pending, store.title("2")?.state)
     }
 }

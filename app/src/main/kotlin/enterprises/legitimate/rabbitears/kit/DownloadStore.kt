@@ -12,6 +12,8 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -76,10 +78,7 @@ data class StoredTitle(
     val etag: String? = null,
     val subtitles: List<StoredSubtitle> = emptyList(),
     val claim: Claim? = null,
-) {
-    val progress: Double
-        get() = if (sizeBytes <= 0) 0.0 else minOf(1.0, receivedBytes.toDouble() / sizeBytes)
-}
+)
 
 /**
  * One profile's downloads settings on this device; [keep] is keep-after-watched and [qualities] the
@@ -118,46 +117,77 @@ data class DownloadState(
 
 /**
  * This device's downloads under [dir]. A title is stored once and goes, file and all, with the last
- * request covering it. [writer] writes the whole state off the caller's thread, replacing the last
- * whole file, so a crash loses only the latest changes. [free] is the bytes the disk under [dir]
- * can give, which only the system knows: unlimited unless told.
+ * request covering it. The state is read by [loader], so building the store never waits on the
+ * disk; the first reader of [state] waits for it. [writer] writes the whole state off the caller's
+ * thread, replacing the last whole file. A change reaches the file within [debounceMs], sharing one
+ * write with those made meanwhile, unless it is urgent, which writes at once: a process killed in
+ * between loses at most the debounced changes (a title's moves between waiting, downloading and
+ * failed, which the next run redoes, and the release of a claim, which is let go of again), while a
+ * request, a setting, a claim and a title landing on the device are written when they happen.
+ * [free] is the bytes the disk under [dir] can give, which only the system knows: unlimited unless
+ * told.
  */
 class DownloadStore(
     val dir: File,
     private val free: () -> Long = { Long.MAX_VALUE },
     private val writer: Executor = WRITER,
+    loader: Executor = LOADER,
+    private val debounceMs: Long = DEBOUNCE_MS,
 ) {
     private val stateFile = File(dir, "state.json")
     private val dirty = AtomicBoolean()
+    private val loaded = CountDownLatch(1)
 
-    var state by mutableStateOf(read())
+    /** What [loader] read, kept apart for a reader whose snapshot began before it was set. */
+    @Volatile private var first: DownloadState? = null
+    private var current by mutableStateOf<DownloadState?>(null)
+    private var due: ScheduledFuture<*>? = null
+
+    val state: DownloadState
+        get() =
+            current
+                ?: run {
+                    loaded.await()
+                    first!!
+                }
+
+    /**
+     * The bytes received so far of the titles being fetched, apart from [state] so that a report of
+     * progress recomposes only what shows it, and is not written. A resume reads the partial file.
+     */
+    var inFlight by mutableStateOf<Map<String, Long>>(emptyMap())
         private set
 
     init {
-        // What no release reads goes: the metadata folder, and stale fields by writing over them.
-        if (stateFile.exists()) {
-            writer.execute { File(dir, "meta").deleteRecursively() }
-            persist()
+        loader.execute(::load)
+    }
+
+    private fun load() {
+        val text = runCatching { stateFile.readText() }.getOrNull()
+        val read = text?.let {
+            runCatching { json.decodeFromString(DownloadState.serializer(), it) }.getOrNull()
         }
+        val fixed = resumed(read ?: DownloadState(device = FRESH_DEVICE))
+        first = fixed
+        current = fixed
+        loaded.countDown()
+        // What no release reads goes: the metadata folder, and stale fields by writing over them.
+        if (File(dir, "meta").exists()) writer.execute { File(dir, "meta").deleteRecursively() }
+        if (text != null && json.encodeToString(DownloadState.serializer(), fixed) != text)
+            persist(urgent = true)
     }
 
     /**
      * Made once per process, before any transfer, so a title still Downloading was cut off by the
      * process dying; it goes back to Pending to resume from its partial file.
      */
-    private fun read(): DownloadState = runCatching {
-        json.decodeFromString(DownloadState.serializer(), stateFile.readText())
-    }
-        .getOrDefault(DownloadState(device = FRESH_DEVICE))
-        .let { s ->
-            s.copy(
-                titles =
-                    s.titles.mapValues { (_, t) ->
-                        if (t.state == TitleState.Downloading) t.copy(state = TitleState.Pending)
-                        else t
-                    },
-            )
-        }
+    private fun resumed(s: DownloadState) =
+        s.copy(
+            titles =
+                s.titles.mapValues { (_, t) ->
+                    if (t.state == TitleState.Downloading) t.copy(state = TitleState.Pending) else t
+                },
+        )
 
     /**
      * Applies [change] and writes the result; titles left uncovered are deleted with it, after the
@@ -165,7 +195,7 @@ class DownloadStore(
      * leaves the state as it was writes nothing.
      */
     @Synchronized
-    private fun update(change: (DownloadState) -> DownloadState) {
+    private fun update(urgent: Boolean = false, change: (DownloadState) -> DownloadState) {
         val before = state
         val after =
             change(before).let { s ->
@@ -177,14 +207,36 @@ class DownloadStore(
                 )
             }
         if (after == before) return
-        state = after
-        persist()
+        current = after
+        if (inFlight.isNotEmpty())
+            inFlight = inFlight.filterKeys { after.titles[it]?.state == TitleState.Downloading }
         val gone = (before.titles.keys - after.titles.keys).map { before.titles.getValue(it) }
+        persist(urgent || gone.isNotEmpty())
         if (gone.isNotEmpty()) writer.execute { gone.forEach(::deleteFiles) }
     }
 
-    /** Writes the latest state soon; changes made before the write starts share it. */
-    private fun persist() {
+    /** Writes the latest state: at once when [urgent], else within [debounceMs]. */
+    @Synchronized
+    private fun persist(urgent: Boolean) {
+        if (urgent) {
+            due?.cancel(false)
+            due = null
+            write()
+        } else if (due == null)
+            due =
+                TIMER.schedule(
+                    {
+                        synchronized(this) {
+                            due = null
+                            write()
+                        }
+                    },
+                    debounceMs,
+                    TimeUnit.MILLISECONDS,
+                )
+    }
+
+    private fun write() {
         if (dirty.compareAndSet(false, true))
             writer.execute {
                 dirty.set(false)
@@ -198,11 +250,38 @@ class DownloadStore(
             }
     }
 
+    /** Starts the write of what a debounced change left unwritten, without waiting for it. */
+    @Synchronized
+    fun save() {
+        if (due != null) persist(urgent = true)
+    }
+
     /** Waits for the changes made so far to be on disk. */
     fun flush() {
+        save()
         val done = CountDownLatch(1)
         writer.execute { done.countDown() }
         done.await()
+    }
+
+    /** Whether a title waits or is being fetched, or a claim waits to be let go of. */
+    val hasWork: Boolean
+        get() =
+            state.releases.isNotEmpty() ||
+                state.titles.values.any {
+                    it.state in WAITING || it.state == TitleState.Downloading
+                }
+
+    /** What the downloads notification shows; it is posted again only when this changes. */
+    data class Notice(val waiting: Int, val percent: Int?)
+
+    fun notice(): Notice {
+        val titles = state.titles.values
+        val current = titles.firstOrNull { it.state == TitleState.Downloading }
+        return Notice(
+            titles.count { it.state in WAITING },
+            current?.takeIf { it.sizeBytes > 0 }?.let { (progressOf(it) * PERCENT).toInt() },
+        )
     }
 
     val device: DeviceDownloadSettings
@@ -226,11 +305,11 @@ class DownloadStore(
                 DownloadTitle.Kind.unknown_default_open_api -> null
             }
 
-    fun setDevice(settings: DeviceDownloadSettings) = update { it.copy(device = settings) }
+    fun setDevice(settings: DeviceDownloadSettings) =
+        update(urgent = true) { it.copy(device = settings) }
 
-    fun setSettings(profileId: String, settings: ProfileDownloadSettings) = update {
-        it.copy(profiles = it.profiles + (profileId to settings))
-    }
+    fun setSettings(profileId: String, settings: ProfileDownloadSettings) =
+        update(urgent = true) { it.copy(profiles = it.profiles + (profileId to settings)) }
 
     fun requests(profileId: String) = state.requests.filter { it.profileId == profileId }
 
@@ -294,7 +373,7 @@ class DownloadStore(
         resolved: List<DownloadTitle>,
     ): DownloadRequest {
         var made: DownloadRequest? = null
-        update { s ->
+        update(urgent = true) { s ->
             val existing =
                 s.requests.firstOrNull { it.profileId == profileId && it.target == target }
             val container = target.itemId == null || resolved.none { it.itemId == target.itemId }
@@ -326,20 +405,20 @@ class DownloadStore(
         return made!!
     }
 
-    fun remove(requestId: Long) = update { s ->
-        s.copy(requests = s.requests.filter { it.id != requestId })
-    }
+    fun remove(requestId: Long) =
+        update(urgent = true) { s -> s.copy(requests = s.requests.filter { it.id != requestId }) }
 
     /** Takes titles the profile may no longer see out of every request of its. */
-    fun drop(profileId: String, itemIds: Collection<String>) = update { s ->
-        val gone = itemIds.toSet()
-        s.copy(
-            requests =
-                s.requests.map {
-                    if (it.profileId == profileId) it.copy(titles = it.titles - gone) else it
-                },
-        )
-    }
+    fun drop(profileId: String, itemIds: Collection<String>) =
+        update(urgent = true) { s ->
+            val gone = itemIds.toSet()
+            s.copy(
+                requests =
+                    s.requests.map {
+                        if (it.profileId == profileId) it.copy(titles = it.titles - gone) else it
+                    },
+            )
+        }
 
     /**
      * Deletes everything, as on sign-out or a revoked device; the device's settings stay unless
@@ -347,7 +426,7 @@ class DownloadStore(
      * so nothing may bring the old state back once they are gone.
      */
     fun wipe(settings: Boolean = false) {
-        update { DownloadState(device = if (settings) FRESH_DEVICE else it.device) }
+        update(urgent = true) { DownloadState(device = if (settings) FRESH_DEVICE else it.device) }
         writer.execute {
             dir.listFiles()?.filter { it.isDirectory }?.forEach { it.deleteRecursively() }
         }
@@ -357,56 +436,82 @@ class DownloadStore(
      * Deletes every download, as removing each request would, keeping what each profile and the
      * device chose and the household as last read.
      */
-    fun removeAll() = update { it.copy(requests = emptyList()) }
+    fun removeAll() = update(urgent = true) { it.copy(requests = emptyList()) }
 
     /** Deletes what one profile keeps, as when the server no longer knows it. */
-    fun wipe(profileId: String) = update { s ->
-        s.copy(
-            requests = s.requests.filter { it.profileId != profileId },
-            profiles = s.profiles - profileId,
-        )
-    }
+    fun wipe(profileId: String) =
+        update(urgent = true) { s ->
+            s.copy(
+                requests = s.requests.filter { it.profileId != profileId },
+                profiles = s.profiles - profileId,
+            )
+        }
 
-    fun setTitle(itemId: String, change: (StoredTitle) -> StoredTitle) = update { s ->
-        val title = s.titles[itemId] ?: return@update s
-        s.copy(titles = s.titles + (itemId to change(title)))
-    }
+    /** [urgent] for a change that must survive the process dying, as a title landing. */
+    fun setTitle(itemId: String, urgent: Boolean = false, change: (StoredTitle) -> StoredTitle) =
+        update(urgent) { s ->
+            val title = s.titles[itemId] ?: return@update s
+            s.copy(titles = s.titles + (itemId to change(title)))
+        }
 
     /**
      * Keeps the title's claim. One the title held before, or one for a title gone meanwhile, is
      * kept to be let go of.
      */
-    fun claimed(itemId: String, claim: Claim) = update { s ->
-        val title = s.titles[itemId] ?: return@update s.copy(releases = s.releases + claim)
-        s.copy(
-            titles = s.titles + (itemId to title.copy(claim = claim)),
-            releases = s.releases + listOfNotNull(title.claim?.takeIf { it != claim }),
-        )
-    }
+    fun claimed(itemId: String, claim: Claim) = claimed(mapOf(itemId to claim))
+
+    /**
+     * Keeps the claims of a batch, and the error of each title it refused, as one change; each as
+     * [claimed] says. Written at once: a claim lost to a crash is a conversion the server keeps.
+     */
+    fun claimed(claims: Map<String, Claim>, refused: Map<String, String> = emptyMap()) =
+        update(urgent = true) { s ->
+            val titles = s.titles.toMutableMap()
+            var releases = s.releases
+            for ((id, claim) in claims) {
+                val title = titles[id]
+                if (title == null) releases = releases + claim
+                else {
+                    titles[id] = title.copy(claim = claim)
+                    releases = releases + listOfNotNull(title.claim?.takeIf { it != claim })
+                }
+            }
+            for ((id, error) in refused) titles[id]?.let {
+                titles[id] = it.copy(state = TitleState.Failed, error = error)
+            }
+            s.copy(titles = titles, releases = releases)
+        }
 
     /** The server let go of the claim, or no longer has it. */
-    fun released(claim: Claim) = update { s ->
+    fun released(claim: Claim) = released(listOf(claim))
+
+    fun released(claims: Collection<Claim>) = update { s ->
+        val gone = claims.toSet()
         s.copy(
             titles =
-                s.titles.mapValues { (_, t) -> if (t.claim == claim) t.copy(claim = null) else t },
-            releases = s.releases - claim,
+                s.titles.mapValues { (_, t) -> if (t.claim in gone) t.copy(claim = null) else t },
+            releases = s.releases.filter { it !in gone },
         )
     }
 
     /**
-     * Notes how much of a title has arrived. Kept in memory and reaching disk with the next write:
-     * a resume reads the partial file, not this. A new ETag is written at once, as a resume needs
-     * it to know the partial file is still the one asked for.
+     * Notes how much of a title has arrived, in [inFlight] only. A new ETag is written at once, as
+     * a resume needs it to know the partial file is still the one asked for.
      */
     @Synchronized
     fun progress(itemId: String, receivedBytes: Long, etag: String?) {
         val title = state.titles[itemId] ?: return
         if (title.etag != etag)
-            return setTitle(itemId) { it.copy(receivedBytes = receivedBytes, etag = etag) }
-        state =
-            state.copy(
-                titles = state.titles + (itemId to title.copy(receivedBytes = receivedBytes)),
-            )
+            setTitle(itemId, urgent = true) { it.copy(receivedBytes = receivedBytes, etag = etag) }
+        inFlight = inFlight + (itemId to receivedBytes)
+    }
+
+    /** The share of [title] on the device; for one being fetched, what [inFlight] says. */
+    fun progressOf(title: StoredTitle): Double {
+        val got =
+            if (title.state == TitleState.Downloading) inFlight[title.itemId] ?: title.receivedBytes
+            else title.receivedBytes
+        return if (title.sizeBytes <= 0) 0.0 else minOf(1.0, got.toDouble() / title.sizeBytes)
     }
 
     fun setMe(me: String?) = update { it.copy(me = me) }
@@ -466,10 +571,9 @@ class DownloadStore(
     fun fitting(): List<StoredTitle> {
         var disk = freeBytes
         return queue().filter { title ->
+            if (title.state !in WAITING) return@filter false
             val left = left(title)
-            val fits = title.state in WAITING && left <= disk
-            if (fits) disk -= left
-            fits
+            (left <= disk).also { if (it) disk -= left }
         }
     }
 
@@ -495,17 +599,26 @@ class DownloadStore(
         )
     }
 
-    /** Back to pending after a failure. */
-    fun retry(itemId: String) =
-        setTitle(itemId) { it.copy(state = TitleState.Pending, error = null) }
+    /** Back to pending after a failure, each of the failed [itemIds], in one change. */
+    fun retry(itemIds: Collection<String>) =
+        update(urgent = true) { s ->
+            val ids = itemIds.toSet()
+            s.copy(
+                titles =
+                    s.titles.mapValues { (id, t) ->
+                        if (id in ids && t.state == TitleState.Failed)
+                            t.copy(state = TitleState.Pending, error = null)
+                        else t
+                    },
+            )
+        }
 
     /**
      * A title the profile finished playing from the device leaves each container of a library that
      * does not keep watched titles.
      */
-    fun finished(profileId: String, itemId: String) = update { s ->
-        s.copy(requests = policed(s, profileId, itemId, true))
-    }
+    fun finished(profileId: String, itemId: String) =
+        update(urgent = true) { s -> s.copy(requests = policed(s, profileId, itemId, true)) }
 
     private fun policed(s: DownloadState, profileId: String, itemId: String, watched: Boolean) =
         if (!watched) s.requests
@@ -553,6 +666,8 @@ class DownloadStore(
         /** What a download leaves free on the disk, for the system and the phone's other uses. */
         const val RESERVE_BYTES = 2L * 1024 * 1024 * 1024
         const val BIG_COUNT = 50
+        const val DEBOUNCE_MS = 2_000L
+        private const val PERCENT = 100
         /** A request is a lot past a fifth of the disk's free bytes. */
         const val BIG_SHARE_DIVISOR = 5
         private val NETWORK =
@@ -579,6 +694,15 @@ class DownloadStore(
         /** One thread for every store's writes, which wait their turn. */
         private val WRITER = Executors.newSingleThreadExecutor {
             Thread(it, "downloads-state").apply { isDaemon = true }
+        }
+
+        /** Waits out each debounced change, then hands its write to the writer. */
+        private val TIMER = Executors.newSingleThreadScheduledExecutor {
+            Thread(it, "downloads-debounce").apply { isDaemon = true }
+        }
+
+        private val LOADER = Executor {
+            Thread(it, "downloads-load").apply { isDaemon = true }.start()
         }
     }
 }

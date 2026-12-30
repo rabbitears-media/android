@@ -50,8 +50,6 @@ class Downloads(
     private val snapshot: (Api) -> CapabilitySnapshot,
     private val pollMs: Long = POLL_MS,
 ) {
-    fun request(profileId: String, target: DownloadTarget) = store.request(profileId, target)
-
     /** What downloading [target] would keep, each title at its library's quality. */
     suspend fun plan(
         api: Api,
@@ -92,8 +90,9 @@ class Downloads(
         if (store.state.releases.isNotEmpty()) schedule()
     }
 
-    fun retry(itemId: String) {
-        store.retry(itemId)
+    /** Tries the failed [itemIds] again, as one change and one run. */
+    fun retry(itemIds: Collection<String>) {
+        store.retry(itemIds)
         schedule()
     }
 
@@ -104,8 +103,9 @@ class Downloads(
      * active profile read again for each title since it can change during a run, or as a kid that
      * asked for it. The server answers for another adult only once they are active, and for no
      * other profile while a kid is; a title nobody may claim now waits. On a network that holds
-     * transfers back ([waitingFor]) it only claims. True asks to be run again later: the network
-     * went, or the server was not reached.
+     * transfers back ([waitingFor]) it only claims. [fetching] is told once, before the first title
+     * is fetched. What the run changed is on disk when it ends. True asks to be run again later:
+     * the network went, or the server was not reached.
      */
     suspend fun run(
         api: Api,
@@ -113,41 +113,59 @@ class Downloads(
         kids: Set<String>,
         unmetered: Boolean,
         dataSaver: Boolean = false,
+        fetching: suspend () -> Unit = {},
     ): Boolean {
         val waiting = waitingFor(store.device.wifiOnly, !unmetered, dataSaver)
         store.awaitNetwork(waiting ?: TitleState.Pending)
         val passed = mutableSetOf<String>()
         val asked = mutableSetOf<String>()
-        while (true) {
-            // Titles added during the run are claimed before the next transfer starts.
-            claimAhead(api, active(), kids, asked)
-            if (waiting != null) return false
-            val title = store.next(passed) ?: return false
-            val profile = claimant(title.itemId, active(), kids)
-            if (profile == null) {
-                passed += title.itemId
-                continue
+        var started = false
+        try {
+            while (true) {
+                // Titles added during the run are claimed before the next transfer starts.
+                claimAhead(api, active(), kids, asked)
+                if (waiting != null) return false
+                val title = store.next(passed) ?: return false
+                val profile = claimant(title.itemId, active(), kids)
+                if (profile == null) {
+                    passed += title.itemId
+                    continue
+                }
+                if (!started) fetching()
+                started = true
+                when (
+                    fetch(api, profile, title) { claimant(title.itemId, active(), kids) == profile }
+                ) {
+                    Outcome.Done -> Unit
+                    Outcome.Later -> return true
+                    Outcome.Stop -> return false
+                }
             }
-            when (
-                fetch(api, profile, title) { claimant(title.itemId, active(), kids) == profile }
-            ) {
-                Outcome.Done -> Unit
-                Outcome.Later -> return true
-                Outcome.Stop -> return false
-            }
+        } finally {
+            store.flush()
         }
     }
 
+    private fun asking(itemId: String) =
+        store.state.requests.filter { itemId in it.titles }.map { it.profileId }
+
     /** [kids] are the household's kids, whom the server lets an active adult act for. */
-    private fun claimant(itemId: String, active: String?, kids: Set<String>): String? {
-        val asking = store.state.requests.filter { itemId in it.titles }.map { it.profileId }
+    private fun claimant(itemId: String, active: String?, kids: Set<String>) =
+        claimant(asking(itemId), active, kids)
+
+    private fun claimant(asking: List<String>, active: String?, kids: Set<String>): String? {
         if (active != null && active in asking) return active
         return if (active in kids) null else asking.firstOrNull { it in kids }
     }
 
     /** [run]'s claims alone, for a network that holds transfers back. */
-    suspend fun claim(api: Api, active: String?, kids: Set<String>) =
-        claimAhead(api, active, kids, mutableSetOf())
+    suspend fun claim(api: Api, active: String?, kids: Set<String>) {
+        try {
+            claimAhead(api, active, kids, mutableSetOf())
+        } finally {
+            store.flush()
+        }
+    }
 
     /**
      * Lets go of the claims of titles that went unfetched, then claims every waiting title that
@@ -162,23 +180,35 @@ class Downloads(
         kids: Set<String>,
         asked: MutableSet<String>,
     ) {
-        for (claim in store.state.releases) {
-            try {
-                api.call {
-                    downloads.deleteDownload(profileId = claim.profileId, downloadId = claim.id)
+        val gone = mutableListOf<Claim>()
+        try {
+            for (claim in store.state.releases) {
+                try {
+                    api.call {
+                        downloads.deleteDownload(profileId = claim.profileId, downloadId = claim.id)
+                    }
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    // Unreached, it is let go of on a later run; any answer of the server's ends
+                    // it.
+                    if (ApiError.from(e) == null) return
                 }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                // Unreached, it is let go of on a later run; any answer of the server's ends it.
-                if (ApiError.from(e) == null) return
+                gone += claim
             }
-            store.released(claim)
+        } finally {
+            if (gone.isNotEmpty()) store.released(gone)
         }
+        val askers = mutableMapOf<String, MutableList<String>>()
+        for (request in store.state.requests) for (id in request.titles) askers.getOrPut(id) {
+            mutableListOf()
+        } += request.profileId
         val groups =
             store
                 .fitting()
                 .filter { it.claim == null && it.itemId !in asked }
-                .mapNotNull { title -> claimant(title.itemId, active, kids)?.let { it to title } }
+                .mapNotNull { title ->
+                    claimant(askers.getValue(title.itemId), active, kids)?.let { it to title }
+                }
                 .groupBy({ (profile, _) -> profile }, { it.second })
         for ((profileId, titles) in groups) {
             for (chunk in titles.chunked(BATCH_LIMIT)) {
@@ -207,23 +237,24 @@ class Downloads(
                         if (e is CancellationException) throw e
                         return
                     }
-                for (result in results) {
-                    result.download?.let { store.claimed(result.itemId, Claim(it.id, profileId)) }
-                    result.error?.let { error ->
-                        val status =
-                            when (error.code) {
-                                ErrorCode.conflict -> CONFLICT
-                                ErrorCode.not_found -> NOT_FOUND
-                                else -> 0
+                store.claimed(
+                    results
+                        .mapNotNull { r -> r.download?.let { r.itemId to Claim(it.id, profileId) } }
+                        .toMap(),
+                    results
+                        .mapNotNull { r ->
+                            r.error?.let { error ->
+                                val status =
+                                    when (error.code) {
+                                        ErrorCode.conflict -> CONFLICT
+                                        ErrorCode.not_found -> NOT_FOUND
+                                        else -> 0
+                                    }
+                                r.itemId to refusal(status, error.message)
                             }
-                        store.setTitle(result.itemId) {
-                            it.copy(
-                                state = TitleState.Failed,
-                                error = refusal(status, error.message),
-                            )
                         }
-                    }
-                }
+                        .toMap(),
+                )
             }
         }
     }
@@ -328,7 +359,7 @@ class Downloads(
                         StoredSubtitle(it.trackId, it.language, it.title, it.isForced, file)
                     }
                 val size = store.media(name).length()
-                store.setTitle(id) {
+                store.setTitle(id, urgent = true) {
                     it.copy(
                         state = TitleState.OnDevice,
                         sizeBytes = size,

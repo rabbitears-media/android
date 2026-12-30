@@ -45,4 +45,40 @@ class WorkDownloadSchedulerTest {
     fun withNothingQueuedTheNewOneJustGoes() {
         assertEquals(ExistingWorkPolicy.REPLACE, policy("any"))
     }
+
+    @Test
+    fun withARunQueuedBehindTheRunningOneNoMoreAreQueued() {
+        assertEquals(
+            ExistingWorkPolicy.KEEP,
+            policy(
+                "wifi",
+                info(WorkInfo.State.RUNNING, "wifi", WorkDownloadScheduler.HEAD),
+                info(WorkInfo.State.BLOCKED, "wifi", WorkDownloadScheduler.HEAD),
+            ),
+        )
+    }
+
+    @Test
+    fun claimsRunningWithOnlyTheirTransferBehindQueueAnotherPair() {
+        assertEquals(
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            policy(
+                "wifi",
+                info(WorkInfo.State.RUNNING, "wifi", WorkDownloadScheduler.HEAD),
+                info(WorkInfo.State.BLOCKED, "wifi"),
+            ),
+        )
+    }
+
+    @Test
+    fun aRunQueuedUnderAnotherRuleIsNoSuccessor() {
+        assertEquals(
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            policy(
+                "any",
+                info(WorkInfo.State.RUNNING, "any", WorkDownloadScheduler.HEAD),
+                info(WorkInfo.State.ENQUEUED, "wifi", WorkDownloadScheduler.HEAD),
+            ),
+        )
+    }
 }

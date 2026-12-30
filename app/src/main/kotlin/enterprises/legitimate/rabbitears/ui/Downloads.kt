@@ -384,7 +384,7 @@ private fun RequestRow(request: DownloadRequest) {
                 when (state) {
                     TitleState.OnDevice -> "${of.size} on this phone"
                     TitleState.Downloading ->
-                        "downloading ${(of.first().progress * PERCENT).toInt()}%"
+                        "downloading ${(downloads.store.progressOf(of.first()) * PERCENT).toInt()}%"
                     TitleState.Pending -> "${of.size} to download"
                     TitleState.WaitingForWifi -> "${of.size} waiting for Wi-Fi"
                     TitleState.WaitingForDataSaver ->
@@ -409,7 +409,7 @@ private fun RequestRow(request: DownloadRequest) {
             failed.firstNotNullOfOrNull { it.error }?.let { Text(it, color = Palette.dim) }
         }
         if (failed.isNotEmpty())
-            TextButton({ failed.forEach { downloads.retry(it.itemId) } }) { Text("Try again") }
+            TextButton({ downloads.retry(failed.map { it.itemId }) }) { Text("Try again") }
         TextButton({ downloads.remove(request.profileId, request.target) }) { Text("Remove") }
     }
 }
