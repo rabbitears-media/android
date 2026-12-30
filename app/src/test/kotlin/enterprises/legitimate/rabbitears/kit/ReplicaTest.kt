@@ -108,6 +108,38 @@ class ReplicaTest {
     }
 
     @Test
+    fun theWriteAheadLogsShrinkBackAfterALargeWrite() = runBlocking {
+        val replica = fixture.open()
+        replica.adopt(fixture.snapshot(version = 5))
+        val bulk =
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) " +
+                "INSERT INTO %s SELECT zeroblob(8192) FROM n"
+        replica.seed {
+            it.execute("CREATE TABLE bulk (b BLOB)")
+            it.execute("CREATE TABLE queue.bulk (b BLOB)")
+            it.execute(bulk.format("bulk"))
+            it.execute(bulk.format("queue.bulk"))
+        }
+        repeat(3) {
+            replica.seed {
+                it.execute("DELETE FROM bulk WHERE rowid IN (SELECT rowid FROM bulk LIMIT 1)")
+                it.execute(
+                    "DELETE FROM queue.bulk WHERE rowid IN (SELECT rowid FROM queue.bulk LIMIT 1)",
+                )
+            }
+        }
+
+        val limit = 4L shl 20
+        for (log in
+            listOf(
+                File(fixture.directory, fixture.current() + "-wal"),
+                File(fixture.queue.path + "-wal"),
+            )) {
+            assertTrue("${log.name} is ${log.length()} bytes", log.length() <= limit)
+        }
+    }
+
+    @Test
     fun adoptingReplacesTheReplicaAndDeletesTheOldFile() = runBlocking {
         val replica = fixture.open()
         replica.adopt(fixture.snapshot(version = 5, titles = listOf("Antenna")))

@@ -467,6 +467,8 @@ class Replica(val directory: File) {
                 // Every connection to the queue waits out another's write.
                 db.execute("PRAGMA busy_timeout = $BUSY_MS")
                 db.execute("ATTACH DATABASE ? AS queue", queueFile.path)
+                db.execute("PRAGMA main.journal_size_limit = $WAL_LIMIT")
+                db.execute("PRAGMA queue.journal_size_limit = $WAL_LIMIT")
             } catch (e: Exception) {
                 db.close()
                 throw e
@@ -478,6 +480,7 @@ class Replica(val directory: File) {
         driver.open(queueFile.path).use { db ->
             db.execute("PRAGMA busy_timeout = $BUSY_MS")
             db.rows("PRAGMA journal_mode = WAL") {}
+            db.execute("PRAGMA journal_size_limit = $WAL_LIMIT")
             db.transaction {
                 if (db.rows("PRAGMA quick_check") { it.getText(0) }.firstOrNull() != "ok")
                     throw Failure.Damaged
@@ -641,6 +644,11 @@ class Replica(val directory: File) {
         private const val QUEUE = "queue.sqlite"
         private const val READERS = 4
         private const val BUSY_MS = 2_000
+
+        /**
+         * The bytes a write-ahead log is cut back to once checkpointed; it never shrinks without.
+         */
+        private const val WAL_LIMIT = 4 shl 20
 
         /** SQLITE_CORRUPT and SQLITE_NOTADB, as the driver's message names them. */
         private val CORRUPT = setOf(11, 26)
