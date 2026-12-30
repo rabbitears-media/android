@@ -9,12 +9,16 @@ import enterprises.legitimate.rabbitears.api.models.MusicAlbum
 import enterprises.legitimate.rabbitears.api.models.MusicAlbumSort
 import enterprises.legitimate.rabbitears.api.models.MusicSong
 import enterprises.legitimate.rabbitears.api.models.Verdict
+import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,6 +61,7 @@ class MusicPlayerTest {
         override var isPaused = true
         override var onFailure: ((String) -> Unit)? = null
         override var onEnd: (() -> Unit)? = null
+        override var onPausedChanged: (() -> Unit)? = null
 
         override fun load(url: String, hls: Boolean, song: MusicSong, artUrl: String?) {
             loads += url to song.id
@@ -65,10 +70,12 @@ class MusicPlayerTest {
 
         override fun play() {
             isPaused = false
+            onPausedChanged?.invoke()
         }
 
         override fun pause() {
             isPaused = true
+            onPausedChanged?.invoke()
         }
 
         override fun seek(ms: Long) {
@@ -78,6 +85,7 @@ class MusicPlayerTest {
         override fun stop() {
             stopped++
             isPaused = true
+            onPausedChanged?.invoke()
         }
     }
 
@@ -259,6 +267,59 @@ class MusicPlayerTest {
         player.resume()
         player.tick()
         assertEquals(listOf(false, true, true, false), positions())
+    }
+
+    private suspend fun until(done: () -> Boolean) = withTimeout(5_000) { while (!done()) delay(5) }
+
+    @Test
+    fun aPausedSongsReporterWaitsForPlayToGoOnInsteadOfWaking() = runBlocking {
+        val quick =
+            MusicPlayer(server.api(), "1", output, capabilities, scope, retryMs = 0, reportMs = 30)
+        answers(7)
+        quick.play(songs, source = "x")
+        quick.pause()
+        until { positions().size == 1 }
+        delay(200)
+        val settled = positions().size
+
+        // Played on with no word of it, a reporter that still woke would report it.
+        output.isPaused = false
+        delay(300)
+        assertEquals(settled, positions().size)
+
+        output.onPausedChanged?.invoke()
+        until { positions().size > settled }
+        assertEquals(false, positions().last())
+    }
+
+    @Test
+    fun aCopyOnTheDeviceHasNoReporterToWakeAndAServerSessionHasOne() = runBlocking {
+        val dir = Files.createTempDirectory("copy").toFile()
+        val here =
+            MusicPlayer(
+                server.api(),
+                "1",
+                output,
+                capabilities,
+                scope,
+                local = {
+                    LocalCopy(
+                        File(dir, "$it.flac").apply { writeText("x") },
+                        emptyList(),
+                        null,
+                        null,
+                    )
+                },
+                preferLocal = { true },
+                retryMs = 0,
+            )
+        val reporters = { scope.coroutineContext[Job]!!.children.count { it.isActive } }
+        here.play(songs, source = "x")
+        assertEquals(0, reporters())
+
+        answers(8)
+        player.play(songs, source = "x")
+        assertEquals(1, reporters())
     }
 
     @Test

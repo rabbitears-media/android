@@ -24,7 +24,6 @@ import kotlin.math.roundToLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** What plays the stream: ExoPlayer in the app, a recorder in tests. Called on the main thread. */
@@ -49,6 +48,18 @@ interface VideoOutput {
     val positionMs: Long
     val isPaused: Boolean
     val isBuffering: Boolean
+
+    /**
+     * Rises when the position moves other than by playing on, as a seek does, or the stream's
+     * length becomes known: what a view of the position must read again though time passes none.
+     */
+    val beat: Int
+        get() = 0
+
+    /** Told, on the main thread, each time [isPaused] changes. */
+    var onPausedChanged: (() -> Unit)?
+        get() = null
+        set(_) = Unit
 
     /**
      * False from a load until the stream first reaches ready, so a load that never starts shows.
@@ -165,6 +176,7 @@ class PlayerModel(
     private val collectionId: String? = null,
     /** How long a load may go without starting before it counts as a stall and a failure. */
     private val startWindowMs: Long = START_WINDOW_MS,
+    private val reportMs: Long = REPORT_MS,
 ) {
     var stream by mutableStateOf<PlaybackStream?>(null)
         private set
@@ -196,7 +208,8 @@ class PlayerModel(
     private var audioTrackId: String? = null
     private var audioPlayed: String? = null
     private var sent: CapabilitySnapshot? = null
-    private var reporter: Job? = null
+    private val reporter =
+        Reporter(scope, reportMs, { output.isPaused && pausedReported }) { tick() }
     /** Whether the last report said paused, so a pause is reported once and not every tick. */
     private var pausedReported = false
     private var stopped = false
@@ -211,6 +224,7 @@ class PlayerModel(
     init {
         output.onFailure = { reason -> scope.launch { playerFailed(reason) } }
         output.onStall = { scope.launch { stalled() } }
+        output.onPausedChanged = { if (!output.isPaused) reporter.wake() }
         scope.launch {
             capabilities.changes.collect { group -> scope.launch { capabilitiesChanged(group) } }
         }
@@ -395,13 +409,7 @@ class PlayerModel(
         if (receiver != null) return
         catchUp(facts)
         if (stopped) return
-        reporter?.cancel()
-        reporter = scope.launch {
-            while (isActive) {
-                delay(REPORT_MS)
-                tick()
-            }
-        }
+        reporter.start()
     }
 
     suspend fun capabilitiesChanged(group: CapabilityGroup) {
@@ -556,7 +564,7 @@ class PlayerModel(
         }
         val session = stream?.sessionId
         if (session == null && station.onAir.status == StationStatus.on_air) return
-        reporter?.cancel()
+        reporter.cancel()
         stream = null
         // Read here: the player answers only on the main thread, and the call runs off it.
         val position = output.positionMs
@@ -576,7 +584,7 @@ class PlayerModel(
     suspend fun standBy() {
         if (stopped) return
         attempt++
-        reporter?.cancel()
+        reporter.cancel()
         station?.cancel()
         output.pause()
         val position = output.positionMs
@@ -590,7 +598,7 @@ class PlayerModel(
     /** Another device took the session: the server ended it, so nothing is left to end. */
     fun taken() {
         stopped = true
-        reporter?.cancel()
+        reporter.cancel()
         output.stop()
         stream = null
     }
@@ -602,7 +610,7 @@ class PlayerModel(
     suspend fun stop(): Boolean {
         if (stopped) return false
         stopped = true
-        reporter?.cancel()
+        reporter.cancel()
         station?.cancel()
         val position = output.positionMs
         output.stop()
@@ -704,7 +712,7 @@ class PlayerModel(
     suspend fun moved(switch: () -> Unit) {
         if (stopped) return switch()
         attempt++
-        reporter?.cancel()
+        reporter.cancel()
         station?.cancel()
         val position = output.positionMs
         val play = !output.isPaused
@@ -806,13 +814,7 @@ class PlayerModel(
         output.play()
         watchStart()
         loadCues()
-        reporter?.cancel()
-        reporter = scope.launch {
-            while (isActive) {
-                delay(REPORT_MS)
-                tick()
-            }
-        }
+        reporter.start()
     }
 
     /**

@@ -33,6 +33,7 @@ class PlayerModelTest {
         override var onFailure: ((String) -> Unit)? = null
         override var onStall: (() -> Unit)? = null
         override var onAudioLanguage: ((String?) -> Unit)? = null
+        override var onPausedChanged: (() -> Unit)? = null
 
         val goals = mutableListOf<Long>()
         val preferred = mutableListOf<String?>()
@@ -48,10 +49,12 @@ class PlayerModelTest {
 
         override fun play() {
             isPaused = false
+            onPausedChanged?.invoke()
         }
 
         override fun pause() {
             isPaused = true
+            onPausedChanged?.invoke()
         }
 
         override fun stop() {
@@ -704,6 +707,32 @@ class PlayerModelTest {
         model.tick()
         assertEquals(listOf(true, false), positions())
         assertEquals(1, server.called("PUT /playback/sessions/7/throughput").size)
+    }
+
+    private suspend fun until(done: () -> Boolean) = withTimeout(5_000) { while (!done()) delay(5) }
+
+    @Test
+    fun aPausedSessionsReporterWaitsForPlayToGoOnInsteadOfWaking() = runBlocking {
+        val quick =
+            PlayerModel(server.api(), "1", "101", output, capabilities, scope, reportMs = 30)
+        server.on("POST /playback/sessions", 201, stream())
+        server.on("PUT /playback/sessions/7/position", 204)
+        server.on("PUT /playback/sessions/7/throughput", body = update("continue", stream()))
+        quick.start(0)
+        output.pause()
+        quick.reportPosition()
+        until { positions().size == 1 }
+        delay(200)
+        val settled = positions().size
+
+        // Played on with no word of it, a reporter that still woke would report it.
+        output.isPaused = false
+        delay(300)
+        assertEquals(settled, positions().size)
+
+        output.onPausedChanged?.invoke()
+        until { positions().size > settled }
+        assertEquals(false, positions().last())
     }
 
     @Test

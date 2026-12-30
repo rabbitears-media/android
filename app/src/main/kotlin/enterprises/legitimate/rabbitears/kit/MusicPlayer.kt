@@ -15,9 +15,7 @@ import enterprises.legitimate.rabbitears.api.models.StationStatus
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -38,6 +36,19 @@ interface AudioOutput {
 
     val positionMs: Long
     val isPaused: Boolean
+
+    /**
+     * Rises when the position moves other than by playing on, as a seek does, or the song's length
+     * becomes known: what a view of the position must read again though time passes none.
+     */
+    val beat: Int
+        get() = 0
+
+    /** Told, on the main thread, each time [isPaused] changes. */
+    var onPausedChanged: (() -> Unit)?
+        get() = null
+        set(_) = Unit
+
     var onFailure: ((String) -> Unit)?
     var onEnd: (() -> Unit)?
 
@@ -69,6 +80,7 @@ class MusicPlayer(
     private val unreachable: () -> Boolean = { false },
     /** How long a queued song waits between tries while the server can't be reached. */
     private val retryMs: Long = RETRY_MS,
+    private val reportMs: Long = PlayerModel.REPORT_MS,
 ) {
     var queue by mutableStateOf(AudioQueue())
         private set
@@ -86,7 +98,8 @@ class MusicPlayer(
     /** One line for an alert with OK; the screen clears it. */
     var alert by mutableStateOf<String?>(null)
 
-    private var reporter: Job? = null
+    private val reporter =
+        Reporter(scope, reportMs, { output.isPaused && pausedReported }) { tick() }
     /** Whether the last report said paused, so a pause is reported once and not every tick. */
     private var pausedReported = false
     /** Whether the song playing was chosen rather than reached by the queue. */
@@ -101,6 +114,7 @@ class MusicPlayer(
         output.onFailure = { reason -> scope.launch { outputFailed(reason) } }
         output.onEnd = { scope.launch { songEnded() } }
         output.onStream = { if (output.receiver != null && stream != null) stream = it }
+        output.onPausedChanged = { if (!output.isPaused) reporter.wake() }
     }
 
     val current: MusicSong?
@@ -119,6 +133,10 @@ class MusicPlayer(
 
     val positionMs: Long
         get() = if (stream == null) 0 else output.positionMs
+
+    /** Rises when [positionMs] moves other than by playing on; see [AudioOutput.beat]. */
+    val beat: Int
+        get() = output.beat
 
     /** Replaces the queue and plays from [start]. Shuffled, a song picked at random plays first. */
     suspend fun play(
@@ -155,7 +173,7 @@ class MusicPlayer(
         val session = stream?.sessionId
         if (session != null && reportPosition() && stream?.sessionId == session) {
             resumeAtMs = output.positionMs
-            reporter?.cancel()
+            reporter.cancel()
             stream = null
         }
         if (stream == null) {
@@ -446,7 +464,7 @@ class MusicPlayer(
     private suspend fun load(started: PlaybackStream, song: MusicSong) {
         stream = started
         output.receiver?.let { receiver ->
-            reporter?.cancel()
+            reporter.cancel()
             val art = song.posterUrl?.let(api.endpoint::resolve)
             val request =
                 Cast.request(api, started, song.title, song.artistName, station != null, art)
@@ -462,13 +480,8 @@ class MusicPlayer(
         )
         if (started.positionMs > 0) output.seek(started.positionMs)
         output.play()
-        reporter?.cancel()
-        reporter = scope.launch {
-            while (isActive) {
-                delay(PlayerModel.REPORT_MS)
-                tick()
-            }
-        }
+        // A copy on the device has no session on the server to report to.
+        if (started.sessionId == LocalPlayback.SESSION) reporter.cancel() else reporter.start()
     }
 
     private suspend fun finish() {
@@ -477,7 +490,7 @@ class MusicPlayer(
     }
 
     private suspend fun endSession() {
-        reporter?.cancel()
+        reporter.cancel()
         val session = stream?.sessionId ?: return
         val position = output.positionMs
         stream = null
