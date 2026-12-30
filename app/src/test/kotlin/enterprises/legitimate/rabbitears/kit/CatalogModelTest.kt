@@ -13,7 +13,9 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -387,6 +389,24 @@ class CatalogModelTest {
         replica.seed { it.execute("DELETE FROM watch_state WHERE item_id = ${sqlId(70)}") }
         model.watched(setOf(uid(70)))
         assertNull(model.catalog.watchState(uid(70)))
+    }
+
+    @Test
+    fun aWatchChangeThatMovesNothingShownLeavesTheCatalogItself() = runBlocking {
+        val replica = household { db -> db.watch(20, profile = 1, position = 60_000) }
+        val model = loaded(replica, 1)
+        val held = model.catalog
+
+        model.watched(setOf(uid(20)))
+        model.watched(setOf(uid(999)))
+        model.watched(null)
+        model.refreshWatchState(uid(20))
+        assertSame("no new catalog for the screens to compose again", held, model.catalog)
+
+        replica.seed { it.execute("UPDATE watch_state SET position_ms = 90000") }
+        model.watched(setOf(uid(20)))
+        assertNotSame(held, model.catalog)
+        assertEquals(90_000L, model.catalog.watchState(uid(20))?.positionMs)
     }
 
     @Test

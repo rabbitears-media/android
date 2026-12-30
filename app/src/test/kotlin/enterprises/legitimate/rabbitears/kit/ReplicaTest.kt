@@ -415,8 +415,8 @@ class ReplicaTest {
         val replica = fixture.v1 { db -> db.account(1, "Avery") }
         val changes = heard(replica)
 
-        // Each group holds a table that names a person: Library its occasions' editors.
-        val shown = everything(*Replica.Group.entries.toTypedArray())
+        // Each group but Files holds a table that names a person: Library its allowed titles.
+        val shown = everything(*(Replica.Group.entries - Replica.Group.Files).toTypedArray())
         replica.profile = uid(1)
         assertEquals(shown, List(shown.size) { changes.next() }.toSet())
         replica.profile = uid(1)

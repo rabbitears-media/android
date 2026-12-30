@@ -51,49 +51,66 @@ enum class GridSort(val label: String) {
  * hides them asked for with the For pick's Kids: found by id and shown under that pick alone, so no
  * other list or count holds them.
  */
-class Catalog(
-    items: List<Item> = emptyList(),
-    watch: List<WatchState> = emptyList(),
-    kids: List<Item> = emptyList(),
+class Catalog
+private constructor(
+    private val items: Map<String, Item>,
+    private val kids: Map<String, Item>,
+    private val watch: Map<String, WatchState>,
+    private val childIds: Map<String, List<String>>,
 ) {
-    private val items = items.associateBy { it.id }
-    private val kids = kids.associateBy { it.id }
-    private val watch = watch.associateBy { it.itemId }.toMutableMap()
-    private val childIds: Map<String, List<String>> =
-        (this.items.values + this.kids.values)
-            .filter { it.parentId != null }
-            .distinctBy { it.id }
-            .groupBy { it.parentId!! }
-            .mapValues { (_, children) -> children.sortedWith(numberOrder).map { it.id } }
+    constructor(
+        items: List<Item> = emptyList(),
+        watch: List<WatchState> = emptyList(),
+        kids: List<Item> = emptyList(),
+    ) : this(
+        items.associateBy { it.id },
+        kids.associateBy { it.id },
+        watch.associateBy { it.itemId },
+        childIdsOf(items.associateBy { it.id }, kids.associateBy { it.id }),
+    )
 
-    private fun copy(
-        items: Collection<Item> = this.items.values,
-        watch: Collection<WatchState> = this.watch.values,
-        kids: Collection<Item> = this.kids.values,
-    ) = Catalog(items.toList(), watch.toList(), kids.toList())
+    /** A copy with other watch states; the items, and the order of their children, are shared. */
+    private fun withWatch(watch: Map<String, WatchState>) = Catalog(items, kids, watch, childIds)
+
+    private fun copy(items: Collection<Item>, kids: Collection<Item>) =
+        Catalog(items.toList(), watch.values.toList(), kids.toList())
 
     val isEmpty: Boolean
         get() = items.isEmpty()
 
-    /** A copy with one item's watch state replaced, so Compose sees a new value. */
-    fun with(state: WatchState): Catalog = copy(watch = watch.values + state)
+    /**
+     * A copy with one item's watch state replaced, so Compose sees a new value; this when it is the
+     * state held.
+     */
+    fun with(state: WatchState): Catalog =
+        if (watch[state.itemId] == state) this else withWatch(watch + (state.itemId to state))
 
-    fun without(id: String): Catalog = copy(watch = (watch - id).values)
+    fun without(id: String): Catalog = if (id !in watch) this else withWatch(watch - id)
 
     fun with(states: List<WatchState>): Catalog =
-        copy(watch = (watch + states.associateBy { it.itemId }).values)
+        withWatch(watch + states.associateBy { it.itemId })
 
-    fun watching(states: List<WatchState>): Catalog = copy(watch = states)
+    /** A copy whose watch states are [states]; this when they are the ones held. */
+    fun watching(states: List<WatchState>): Catalog {
+        val fresh = states.associateBy { it.itemId }
+        return if (fresh == watch) this else withWatch(fresh)
+    }
 
-    /** A copy whose watch states of [ids] are [states], an id with none in them dropped. */
-    fun watching(ids: Set<String>, states: List<WatchState>): Catalog =
-        copy(watch = (watch - ids + states.associateBy { it.itemId }).values)
+    /**
+     * A copy whose watch states of [ids] are [states], an id with none in them dropped; this when
+     * each is already as held, as after a change that moved nothing it shows.
+     */
+    fun watching(ids: Set<String>, states: List<WatchState>): Catalog {
+        val fresh = states.associateBy { it.itemId }
+        return if (ids.all { watch[it] == fresh[it] }) this else withWatch(watch - ids + fresh)
+    }
 
-    fun with(item: Item): Catalog = copy(items = items.values.filter { it.id != item.id } + item)
+    fun with(item: Item): Catalog =
+        copy(items.values.filter { it.id != item.id } + item, kids.values)
 
     /** A copy whose kids' titles of [kinds] are [found], those of other kinds kept. */
     fun holding(kinds: Collection<ItemKind>, found: List<Item>): Catalog =
-        copy(kids = kids.values.filter { it.kind !in kinds } + found)
+        copy(items.values, kids.values.filter { it.kind !in kinds } + found)
 
     fun item(id: String): Item? = items[id] ?: kids[id]
 
@@ -368,6 +385,16 @@ class Catalog(
         /** A movie's collection rows, in the server's order, each holding at least one film. */
         fun related(answer: ItemRelated?): List<RelatedCollection> =
             answer?.collections.orEmpty().filter { it.items.isNotEmpty() }
+
+        private fun childIdsOf(
+            items: Map<String, Item>,
+            kids: Map<String, Item>,
+        ): Map<String, List<String>> =
+            (items.values + kids.values)
+                .filter { it.parentId != null }
+                .distinctBy { it.id }
+                .groupBy { it.parentId!! }
+                .mapValues { (_, children) -> children.sortedWith(numberOrder).map { it.id } }
 
         /** Seasons and episodes by number with specials (season 0) last, then title. */
         private val numberOrder: Comparator<Item> =

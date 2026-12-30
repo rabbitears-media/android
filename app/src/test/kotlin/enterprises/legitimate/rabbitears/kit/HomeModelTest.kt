@@ -2,6 +2,7 @@ package enterprises.legitimate.rabbitears.kit
 
 import enterprises.legitimate.rabbitears.api.models.HomeRowKind
 import enterprises.legitimate.rabbitears.api.models.HomeRowSetting
+import enterprises.legitimate.rabbitears.api.models.Station
 import java.io.IOException
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -119,6 +120,34 @@ class HomeModelTest {
         assertEquals(listOf("/api/v2/profiles/${uid(1)}/home"), paths)
         val read = model.rows.single().propertyEntries.single().station!!
         assertEquals(false, read.mine)
+    }
+
+    private fun station(id: Int, status: String, name: String) =
+        StationJson.decode<Station>(
+            StationJson.station("\"${uid(id)}\"", StationJson.onAir(status), name = name),
+        )
+
+    @Test
+    fun onNowFollowsTheReplicasStationsAndDropsOneOffTheAir() {
+        val shown =
+            listOf(
+                station(30, "on_air", "Marvel"),
+                station(31, "on_air", "Noir"),
+                station(32, "on_air", "Kept"),
+            )
+        val replica =
+            listOf(
+                station(30, "on_air", "Marvel at 9"),
+                station(31, "between_programs", "Noir"),
+                station(33, "on_air", "New"),
+            )
+
+        val row = onNow(shown, replica)
+
+        assertEquals(listOf(uid(30), uid(32)), row.map { it.id })
+        assertEquals("Marvel at 9", row[0].name)
+        assertEquals("one the replica has not read is as the server said", "Kept", row[1].name)
+        assertEquals("none shown, none gained", emptyList<Station>(), onNow(emptyList(), replica))
     }
 
     @Test

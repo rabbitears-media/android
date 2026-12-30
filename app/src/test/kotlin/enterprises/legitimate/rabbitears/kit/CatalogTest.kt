@@ -7,6 +7,7 @@ import enterprises.legitimate.rabbitears.api.models.ItemKind
 import enterprises.legitimate.rabbitears.api.models.WatchState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -719,5 +720,33 @@ class CatalogTest {
         assertEquals("57m", c.facts(c.item("101")!!))
         assertEquals("50m · 2 seasons · Drama", c.facts(c.item("10")!!))
         assertNull(c.rating(c.item("101")!!))
+    }
+
+    @Test
+    fun aWatchChangeThatMovesNothingIsTheSameCatalogAndOneThatDoesKeepsTheShows() {
+        val held = watch(Json.watch(101, position = 60_000))
+        val c = catalog(Json.watch(101, position = 60_000), Json.watch(102, watched = true))
+
+        assertSame(
+            "every state as held",
+            c,
+            c.watching(listOf(held, watch(Json.watch(102, watched = true)))),
+        )
+        assertSame("the ids named are as held", c, c.watching(setOf("101"), listOf(held)))
+        assertSame("an id with none held or read", c, c.watching(setOf("999"), emptyList()))
+        assertSame(c, c.with(held))
+        assertSame(c, c.without("999"))
+
+        val moved = c.watching(setOf("101"), listOf(watch(Json.watch(101, position = 90_000))))
+        assertEquals(90_000L, moved.watchState("101")?.positionMs)
+        assertEquals("another's state stands", true, moved.isWatched("102"))
+        assertEquals(
+            "the children stay in order",
+            c.children("10").map { it.id },
+            moved.children("10").map { it.id },
+        )
+        assertEquals(listOf("101", "102"), moved.children("11").map { it.id })
+        assertNull(c.watching(setOf("101"), emptyList()).watchState("101"))
+        assertEquals(60_000L, c.watchState("101")?.positionMs)
     }
 }

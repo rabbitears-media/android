@@ -6,6 +6,8 @@ import androidx.compose.runtime.setValue
 import enterprises.legitimate.rabbitears.api.models.Home
 import enterprises.legitimate.rabbitears.api.models.HomeRow
 import enterprises.legitimate.rabbitears.api.models.HomeRowKind
+import enterprises.legitimate.rabbitears.api.models.Station
+import enterprises.legitimate.rabbitears.api.models.StationStatus
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -209,6 +211,16 @@ class HomeModel(
         val WATCH_ROWS =
             listOf(HomeRowKind.continue_watching, HomeRowKind.next_up, HomeRowKind.on_now)
     }
+}
+
+/**
+ * The stations of Home's On now row [shown], each as the replica's [stations] now have it, so a
+ * program starting or ending moves the row with no ask of the server; one no longer on the air
+ * leaves it. A station the row gains is the server's to say, at Home's next load.
+ */
+fun onNow(shown: List<Station>, stations: List<Station>): List<Station> {
+    val now = stations.associateBy { it.id }
+    return shown.map { now[it.id] ?: it }.filter { it.onAir.status == StationStatus.on_air }
 }
 
 /** What Home loads again for: the replica's watch states, and the [rest] of what it follows. */

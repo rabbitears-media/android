@@ -92,7 +92,7 @@ fun Details(id: String) {
             if (known == null) value = runCatching { nav.catalog.api.call { items.getItem(id) } }
         }
     val editions by
-        produceState(emptyList<Edition>(), id, nav.app.live.library) {
+        produceState(emptyList<Edition>(), id, nav.app.live.library, nav.app.live.files) {
             value = nav.catalog.editions(id)
         }
     val fetched = answer?.getOrNull()

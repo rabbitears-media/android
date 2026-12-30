@@ -124,6 +124,65 @@ class LiveTest {
         assertEquals(progressed + 1, feed.progress)
     }
 
+    private fun rows(table: String, profile: Int, key: Any = uid(5)) =
+        mapOf(table to setOf(listOf(uid(profile), key)))
+
+    @Test
+    fun anotherProfilesFavoritesHomeRowsAndAllowedTitlesWakeNoOne() {
+        feed.profile = uid(1)
+        val before = listOf(feed.favorites, feed.household, feed.library)
+
+        feed.changed(Replica.Change(Replica.Group.Favorites, rows("favorite", 2)))
+        feed.changed(Replica.Change(Replica.Group.Favorites, rows("favorite_playlist", 2)))
+        feed.changed(Replica.Change(Replica.Group.Favorites, rows("favorite_collection", 2)))
+        feed.changed(Replica.Change(Replica.Group.Household, rows("home_row", 2, "next_up")))
+        feed.changed(Replica.Change(Replica.Group.Library, rows("account_allow", 2)))
+        assertEquals(before, listOf(feed.favorites, feed.household, feed.library))
+
+        feed.changed(Replica.Change(Replica.Group.Favorites, rows("favorite", 1)))
+        feed.changed(Replica.Change(Replica.Group.Household, rows("home_row", 1, "next_up")))
+        feed.changed(Replica.Change(Replica.Group.Library, rows("account_allow", 1)))
+        assertEquals(
+            listOf(before[0] + 1, before[1] + 1, before[2] + 1),
+            listOf(feed.favorites, feed.household, feed.library),
+        )
+    }
+
+    @Test
+    fun aChangeToTracksOrChaptersLeavesTheLibraryAlone() {
+        val library = feed.library
+        val files = feed.files
+        val shown = Replica.GROUPS.filterValues { "track" in it || "chapter" in it }.keys
+        assertEquals(setOf(Replica.Group.Files), shown)
+        assertEquals(
+            "the library group names an occasion's rows",
+            setOf(Replica.Group.Library),
+            Replica.GROUPS.filterValues { tables -> tables.any { it.startsWith("occasion") } }.keys,
+        )
+
+        feed.changed(Replica.Change(Replica.Group.Files, mapOf("track" to setOf(listOf(uid(5))))))
+        assertEquals(library, feed.library)
+        assertEquals(files + 1, feed.files)
+    }
+
+    @Test
+    fun aProgramStartingOrEndingMovesStationsAloneAndACommitMovesTheLineupToo() {
+        val stations = feed.stations
+        val lineup = feed.lineup
+
+        feed.changed(Replica.Change(Replica.Group.Stations, clock = true))
+        assertEquals(listOf(stations + 1, lineup), listOf(feed.stations, feed.lineup))
+
+        feed.changed(
+            Replica.Change(Replica.Group.Stations, mapOf("station" to setOf(listOf<Any>(uid(5))))),
+        )
+        feed.changed(Replica.Change(Replica.Group.Stations))
+        assertEquals(listOf(stations + 3, lineup + 2), listOf(feed.stations, feed.lineup))
+
+        feed.tell(listOf(Event(kind = EventKind.station)))
+        assertEquals(listOf(stations + 4, lineup + 3), listOf(feed.stations, feed.lineup))
+    }
+
     @Test
     fun anotherActiveProfileChangesEverything() {
         feed.profile = uid(1)

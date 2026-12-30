@@ -37,6 +37,11 @@ class Replica(val directory: File) {
     /** What a view reads again when its tables change. */
     enum class Group {
         Library,
+
+        /**
+         * The files, tracks and chapters behind the titles, which only a title's own page shows.
+         */
+        Files,
         Watched,
         Playlists,
         Stations,
@@ -72,8 +77,15 @@ class Replica(val directory: File) {
     /** What a write's body returns: its result, and what it changed, which every write states. */
     class Written<out T>(val value: T, val changed: Changed)
 
-    /** A committed change to [group]: every row when [rows] is null, else these rows by table. */
-    data class Change(val group: Group, val rows: Map<String, Set<List<Any>>>? = null)
+    /**
+     * A committed change to [group]: every row when [rows] is null, else these rows by table. A
+     * [clock] one is only the passing of time, as [elapsed] says.
+     */
+    data class Change(
+        val group: Group,
+        val rows: Map<String, Set<List<Any>>>? = null,
+        val clock: Boolean = false,
+    )
 
     /** Each change once committed, and every group on each new or reopened replica. */
     val changes: SharedFlow<Change>
@@ -86,7 +98,7 @@ class Replica(val directory: File) {
      * committed.
      */
     fun elapsed(group: Group) {
-        changed.tryEmit(Change(group))
+        changed.tryEmit(Change(group, clock = true))
     }
 
     private fun emit(report: Changed) {
@@ -525,8 +537,6 @@ class Replica(val directory: File) {
                         "edition",
                         "edition_file",
                         "media_file",
-                        "track",
-                        "chapter",
                         "occasion",
                         "occasion_keyword",
                         "occasion_item",
@@ -541,6 +551,7 @@ class Replica(val directory: File) {
                         "holiday_color",
                         "smart_list",
                     ),
+                Group.Files to listOf("track", "chapter"),
                 Group.Watched to listOf("watch_state"),
                 Group.Playlists to
                     listOf(

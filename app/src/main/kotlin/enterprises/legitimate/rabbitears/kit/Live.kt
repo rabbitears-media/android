@@ -19,9 +19,16 @@ import kotlinx.coroutines.flow.SharedFlow
  * What the server says has changed while this device is signed in and in view. An event names a
  * kind and ids; what changed is read again through the ordinary operations.
  */
-class LiveFeed {
-    /** Each counts the changes to what it names; a screen showing it loads again when it moves. */
+class LiveFeed(private val now: () -> Long = System::currentTimeMillis) {
+    /**
+     * Each counts the changes to what it names; a screen showing it loads again when it moves.
+     * Stations moves too as a program starts or ends.
+     */
     var stations by mutableIntStateOf(0)
+        private set
+
+    /** The commits to the stations' rows and the server's say of them, not the clock's. */
+    var lineup by mutableIntStateOf(0)
         private set
 
     var playlists by mutableIntStateOf(0)
@@ -35,6 +42,10 @@ class LiveFeed {
         private set
 
     var library by mutableIntStateOf(0)
+        private set
+
+    /** The tracks and chapters of the files. */
+    var files by mutableIntStateOf(0)
         private set
 
     var favorites by mutableIntStateOf(0)
@@ -59,8 +70,21 @@ class LiveFeed {
 
     private val watches = MutableSharedFlow<Set<String>?>(extraBufferCapacity = Channel.UNLIMITED)
 
-    /** The items whose watch state changed for [profile], or null for every item. */
+    /**
+     * The items whose watch state changed for [profile], or null for every item. The reports of the
+     * item playing on this device come back as changes to it, held by [playing].
+     */
     val watchChanges: SharedFlow<Set<String>?> = watches
+
+    private val echo = PlaybackEcho(now)
+
+    /**
+     * The item playing on this device now, or none: the watch changes naming it alone are held, and
+     * come as one change once another plays or none does.
+     */
+    fun playing(item: String?) {
+        echo.play(item)?.let { watches.tryEmit(it) }
+    }
 
     /** A line shown for a few seconds over whatever is up, as "Moved to Living Room". */
     var notice by mutableStateOf<String?>(null)
@@ -78,7 +102,10 @@ class LiveFeed {
         val kinds = batch.map { it.kind }.toSet()
         // The replica's commit tells each watch-state change, so only a resync does here.
         if (batch.isEmpty()) watches.tryEmit(null)
-        if (batch.isEmpty() || EventKind.station in kinds) stations++
+        if (batch.isEmpty() || EventKind.station in kinds) {
+            stations++
+            lineup++
+        }
         if (batch.isEmpty() || EventKind.playlist in kinds) playlists++
         if (batch.isEmpty() || EventKind.watch_together in kinds) together++
         if (batch.isEmpty() || EventKind.household in kinds) household++
@@ -95,10 +122,16 @@ class LiveFeed {
         if (rows != null && rows.values.all { it.isEmpty() }) return
         when (change.group) {
             Replica.Group.Library -> library++
-            Replica.Group.Watched ->
-                watches.tryEmit(rows?.get("watch_state")?.map { it[1] as String }?.toSet())
+            Replica.Group.Files -> files++
+            Replica.Group.Watched -> {
+                val ids = rows?.get("watch_state")?.map { it[1] as String }?.toSet()
+                if (echo.passes(ids)) watches.tryEmit(ids)
+            }
             Replica.Group.Playlists -> playlists++
-            Replica.Group.Stations -> stations++
+            Replica.Group.Stations -> {
+                stations++
+                if (!change.clock) lineup++
+            }
             Replica.Group.Household -> household++
             Replica.Group.Favorites -> favorites++
             Replica.Group.Progress -> progress++
@@ -138,10 +171,65 @@ class LiveFeed {
 
     private companion object {
         /** The tables keyed first by the profile whose row it is. */
-        val OWN = setOf("watch_state", "playlist_progress", "collection_progress")
+        val OWN =
+            setOf(
+                "watch_state",
+                "playlist_progress",
+                "collection_progress",
+                "favorite",
+                "favorite_playlist",
+                "favorite_collection",
+                "home_row",
+                "account_allow",
+            )
 
         /** The kinds followed besides the first five, which the server sends only when named. */
         val FOLLOWED = listOf(EventKind.library, EventKind.household, EventKind.progress)
+    }
+}
+
+/**
+ * Which watch changes pass while an item plays on this device. Its reports come back as changes
+ * naming its watch state alone, which every screen showing it would read again for. One heard
+ * within [SETTLE_MS] of it starting passes, as does the first heard after that, which carries the
+ * position a report first keeps; the rest wait, and come back as one change once the item no longer
+ * plays here. Every other change passes.
+ */
+internal class PlaybackEcho(private val now: () -> Long) {
+    private var item: String? = null
+    private var since = 0L
+    private var settled = false
+    private var held = false
+
+    /** [item] plays here from now, or nothing does: the item held comes back as its own change. */
+    @Synchronized
+    fun play(item: String?): Set<String>? {
+        if (item == this.item) return null
+        val back = this.item?.takeIf { held }?.let(::setOf)
+        this.item = item
+        since = now()
+        settled = false
+        held = false
+        return back
+    }
+
+    /** Whether the watch change of [ids], null for every item, passes now. */
+    @Synchronized
+    fun passes(ids: Set<String>?): Boolean {
+        val playing = item ?: return true
+        if (ids == null || ids.size != 1 || playing !in ids) return true
+        if (now() - since < SETTLE_MS) return true
+        if (!settled) {
+            settled = true
+            return true
+        }
+        held = true
+        return false
+    }
+
+    companion object {
+        /** Where a position is first kept, and a report past it that keeps it. */
+        const val SETTLE_MS = MIN_RESUME_MS + PlayerModel.REPORT_MS
     }
 }
 

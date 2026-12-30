@@ -21,11 +21,13 @@ import enterprises.legitimate.rabbitears.api.models.RelatedCollection
 import enterprises.legitimate.rabbitears.api.models.SearchResult
 import enterprises.legitimate.rabbitears.api.models.Verdict
 import enterprises.legitimate.rabbitears.api.models.WatchState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Every page of a paged listing, following nextOffset until it is absent. */
 suspend fun <T> pages(fetch: suspend (offset: Int?) -> Pair<List<T>, Int?>): List<T> {
@@ -189,7 +191,12 @@ class CatalogModel(
         reading.withLock {
             val fresh =
                 runCatching { replica.read { watch(profileId, it, ids) } }.getOrNull() ?: return
-            catalog = if (ids == null) catalog.watching(fresh) else catalog.watching(ids, fresh)
+            val held = catalog
+            // The copy is built off the main thread, where the screens draw.
+            catalog =
+                withContext(Dispatchers.Default) {
+                    if (ids == null) held.watching(fresh) else held.watching(ids, fresh)
+                }
         }
     }
 
@@ -202,6 +209,7 @@ class CatalogModel(
             Replica.Group.Library,
             Replica.Group.Household -> load()
             Replica.Group.Watched -> watched(null)
+            Replica.Group.Files,
             Replica.Group.Playlists,
             Replica.Group.Stations,
             Replica.Group.Favorites -> {}

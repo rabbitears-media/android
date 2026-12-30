@@ -47,6 +47,7 @@ import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -317,6 +318,14 @@ private fun Browse(app: AppModel) {
         }
     }
     LaunchedEffect(nav) { live.watchChanges.collect { nav.catalog.watched(it) } }
+    // Its own reports come back as watch changes of what plays here, held until it stops.
+    LaunchedEffect(nav) {
+        try {
+            snapshotFlow { nav.playingHere() }.collect { live.playing(it) }
+        } finally {
+            live.playing(null)
+        }
+    }
     LaunchedEffect(nav, app.offline) { nav.downloadedFilter.offline(app.offline) }
     // Browsing downloads, the server is asked again now and then.
     LaunchedEffect(app.offline) {
@@ -372,6 +381,13 @@ private fun Browse(app: AppModel) {
         }
     }
 }
+
+/**
+ * The video, or the song of the queue, playing on this device now; none for a station or a pause.
+ */
+private fun Navigator.playingHere(): String? =
+    (stack.lastOrNull() as? Route.Player)?.itemId
+        ?: music?.takeIf { it.playing && it.station == null }?.current?.id
 
 /**
  * Says the catalog's and Home's part of a launch to its splash. With no replica the catalog's read

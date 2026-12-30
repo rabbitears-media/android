@@ -51,6 +51,7 @@ import enterprises.legitimate.rabbitears.kit.OccasionShelf
 import enterprises.legitimate.rabbitears.kit.PlaceholderKind
 import enterprises.legitimate.rabbitears.kit.caption
 import enterprises.legitimate.rabbitears.kit.inContainer
+import enterprises.legitimate.rabbitears.kit.onNow
 import enterprises.legitimate.rabbitears.kit.placeholderKind
 import enterprises.legitimate.rabbitears.kit.resumeProgress
 import enterprises.legitimate.rabbitears.ui.theme.Palette
@@ -210,7 +211,7 @@ fun Home() {
                         item {
                             Strip(
                                 HomeRows.name(HomeRowSetting.Kind.on_now),
-                                entries.mapNotNull { it.station },
+                                onNow(entries.mapNotNull { it.station }, nav.stations.stations),
                             ) {
                                 StationTile(it, Modifier.width(tileWidth), onNow = true)
                             }
@@ -277,22 +278,19 @@ internal fun HomeLoad(nav: Navigator) {
         today = LocalDate.now()
     }
     val live = nav.app.live
+    // A burst of changes to what Home holds, as a library scan makes, asks once after it.
+    val moved = listOf(live.library, live.lineup, live.household, live.progress)
+    var settled by remember { mutableStateOf(moved) }
+    LaunchedEffect(moved) {
+        if (moved != settled) delay(MOVED_PAUSE_MS)
+        settled = moved
+    }
     // The revision counts from 0 on each showing, which loads Home whole.
     val showing = remember { Any() }
     val cause =
         HomeCause(
             rememberWatchRevision({ nav.home.shown }, aggregate = true, key = nav),
-            listOf(
-                showing,
-                nav,
-                starts,
-                today,
-                live.library,
-                live.stations,
-                live.household,
-                live.progress,
-                nav.catalog.hideKidsContent,
-            ),
+            listOf(showing, nav, starts, today, settled, nav.catalog.hideKidsContent),
         )
     val inView by rememberUpdatedState(LocalTabShown.current)
     LaunchedEffect(cause) {
@@ -305,6 +303,9 @@ internal fun HomeLoad(nav: Navigator) {
         today = LocalDate.now()
     }
 }
+
+/** How long the changes to what Home holds must stop before it asks for them. */
+private const val MOVED_PAUSE_MS = 1_000L
 
 /** What a tile or row of Also in progress shows. */
 private class Pick(
