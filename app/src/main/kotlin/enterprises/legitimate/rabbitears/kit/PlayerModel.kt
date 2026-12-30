@@ -192,7 +192,7 @@ class PlayerModel(
     var title = ""
     var subtitle: String? = null
 
-    private var cues by mutableStateOf(emptyList<SubtitleCue>())
+    private var cues by mutableStateOf(CueTrack())
     private var audioTrackId: String? = null
     private var audioPlayed: String? = null
     private var sent: CapabilitySnapshot? = null
@@ -743,7 +743,7 @@ class PlayerModel(
     }
 
     private suspend fun loadCues() {
-        cues = emptyList()
+        cues = CueTrack()
         val stream = stream ?: return
         val wanted =
             when (val choice = subtitleChoice) {
@@ -760,7 +760,7 @@ class PlayerModel(
         }
         wanted ?: return
         val text = api.call { LocalPlayback.text(this, wanted.url) } ?: return
-        cues = SubtitleCue.parse(text)
+        cues = CueTrack(SubtitleCue.parse(text))
     }
 
     private fun subtitleTrackId() = (subtitleChoice as? SubtitleChoice.Track)?.id

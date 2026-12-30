@@ -27,7 +27,29 @@ data class SubtitleCue(val startMs: Long, val endMs: Long, val text: String) {
     }
 }
 
-fun List<SubtitleCue>.at(ms: Long): String? = firstOrNull {
-    it.startMs <= ms && ms < it.endMs
+/** The cues of one track, found by time in O(log n). */
+class CueTrack(cues: List<SubtitleCue> = emptyList()) {
+    private val cues = cues.sortedBy { it.startMs }
+
+    // reach[i] is the latest end among cues[0..i], so the first cue showing at a time is the first
+    // whose reach passes it.
+    private val reach =
+        LongArray(this.cues.size).also {
+            var latest = Long.MIN_VALUE
+            this.cues.forEachIndexed { i, cue ->
+                latest = maxOf(latest, cue.endMs)
+                it[i] = latest
+            }
+        }
+
+    /** The text of the first cue showing at [ms]. */
+    fun at(ms: Long): String? {
+        var low = 0
+        var high = reach.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (reach[mid] > ms) high = mid else low = mid + 1
+        }
+        return cues.getOrNull(low)?.takeIf { it.startMs <= ms }?.text
+    }
 }
-    ?.text
