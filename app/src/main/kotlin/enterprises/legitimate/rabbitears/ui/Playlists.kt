@@ -306,12 +306,13 @@ fun AddTo(
         }
     }
     val create = {
+        busy = true
         scope.launch {
             val playlistId =
                 if (target == AddTarget.Playlist) model.create(name, kind)?.id
                 else stations.create(name, kind)?.playlistId
             made = playlistId
-            playlistId?.let { add(it, editionId) }
+            if (playlistId == null) busy = false else add(playlistId, editionId)
         }
     }
     rescheduling?.let {
