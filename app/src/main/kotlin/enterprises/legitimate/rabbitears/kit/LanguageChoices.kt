@@ -27,7 +27,9 @@ suspend fun listLanguages(api: Api): Languages =
  * The languages a picker offers: those the library [listed] and the one [chosen] when the library
  * no longer has it, each once, by the name a person reads.
  */
-fun languageChoices(listed: List<String>, chosen: String?): List<String> =
-    (listed + listOfNotNull(chosen?.takeIf { it.isNotEmpty() }))
-        .distinctBy { it.lowercase() }
-        .sortedBy { Format.language(it) }
+fun languageChoices(listed: List<String>, chosen: String?): List<String> {
+    val codes =
+        (listed + listOfNotNull(chosen?.takeIf { it.isNotEmpty() })).distinctBy { it.lowercase() }
+    val names = codes.associateWith { Format.language(it) }
+    return codes.sortedBy { names.getValue(it) }
+}

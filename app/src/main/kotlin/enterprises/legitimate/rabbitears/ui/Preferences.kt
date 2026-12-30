@@ -451,10 +451,7 @@ private fun PlaybackPage() {
                 }
             }
         }
-        val languages by
-            produceState<Languages>(Languages.Unread, app.offline) {
-                value = if (app.offline) Languages.Unread else listLanguages(nav.catalog.api)
-            }
+        val languages = rememberLanguages()
         val listed = languages as? Languages.Listed
         if (languages != Languages.Absent) {
             LanguagePicker("Audio language", profile.audioLanguage, listed?.audio.orEmpty()) {
@@ -471,6 +468,18 @@ private fun PlaybackPage() {
             }
         }
     }
+}
+
+/** The languages the library lists, for the pickers; [Languages.Unread] while offline. */
+@Composable
+internal fun rememberLanguages(): Languages {
+    val nav = LocalNav.current
+    val offline = nav.app.offline
+    val languages by
+        produceState<Languages>(Languages.Unread, offline) {
+            value = if (offline) Languages.Unread else listLanguages(nav.catalog.api)
+        }
+    return languages
 }
 
 /** A profile with no language set leaves the choice to each title: "Default". */

@@ -28,10 +28,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -72,7 +72,6 @@ import enterprises.legitimate.rabbitears.kit.Skips
 import enterprises.legitimate.rabbitears.kit.UP_NEXT_SECONDS
 import enterprises.legitimate.rabbitears.kit.householdMembers
 import enterprises.legitimate.rabbitears.kit.languageChoices
-import enterprises.legitimate.rabbitears.kit.listLanguages
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -129,12 +128,23 @@ private const val GRID_COLUMNS = 4
 /** What [TvSettingsNav] moves among, as the last composition built it. */
 private class Built : TvSettingsContent {
     var settings: List<TvSetting> = emptyList()
+        set(value) {
+            field = value
+            sections = value.map { it.row }
+        }
+
     var rowsOf: List<List<TvSetting>> = emptyList()
+        set(value) {
+            field = value
+            rowsByOf = value.map { rows -> rows.map { it.row } }
+        }
 
-    override val sections: List<TvRow>
-        get() = settings.map { it.row }
+    override var sections: List<TvRow> = emptyList()
+        private set
 
-    override fun rows(section: Int) = rowsOf.getOrNull(section).orEmpty().map { it.row }
+    private var rowsByOf: List<List<TvRow>> = emptyList()
+
+    override fun rows(section: Int) = rowsByOf.getOrNull(section).orEmpty()
 }
 
 /** A list row's least height: all of an adult's sections fit one 960 by 540 dp screen. */
@@ -154,17 +164,15 @@ internal fun TvSettings() {
     val app = nav.app
     val profile = app.activeProfile ?: return
     val scope = rememberCoroutineScope()
-    var error by remember { mutableStateOf<String?>(null) }
+    val error = remember { mutableStateOf<String?>(null) }
     val homeRows = nav.homeRows
     LaunchedEffect(homeRows, app.live.household) { homeRows.load() }
-    val languages by
-        produceState<Languages>(Languages.Unread, app.offline) {
-            value = if (app.offline) Languages.Unread else listLanguages(nav.catalog.api)
-        }
+    val languages = rememberLanguages()
     val screen = nav.stack.lastOrNull()
     val save: (suspend () -> Unit) -> Unit = { block ->
         scope.launch {
-            error = runCatching { block() }.exceptionOrNull()?.let { AppError.from(it).message }
+            error.value =
+                runCatching { block() }.exceptionOrNull()?.let { AppError.from(it).message }
         }
     }
     val groups =
@@ -221,12 +229,27 @@ internal fun TvSettings() {
                 PreferenceSection.ThisPhone -> emptyList()
             }
         } + footer.map { emptyList() }
+    TvSettingsScreen(profile, built, tvNav, error)
+}
+
+/**
+ * The panels at the [tvNav]'s place. Only this reads the place, so a key that moves it leaves the
+ * rows [TvSettings] built as they are.
+ */
+@Composable
+private fun TvSettingsScreen(
+    profile: Account,
+    built: Built,
+    tvNav: TvSettingsNav,
+    error: MutableState<String?>,
+) {
+    val homeRows = LocalNav.current.homeRows
     var moves by remember { mutableIntStateOf(0) }
     val target = remember { FocusRequester() }
     LaunchedEffect(moves) { runCatching { target.requestFocus() } }
     BackHandler(tvNav.level > 0) { if (tvNav.back()) moves++ }
     // A save's failure is told in its own section only.
-    LaunchedEffect(tvNav.section) { error = null }
+    LaunchedEffect(tvNav.section) { error.value = null }
     fun take(step: TvStep) {
         when (step) {
             TvStep.None -> {}
@@ -246,7 +269,7 @@ internal fun TvSettings() {
         if (level == 0) ProfileHeader(profile) else Crumbs(tvNav.crumbs)
         val browsing =
             built.settings.getOrNull(tvNav.section)?.title == PreferenceSection.Browsing.title
-        val shown = (error ?: homeRows.error.takeIf { browsing }).takeIf { level > 0 }
+        val shown = (error.value ?: homeRows.error.takeIf { browsing }).takeIf { level > 0 }
         shown?.let { Text(it, color = Palette.accent) }
         Row(
             Modifier.weight(1f).fillMaxWidth().onPreviewKeyEvent {
