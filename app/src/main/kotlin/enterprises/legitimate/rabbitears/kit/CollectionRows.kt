@@ -31,7 +31,7 @@ internal object CollectionRows {
     fun watch(me: String): String {
         val browsed =
             "FROM collection_movie cm WHERE cm.collection_id = c.id " +
-                "AND cm.item_id IN (SELECT item_id FROM profile_item WHERE account_id = $me)"
+                "AND ${browsedBy("cm.item_id", me)}"
         return "(SELECT COUNT(*) $browsed AND NOT EXISTS (SELECT 1 FROM watch_state w " +
             "WHERE w.account_id = $me AND w.item_id = cm.item_id AND w.watched = 1)) AS unwatched_count, " +
             "EXISTS (SELECT 1 $browsed AND EXISTS (SELECT 1 FROM watch_state w " +

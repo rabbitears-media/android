@@ -28,9 +28,11 @@ internal const val SHOWN_CREDIT =
 /** A profile browses an item the way the server's BrowseAudienceFor decides. */
 internal const val BROWSED_BY = "IN (SELECT item_id FROM profile_item WHERE account_id = ?)"
 
-/** [BROWSED_BY] for [column], as [seenBy] is for [SEEN_BY]. */
-internal fun browsedBy(column: String) =
-    "EXISTS (SELECT 1 FROM profile_item bv WHERE bv.account_id = ? AND bv.item_id = $column)"
+/**
+ * [BROWSED_BY] for [column], as [seenBy] is for [SEEN_BY]; [account] is the profile's expression.
+ */
+internal fun browsedBy(column: String, account: String = "?") =
+    "EXISTS (SELECT 1 FROM profile_item bv WHERE bv.account_id = $account AND bv.item_id = $column)"
 
 /** A movie's collection while the metadata settings use remote data, as collection.franchise. */
 internal const val FRANCHISE =
@@ -116,7 +118,7 @@ internal fun ReplicaRows.neighbors(
 internal val COLLECTION_SQL =
     "SELECT c.id, c.tmdb_id, c.name, c.overview, c.created_at, c.modified_at, " +
         "(SELECT COUNT(*) FROM collection_movie cm WHERE cm.collection_id = c.id " +
-        "AND cm.item_id IN (SELECT item_id FROM profile_item WHERE account_id = a.account_id)) AS movie_count, " +
+        "AND ${browsedBy("cm.item_id", "a.account_id")}) AS movie_count, " +
         "${CollectionRows.watch("a.account_id")}, " +
         "${CollectionRows.art("poster_url", "a.account_id")} AS poster_url, " +
         "${CollectionRows.art("backdrop_url", "a.account_id")} AS backdrop_url " +
