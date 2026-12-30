@@ -30,10 +30,13 @@ fun ChangePin() {
     var pin by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
     val valid = pin.length == PinEntry.LENGTH && pin.all { it in '0'..'9' } && pin == confirmation
     val mismatch = confirmation.isNotEmpty() && confirmation != pin
 
     fun save(pin: String?) {
+        busy = true
+        error = null
         scope.launch {
             try {
                 app.setOwnPin(pin)
@@ -41,6 +44,7 @@ fun ChangePin() {
             } catch (e: AppError) {
                 error = e.message
             }
+            busy = false
         }
     }
 
@@ -63,9 +67,11 @@ fun ChangePin() {
         error?.let { Text(it, color = Palette.accent) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (profile.hasPin)
-                TextButton({ save(null) }) { Text("Remove PIN", color = Palette.accent) }
+                TextButton({ save(null) }, enabled = !busy) {
+                    Text("Remove PIN", color = Palette.accent)
+                }
             Spacer(Modifier.weight(1f))
-            Pill("Save", { save(pin) }, primary = true, enabled = valid)
+            Pill("Save", { save(pin) }, primary = true, enabled = valid && !busy)
         }
     }
 }
