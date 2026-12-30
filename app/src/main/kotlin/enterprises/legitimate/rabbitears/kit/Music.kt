@@ -278,6 +278,22 @@ class MusicModel(
     }
         .orEmpty()
 
+    /**
+     * The plays of each of [ids], as Popular counts them. A change to a song's position moves none;
+     * a play recorded moves its count. Empty when unread.
+     */
+    suspend fun plays(ids: Set<String>): Map<String, Long> = read { db, _ ->
+        db.rows(
+                "SELECT item_id, COALESCE(SUM(play_count), 0) FROM watch_state " +
+                    "WHERE ${ReplicaRows.inIds("item_id", "?")} GROUP BY item_id",
+                ReplicaRows.json(ids),
+            ) {
+                Uid.text(it.getBlob(0)) to it.getLong(1)
+            }
+            .toMap()
+    }
+        .orEmpty()
+
     /** Null after an error, which [error] names. */
     private suspend fun <T> read(body: (SQLiteConnection, String) -> T): T? = call {
         replica.read { body(it, profileId) }

@@ -411,14 +411,20 @@ fun ArtistScreen(id: String) {
     val nav = LocalNav.current
     val scope = nav.music?.scope
     val detail = rememberLoaded(id) { nav.musicLibrary.artist(id) }
-    // Popular ranks plays, so a watch change to any of the artist's songs reads it again.
+    // Popular ranks plays, so a play recorded for any of the artist's songs reads it again; a
+    // change to where one stands moves no play.
     val songs by
         produceState(emptySet<String>(), id) {
             value = nav.musicLibrary.songsBy(id).mapTo(mutableSetOf()) { it.id }
         }
-    val played = rememberWatchRevision({ songs }, key = id)
-    LaunchedEffect(played) {
-        if (played == 0) return@LaunchedEffect
+    val changed = rememberWatchRevision({ songs }, key = id)
+    var plays by remember(id) { mutableStateOf<Map<String, Long>?>(null) }
+    LaunchedEffect(changed, songs) {
+        if (songs.isEmpty()) return@LaunchedEffect
+        val counted = nav.musicLibrary.plays(songs)
+        val before = plays
+        plays = counted
+        if (before == null || before == counted) return@LaunchedEffect
         val popular = nav.musicLibrary.popular(id) ?: return@LaunchedEffect
         detail.value = detail.value?.copy(popular = popular)
     }

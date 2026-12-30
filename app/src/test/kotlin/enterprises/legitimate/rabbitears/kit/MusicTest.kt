@@ -525,6 +525,28 @@ class MusicModelTest {
     }
 
     @Test
+    fun playsCountAsPopularCountsThemAndMoveWithAPlayAndNotAPosition() = runBlocking {
+        val replica = played()
+        val model = model(replica)
+        val songs = setOf(uid(3), uid(2), uid(1))
+        assertEquals(mapOf(uid(3) to 5L, uid(2) to 4L), model.plays(songs))
+
+        replica.seed {
+            it.execute("UPDATE watch_state SET position_ms = 40000 WHERE item_id = ${sqlId(3)}")
+        }
+        assertEquals("a position is no play", mapOf(uid(3) to 5L, uid(2) to 4L), model.plays(songs))
+
+        replica.seed {
+            it.execute(
+                "UPDATE watch_state SET play_count = play_count + 1 " +
+                    "WHERE account_id = ${sqlId(1)} AND item_id = ${sqlId(3)}",
+            )
+        }
+        assertEquals(mapOf(uid(3) to 6L, uid(2) to 4L), model.plays(songs))
+        assertEquals(emptyMap<String, Long>(), model.plays(emptySet()))
+    }
+
+    @Test
     fun aServerSlowerThanTheWaitLeavesPopularToThePlaysHeldHere() = runBlocking {
         server.before = { if (it == "GET /music/songs") Thread.sleep(2_000) }
         server.on("GET /music/songs", body = Json.page(MusicJson.song("7")))
