@@ -211,6 +211,21 @@ object MusicRows {
         return rows.first.map { album(it, extras[Uid.text(it["id"] as ByteArray)]) } to rows.second
     }
 
+    /** An album's id and title, and its artist's name. */
+    data class AlbumLine(val id: String, val title: String, val artistName: String)
+
+    /** [albums]' every album in its default order, with only what a list of them shows. */
+    fun albumLines(db: SQLiteConnection, profile: String): List<AlbumLine> {
+        val filter = Filter(limit = Filter.ALL)
+        return db.rows(
+            "SELECT al.id, al.parsed_title, m.artist_name ${albumsFrom(filter)} " +
+                "ORDER BY ${sortKey("al")}, al.id",
+            *filter.arguments(profile),
+        ) {
+            AlbumLine(Uid.text(it.getBlob(0)), it.getText(1), it.getText(2))
+        }
+    }
+
     /**
      * An album row: id, library_id, parent_id, parsed_title, parsed_year, added_at, artist_name,
      * song_count, duration_ms, lossless, last_played_at, poster_url.
@@ -252,7 +267,8 @@ object MusicRows {
                 "FROM watch_state w JOIN item s ON s.id = w.item_id " +
                 "WHERE w.account_id = ?1 AND s.kind = ${FavoriteKind.song.sql} AND " +
                 "w.last_played_at IS NOT NULL " +
-                "AND s.parent_id IN (SELECT item_id FROM profile_item WHERE account_id = ?1) " +
+                "AND EXISTS (SELECT 1 FROM profile_item pv WHERE pv.account_id = ?1 " +
+                "AND pv.item_id = s.parent_id) " +
                 "GROUP BY s.parent_id"
         val playlists =
             "SELECT 'playlist' AS kind, id, last_played_at AS at FROM playlist WHERE owner_id = ?1 " +

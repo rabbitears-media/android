@@ -3,6 +3,11 @@ package enterprises.legitimate.rabbitears.kit
 import enterprises.legitimate.rabbitears.api.models.LibraryKind
 import enterprises.legitimate.rabbitears.api.models.StationStatus
 import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 
 /**
  * Android Auto's browse tree for one profile, read from the replica as CarPlay's lists are:
@@ -13,7 +18,31 @@ class AutoLibrary(
     private val replica: Replica,
     private val profileId: String,
     private val stations: StationsModel,
+    scope: CoroutineScope,
 ) {
+    /** Moves with each commit to the library or the playlists, which end what [kept] holds. */
+    private val moves = AtomicInteger()
+
+    private val kept = ConcurrentHashMap<String, Pair<Int, List<Node>>>()
+
+    private val watching =
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            replica.changes.collect {
+                if (it.group == Replica.Group.Library || it.group == Replica.Group.Playlists)
+                    moves.incrementAndGet()
+            }
+        }
+
+    /** Stops following the replica, once this library is replaced. */
+    fun close() = watching.cancel()
+
+    /** The nodes of [parent], read again only after the library or the playlists changed. */
+    private suspend fun kept(parent: String, read: suspend () -> List<Node>): List<Node> {
+        val at = moves.get()
+        kept[parent]?.let { (movedAt, nodes) -> if (movedAt == at) return nodes }
+        return read().also { kept[parent] = at to it }
+    }
+
     /** A folder's [id] is one of the constants here; a playable one is `kind:uuid`. */
     data class Node(val id: String, val title: String, val subtitle: String? = null) {
         val playable
@@ -37,18 +66,20 @@ class AutoLibrary(
                     }
                 }
             PLAYLISTS ->
-                replica.read { db ->
-                    PlaylistRows.playlists(db, ReplicaRows.id(profileId))
-                        .filter { it.kind == LibraryKind.music }
-                        .map {
-                            Node("$PLAYLIST:${it.id}", it.name, Format.plural(it.itemCount, "song"))
+                kept(PLAYLISTS) {
+                    replica.read { db ->
+                        PlaylistRows.musicLines(db, ReplicaRows.id(profileId)).map {
+                            Node("$PLAYLIST:${it.id}", it.name, Format.plural(it.count, "song"))
                         }
+                    }
                 }
             ALBUMS ->
-                replica.read { db ->
-                    MusicRows.albums(db, profileId, MusicRows.Filter(limit = MusicRows.Filter.ALL))
-                        .first
-                        .map { album(it.id, it.title, it.artistName) }
+                kept(ALBUMS) {
+                    replica.read { db ->
+                        MusicRows.albumLines(db, profileId).map {
+                            album(it.id, it.title, it.artistName)
+                        }
+                    }
                 }
             STATIONS -> {
                 stations.load(LibraryKind.music)

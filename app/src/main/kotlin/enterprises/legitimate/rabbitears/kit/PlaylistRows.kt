@@ -119,6 +119,26 @@ internal object PlaylistRows {
             "p.id IN (SELECT playlist_id FROM profile_playlist WHERE account_id = ?1)",
         )
 
+    /** A music playlist's id and name, and how many of its rows the profile may see. */
+    data class Line(val id: String, val name: String, val count: Int)
+
+    /** [playlists]' music ones, by name, with only what a list of them shows. */
+    fun musicLines(db: SQLiteConnection, profile: ByteArray): List<Line> {
+        val music =
+            "p.kind = 'music' AND p.id IN (SELECT playlist_id FROM profile_playlist " +
+                "WHERE account_id = ?1)"
+        return db.rows(
+            "SELECT p.id, p.name, COALESCE(t.item_count, 0) FROM playlist p LEFT JOIN " +
+                "(SELECT r.playlist_id, COUNT(*) AS item_count FROM " +
+                "${rowsOf("IN (SELECT p.id FROM playlist p WHERE $music)")} r " +
+                "WHERE ${seen("r.item_id")} GROUP BY r.playlist_id) t ON t.playlist_id = p.id " +
+                "WHERE $music ORDER BY p.name COLLATE NOCASE, p.id",
+            profile,
+        ) {
+            Line(Uid.text(it.getBlob(0)), it.getText(1), it.getLong(2).toInt())
+        }
+    }
+
     /**
      * The [WatchStep] of each playlist profile_playlist lists for the profile but a music one, by
      * id: its play order's rows the profile may see, a title listed twice counted twice. One with

@@ -307,7 +307,10 @@ class PlaybackService : MediaLibraryService() {
         library?.let { (built, tree) -> if (built == key) return tree }
         val stations =
             StationsModel(api, sync.replica, sync.queue, profile.id, zone = { model.serverZone })
-        return AutoLibrary(sync.replica, profile.id, stations).also { library = key to it }
+        library?.second?.close()
+        return AutoLibrary(sync.replica, profile.id, stations, app.scope).also {
+            library = key to it
+        }
     }
 
     /** The id of the song playing from the library; none on a station, which has no star. */

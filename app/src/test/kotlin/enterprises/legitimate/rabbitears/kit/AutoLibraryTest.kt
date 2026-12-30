@@ -1,7 +1,9 @@
 package enterprises.legitimate.rabbitears.kit
 
 import androidx.sqlite.SQLiteConnection
+import enterprises.legitimate.rabbitears.api.models.LibraryKind
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -20,10 +22,13 @@ class AutoLibraryTest {
     private val fixture = ReplicaFixture()
     private val server = FakeServer()
     private val scope = CoroutineScope(Job())
+    private val watching = CoroutineScope(Job() + Dispatchers.Unconfined)
+    private lateinit var replica: Replica
 
     @After
     fun tearDown() = runBlocking {
         scope.cancel()
+        watching.cancel()
         fixture.remove()
     }
 
@@ -57,7 +62,10 @@ class AutoLibraryTest {
                 db.station(9, "Sunday Vinyl", kind = "music", timing = "continuous")
                 rows(db)
             }
-            .let { AutoLibrary(it, uid(profile), stationsModel(it, profile, server)) }
+            .let {
+                replica = it
+                AutoLibrary(it, uid(profile), stationsModel(it, profile, server), watching)
+            }
 
     private fun SQLiteConnection.playlistPlayed(id: Int, at: String) =
         execute("UPDATE playlist SET last_played_at = ? WHERE id = ?", ms(at), idBytes(id))
@@ -189,5 +197,95 @@ class AutoLibraryTest {
             "Open Rabbit Ears on your phone to load your library.",
             said[AppModel.Phase.Browsing],
         )
+    }
+
+    private suspend fun write(sql: String, changed: Replica.Changed, vararg args: Any?) =
+        replica.write {
+            it.execute(sql, *args)
+            Replica.Written(Unit, changed)
+        }
+
+    private fun changed(table: String, id: Int) =
+        Replica.Changed.Rows(mapOf(table to setOf(listOf<Any>(uid(id)))))
+
+    @Test
+    fun theAlbumsAreReadAgainOnlyAfterTheLibraryChanges() = runBlocking {
+        val library = library()
+        assertEquals(
+            listOf("In Rainbows", "Punisher"),
+            library.children(AutoLibrary.ALBUMS).map { it.title },
+        )
+
+        write(
+            "UPDATE item SET parsed_title = 'Zed' WHERE id = ?",
+            Replica.Changed.NONE,
+            idBytes(50),
+        )
+        assertEquals(
+            "nothing told it",
+            listOf("In Rainbows", "Punisher"),
+            library.children(AutoLibrary.ALBUMS).map { it.title },
+        )
+
+        write("UPDATE item SET parsed_title = 'Zed' WHERE id = ?", changed("item", 50), idBytes(50))
+        assertEquals(
+            listOf("Punisher", "Zed"),
+            library.children(AutoLibrary.ALBUMS).map { it.title },
+        )
+    }
+
+    @Test
+    fun thePlaylistsAreReadAgainOnlyAfterThePlaylistsChange() = runBlocking {
+        val library = library()
+        assertEquals(listOf("Road trip"), library.children(AutoLibrary.PLAYLISTS).map { it.title })
+
+        write("UPDATE playlist SET name = 'Zed' WHERE id = ?", Replica.Changed.NONE, idBytes(3))
+        assertEquals(listOf("Road trip"), library.children(AutoLibrary.PLAYLISTS).map { it.title })
+
+        write("UPDATE playlist SET name = 'Zed' WHERE id = ?", changed("playlist", 3), idBytes(3))
+        assertEquals(listOf("Zed"), library.children(AutoLibrary.PLAYLISTS).map { it.title })
+    }
+
+    @Test
+    fun aClosedLibraryStopsFollowingTheReplica() = runBlocking {
+        val library = library()
+        library.children(AutoLibrary.ALBUMS)
+        library.close()
+
+        write("UPDATE item SET parsed_title = 'Zed' WHERE id = ?", changed("item", 50), idBytes(50))
+
+        assertEquals(
+            listOf("In Rainbows", "Punisher"),
+            library.children(AutoLibrary.ALBUMS).map { it.title },
+        )
+    }
+
+    @Test
+    fun theLeanListsHoldWhatTheFullOnesDoForEveryProfile() = runBlocking {
+        library()
+        for (profile in 1..3) {
+            replica.profile = uid(profile)
+            replica.read { db ->
+                val me = ReplicaRows.id(uid(profile))
+                assertEquals(
+                    "playlists of $profile",
+                    PlaylistRows.playlists(db, me)
+                        .filter { it.kind == LibraryKind.music }
+                        .map { PlaylistRows.Line(it.id, it.name, it.itemCount) },
+                    PlaylistRows.musicLines(db, me),
+                )
+                assertEquals(
+                    "albums of $profile",
+                    MusicRows.albums(
+                            db,
+                            uid(profile),
+                            MusicRows.Filter(limit = MusicRows.Filter.ALL),
+                        )
+                        .first
+                        .map { MusicRows.AlbumLine(it.id, it.title, it.artistName) },
+                    MusicRows.albumLines(db, uid(profile)),
+                )
+            }
+        }
     }
 }
