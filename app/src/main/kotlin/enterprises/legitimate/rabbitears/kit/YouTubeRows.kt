@@ -23,7 +23,8 @@ object YouTubeRows {
     /**
      * Channels with videos, by title, `latest` (newest video first) or `best` (a title starting
      * with the query first), any of them [reversed]; with an id, that one, with videos or none.
-     * Binds ?1 me, ?2 id, ?3 q.
+     * Binds ?1 me, ?2 id, ?3 q. A [limit], for `best` only, cuts the channels to the first before
+     * their counts are made; it binds ?4.
      */
     fun channels(
         db: SQLiteConnection,
@@ -34,11 +35,22 @@ object YouTubeRows {
         id: String? = null,
         query: String? = null,
         audience: Audience = Audience.Browse,
+        limit: Int? = null,
     ): List<YouTubeChannel> {
+        require(limit == null || best) { "A limit cuts the title order." }
         val title = "c.parsed_title COLLATE NOCASE, c.id"
         val by =
             if (best) "instr(lower(c.parsed_title), lower(?3)) != 1, $title"
             else if (sort == YouTubeChannelSort.latest) "last IS NULL, last DESC, $title" else title
+        val matching =
+            "c.kind = 'channel' AND EXISTS (SELECT 1 FROM ${audience.view} cv " +
+                "WHERE cv.account_id = ?1 AND cv.item_id = c.id) " +
+                "AND (?2 IS NULL AND EXISTS (SELECT 1 FROM item v WHERE v.parent_id = c.id) OR c.id = ?2) " +
+                "AND (?3 IS NULL OR instr(lower(c.parsed_title), lower(?3)) > 0)" +
+                ReplicaSearch.narrowed("c.id", query, "?3")
+        val channels =
+            if (limit == null) "item c WHERE $matching"
+            else "(SELECT * FROM item c WHERE $matching ORDER BY $by LIMIT ?4) c WHERE 1"
         return db.rows(
                 "SELECT c.id, c.library_id, c.parsed_title, c.added_at, c.audience, c.shown_audience, " +
                     "${ReplicaRows.art("poster_url", "c.id", "?1")} AS poster_url, " +
@@ -51,14 +63,12 @@ object YouTubeRows {
                     "WHERE v.parent_id = c.id AND w.position_ms > 0) AS in_progress, " +
                     "(SELECT MAX(vm.published_at) FROM item v JOIN item_metadata vm ON vm.item_id = v.id " +
                     "AND vm.source = 'local' WHERE v.parent_id = c.id) AS last " +
-                    "FROM item c WHERE c.kind = 'channel' " +
-                    "AND c.id IN (SELECT item_id FROM ${audience.view} WHERE account_id = ?1) " +
-                    "AND (?2 IS NULL AND EXISTS (SELECT 1 FROM item v WHERE v.parent_id = c.id) OR c.id = ?2) " +
-                    "AND (?3 IS NULL OR instr(lower(c.parsed_title), lower(?3)) > 0) " +
+                    "FROM $channels " +
                     "ORDER BY ${if (reversed) ReplicaRows.reversed(by) else by}",
                 ReplicaRows.id(profile),
                 id?.let(ReplicaRows::id),
                 query,
+                *listOfNotNull(limit).toTypedArray(),
             ) {
                 it.row()
             }
@@ -228,7 +238,7 @@ object YouTubeRows {
             "LEFT JOIN item_metadata m ON m.item_id = v.id AND m.source = 'local' " +
             "LEFT JOIN watch_state w ON w.item_id = v.id AND w.account_id = ?1 " +
             "WHERE v.kind = 'video' " +
-            "AND v.id IN (SELECT item_id FROM ${filter.audience.view} WHERE account_id = ?1) " +
+            "AND EXISTS (SELECT 1 FROM ${filter.audience.view} vv WHERE vv.account_id = ?1 AND vv.item_id = v.id) " +
             "AND (?2 IS NULL OR v.parent_id = ?2) AND (?3 IS NULL OR v.id = ?3) " +
             "AND (NOT ?4 OR COALESCE(w.watched, 0) = 0) " +
             "AND (?5 IS NULL OR instr(lower(v.parsed_title), lower(?5)) > 0) " +

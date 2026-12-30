@@ -159,6 +159,25 @@ class ReplicaTest {
     }
 
     @Test
+    fun aReplicaFromBeforeTheSearchKeysIsIndexedAgainWhenItOpens() = runBlocking {
+        val replica = fixture.v1(sample = true)
+        replica.close()
+        ReplicaFixture.driver.open(File(fixture.directory, fixture.current()).path).use { db ->
+            db.execute("DROP TABLE fts_item_key")
+            db.execute("DROP TABLE fts_person_key")
+        }
+
+        val reopened = fixture.open()
+        val keyed = reopened.read { db ->
+            db.rows("SELECT count(*) FROM fts_item_key") { it.getLong(0) }.single() to
+                db.rows("SELECT count(*) FROM fts_item") { it.getLong(0) }.single()
+        }
+
+        assertEquals(keyed.second, keyed.first)
+        assertTrue(keyed.first > 0)
+    }
+
+    @Test
     fun aReplicaReopenedForTheProfileItShowsWritesNothingToShowIt() = runBlocking {
         val replica = fixture.v1(sample = true)
         replica.profile = uid(1)

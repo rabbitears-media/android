@@ -174,4 +174,89 @@ class ReplicaSearchTest {
         assertEquals(emptyList<String>(), items("cable"))
         assertEquals(ids(1), items("wire"))
     }
+
+    private fun count(table: String) =
+        db.rows("SELECT count(*) FROM $table") { it.getLong(0) }.single()
+
+    @Test
+    fun updateDropsAnItemThatNoLongerHoldsAKindSearchedAndLeavesOneRowForOneReindexedTwice() {
+        item(1, "movie", "Antenna")
+        item(2, "movie", "Bunny")
+        ReplicaSearch.build(db)
+        db.execute("UPDATE item SET kind = 'season' WHERE id = ${sqlId(1)}")
+
+        repeat(2) { ReplicaSearch.update(db, mapOf("item" to listOf(idBytes(1), idBytes(2)))) }
+
+        assertEquals(emptyList<String>(), items("antenna"))
+        assertEquals(ids(2), items("bunny"))
+        assertEquals(1L, count("fts_item"))
+        assertEquals(1L, count("fts_item_key"))
+    }
+
+    @Test
+    fun updateTakesAPersonOutOfTheIndexByRowid() {
+        db.execute(
+            "INSERT INTO person(id, name) VALUES (?, 'Sam'), (?, 'Robin')",
+            idBytes(1),
+            idBytes(2),
+        )
+        ReplicaSearch.build(db)
+        db.execute("DELETE FROM person WHERE id = ${sqlId(1)}")
+
+        ReplicaSearch.update(db, mapOf("person" to listOf(idBytes(1))))
+
+        assertEquals(1L, count("fts_person"))
+        assertEquals(1L, count("fts_person_key"))
+        assertEquals(emptyList<String>(), ReplicaSearch.people("sam", db))
+        assertEquals(ids(2), ReplicaSearch.people("rob", db))
+    }
+
+    @Test
+    fun musicAndYouTubeTitlesAreIndexedAndNarrowTheirListings() {
+        item(1, "song", "Antenna Song")
+        item(2, "channel", "Antenna Channel")
+        item(3, "album", "Bunny")
+        item(4, "season", "Antenna Season")
+        ReplicaSearch.build(db)
+
+        val found =
+            db.rows("SELECT item_id FROM fts_item WHERE fts_item MATCH '\"antenna\"'") {
+                Uid.text(it.getBlob(0))
+            }
+        assertEquals(ids(1, 2).toSet(), found.toSet())
+        assertEquals(
+            "a short query narrows nothing",
+            "",
+            ReplicaSearch.narrowed("i.id", "an", "?7"),
+        )
+    }
+
+    @Test
+    fun installIndexesAgainAReplicaBuiltBeforeTheKeyTables() {
+        item(1, "movie", "Antenna")
+        item(2, "song", "Antenna Song")
+        ReplicaSearch.build(db)
+        db.execute("DROP TABLE fts_item_key")
+        db.execute("DROP TABLE fts_person_key")
+
+        ReplicaSearch.install(db)
+        ReplicaSearch.install(db)
+
+        assertEquals(2L, count("fts_item_key"))
+        assertEquals(ids(1), items("antenna"))
+        db.execute("DELETE FROM item WHERE id = ${sqlId(1)}")
+        ReplicaSearch.update(db, mapOf("item" to listOf(idBytes(1))))
+        assertEquals(1L, count("fts_item"))
+    }
+
+    @Test
+    fun installLeavesAReplicaWithoutFullTextTablesAlone() {
+        ReplicaSearch.install(db)
+
+        assertEquals(
+            0L,
+            db.rows("SELECT count(*) FROM sqlite_schema WHERE name LIKE 'fts_%'") { it.getLong(0) }
+                .single(),
+        )
+    }
 }

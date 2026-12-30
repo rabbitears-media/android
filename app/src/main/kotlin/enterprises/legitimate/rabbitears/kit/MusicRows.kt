@@ -144,7 +144,7 @@ object MusicRows {
                     "${ReplicaRows.art("poster_url", "a.id", "?1")} AS poster_url, " +
                     "CASE WHEN k.mode THEN m.clean_album_count ELSE m.album_count END AS album_count, " +
                     "CASE WHEN k.mode THEN m.clean_song_count ELSE m.song_count END AS song_count " +
-                    "${artistsFrom()} ORDER BY ${order(filter, "a", by)}",
+                    "${artistsFrom(filter)} ORDER BY ${order(filter, "a", by)}",
             )
         val extras = extras(db, rows.first)
         return rows.first.map { artist(it, extras[Uid.text(it["id"] as ByteArray)]) } to rows.second
@@ -172,7 +172,7 @@ object MusicRows {
     }
 
     fun countArtists(db: SQLiteConnection, profile: String, filter: Filter) =
-        count(db, profile, filter, artistsFrom())
+        count(db, profile, filter, artistsFrom(filter))
 
     /**
      * An album's `lastPlayedAt` column: the profile's latest watch_state play of any of its songs.
@@ -205,7 +205,7 @@ object MusicRows {
                     "m.artist_name, ${ReplicaRows.art("poster_url", "al.id", "?1")} AS poster_url, " +
                     "CASE WHEN k.mode THEN m.clean_song_count ELSE m.song_count END AS song_count, " +
                     "CASE WHEN k.mode THEN m.clean_duration_ms ELSE m.duration_ms END AS duration_ms, " +
-                    "m.lossless, ${lastPlayed("al.id", "?1")} ${albumsFrom()} ORDER BY ${order(filter, "al", by)}",
+                    "m.lossless, ${lastPlayed("al.id", "?1")} ${albumsFrom(filter)} ORDER BY ${order(filter, "al", by)}",
             )
         val extras = extras(db, rows.first)
         return rows.first.map { album(it, extras[Uid.text(it["id"] as ByteArray)]) } to rows.second
@@ -235,7 +235,7 @@ object MusicRows {
         )
 
     fun countAlbums(db: SQLiteConnection, profile: String, filter: Filter) =
-        count(db, profile, filter, albumsFrom())
+        count(db, profile, filter, albumsFrom(filter))
 
     /**
      * listRecentlyPlayedMusic's albums and music playlists. The server ranks by playback sessions,
@@ -313,7 +313,7 @@ object MusicRows {
                 db,
                 profile,
                 filter,
-                "SELECT ${songColumns("?1")} ${songsFrom()} ORDER BY ${order(filter, "s", by)}",
+                "SELECT ${songColumns("?1")} ${songsFrom(filter)} ORDER BY ${order(filter, "s", by)}",
             )
         return rows.first.map(::song) to rows.second
     }
@@ -372,7 +372,7 @@ object MusicRows {
     }
 
     fun countSongs(db: SQLiteConnection, profile: String, filter: Filter) =
-        count(db, profile, filter, songsFrom())
+        count(db, profile, filter, songsFrom(filter))
 
     /**
      * The genres the profile hears something of in a music library, as listGenres answers each
@@ -395,31 +395,33 @@ object MusicRows {
     private fun genre(row: Map<String, Any?>) =
         Genre(Uid.text(row["id"] as ByteArray), row["name"] as String, row["tmdb_id"] as Long?)
 
-    private fun artistsFrom() =
+    private fun artistsFrom(filter: Filter) =
         "FROM item a JOIN $ARTIST m ON m.item_id = a.id JOIN profile_audience k ON k.account_id = ?1 " +
-            "WHERE a.kind = 'artist' AND ${common("a", "a")}"
+            "WHERE a.kind = 'artist' AND ${common("a", "a", filter)}"
 
-    private fun albumsFrom() =
+    private fun albumsFrom(filter: Filter) =
         "FROM item al JOIN $ALBUM m ON m.item_id = al.id JOIN item ar ON ar.id = al.parent_id " +
             "JOIN profile_audience k ON k.account_id = ?1 " +
-            "WHERE al.kind = 'album' AND (?2 IS NULL OR al.parent_id = ?2) AND ${common("al", "al")}"
+            "WHERE al.kind = 'album' AND (?2 IS NULL OR al.parent_id = ?2) AND ${common("al", "al", filter)}"
 
-    private fun songsFrom() =
+    private fun songsFrom(filter: Filter) =
         "FROM item s JOIN $SONG m ON m.item_id = s.id JOIN item al ON al.id = s.parent_id " +
             "JOIN item ar ON ar.id = al.parent_id LEFT JOIN item pa ON pa.id = s.artist_id " +
             "WHERE s.kind = 'song' AND (?2 IS NULL OR al.parent_id = ?2 OR s.artist_id = ?2) " +
-            "AND (?3 IS NULL OR s.parent_id = ?3) AND ${common("s", "al")}"
+            "AND (?3 IS NULL OR s.parent_id = ?3) AND ${common("s", "al", filter)}"
 
     /**
-     * The server's common over [alias]: genre on it or on [album]; letter; query; id; and what the
-     * profile hears. It names ?11, so every statement holding it takes all of [Filter.arguments].
+     * The server's common over [alias]: genre on it or on [album]; letter; query, which the search
+     * index narrows; id; and what the profile hears. It names ?11, so every statement holding it
+     * takes all of [Filter.arguments].
      */
-    private fun common(alias: String, album: String) =
-        "$alias.id IN (SELECT item_id FROM profile_item WHERE account_id = ?1) " +
+    private fun common(alias: String, album: String, filter: Filter) =
+        "EXISTS (SELECT 1 FROM profile_item mv WHERE mv.account_id = ?1 AND mv.item_id = $alias.id) " +
             "AND (?4 IS NULL OR EXISTS (SELECT 1 FROM shown_genre ig " +
             "WHERE ig.item_id IN ($alias.id, $album.id) AND ig.genre_id = ?4)) " +
             "AND (?6 IS NULL OR ${letterOf(alias)} = ?6) " +
-            "AND (?7 IS NULL OR instr(lower($alias.parsed_title), lower(?7)) > 0) " +
+            "AND (?7 IS NULL OR instr(lower($alias.parsed_title), lower(?7)) > 0)" +
+            "${ReplicaSearch.narrowed("$alias.id", filter.query, "?7")} " +
             "AND (?5 IS NULL OR $alias.id = ?5) " +
             "AND (NOT ?10 OR $alias.id IN (SELECT item_id FROM favorite WHERE account_id = ?1)) " +
             "AND (?11 IS NULL OR ${ReplicaRows.inIds("$alias.id", "?11")})"

@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -388,7 +389,10 @@ class CatalogModel(
     suspend fun search(query: String, limit: Int = SEARCH_LIMIT): SearchResult? {
         val q = query.trim().take(YouTubeModel.QUERY)
         if (q.isEmpty()) return null
-        return runCatching { replica.read { search(q, limit, profileId, it) } }.getOrNull()
+        // A superseded search ends between its reads, which a cancelled caller does not interrupt.
+        val job = currentCoroutineContext().job
+        return runCatching { replica.read { search(q, limit, profileId, it, job::ensureActive) } }
+            .getOrNull()
     }
 
     /**
@@ -430,59 +434,75 @@ class CatalogModel(
         const val SEARCH_PAUSE_MS = 300L
 
         /**
-         * People the profile browses, over `person p`; it binds the profile. As the server's
-         * person.seen: an adult meets whom TMDB names, anyone those credited on what they browse.
+         * Whether the profile bound at `a.account_id` meets person `p`, over `person p JOIN
+         * profile_audience a`. As the server's person.seen: an adult meets whom TMDB names, anyone
+         * those credited on what they browse.
          */
-        private const val PEOPLE_SQL =
-            "SELECT p.id, p.name, p.tmdb_id, p.profile_path, p.headshot_url FROM person p " +
-                "JOIN profile_audience a ON a.account_id = ? " +
-                "WHERE (a.browse_mode = 0 AND (p.tmdb_id IS NULL OR ${ReplicaRows.USES_REMOTE}) " +
+        internal const val PEOPLE_SEEN =
+            "(a.browse_mode = 0 AND (p.tmdb_id IS NULL OR ${ReplicaRows.USES_REMOTE}) " +
                 "OR EXISTS (SELECT 1 FROM $SHOWN_CREDIT c JOIN profile_item v ON v.item_id = c.item_id " +
                 "AND v.account_id = a.account_id WHERE c.person_id = p.id))"
+
+        /** The people [PEOPLE_SEEN] lets the profile meet, which it binds. */
+        private const val PEOPLE_SQL =
+            "SELECT p.id, p.name, p.tmdb_id, p.profile_path, p.headshot_url FROM person p " +
+                "JOIN profile_audience a ON a.account_id = ? WHERE $PEOPLE_SEEN"
 
         /**
          * Movies, shows, episodes and people as the server's search finds them for the profile's
          * browsing, each list best first, and its music and YouTube as their listings find them.
          */
-        private fun search(
+        internal fun search(
             query: String,
             limit: Int,
             profile: String,
             db: SQLiteConnection,
+            between: () -> Unit,
         ): SearchResult {
             val me = ReplicaRows.id(profile)
-            val itemOrder = ReplicaSearch.items(query, db)
+            val itemOrder = ReplicaSearch.items(query, db, me, limit)
+            between()
             val items =
                 ReplicaRows.items(
                         db,
-                        "${ReplicaRows.inIds("i.id", "?")} AND i.id $BROWSED_BY",
-                        listOf(ReplicaRows.json(itemOrder), me),
+                        ReplicaRows.inIds("i.id", "?"),
+                        listOf(ReplicaRows.json(itemOrder)),
                         profile,
                     )
                     .associateBy { it.id }
-            val personOrder = ReplicaSearch.people(query, db)
+            between()
+            val personOrder = ReplicaSearch.people(query, db, me, limit)
             val people =
                 db.rows(
-                        "$PEOPLE_SQL AND ${ReplicaRows.inIds("p.id", "?")}",
-                        me,
+                        "SELECT p.id, p.name, p.tmdb_id, p.profile_path, p.headshot_url FROM person p " +
+                            "WHERE ${ReplicaRows.inIds("p.id", "?")}",
                         ReplicaRows.json(personOrder),
                     ) {
                         ReplicaRows.person(it.row())
                     }
                     .associateBy { it.id }
+            between()
             val found = itemOrder.mapNotNull { items[it] }
-            fun kind(kind: ItemKind) = found.filter { it.kind == kind }.take(limit)
+            fun kind(kind: ItemKind) = found.filter { it.kind == kind }
             val music = MusicRows.Filter(query = query, limit = limit)
+            val artists = MusicRows.artists(db, profile, music).first
+            between()
+            val albums = MusicRows.albums(db, profile, music).first
+            between()
+            val songs = MusicRows.songs(db, profile, music).first
+            between()
+            val channels =
+                YouTubeRows.channels(db, profile, best = true, query = query, limit = limit)
+            between()
             return SearchResult(
                 movies = kind(ItemKind.movie),
                 shows = kind(ItemKind.show),
                 episodes = kind(ItemKind.episode),
-                people = personOrder.mapNotNull { people[it] }.take(limit),
-                artists = MusicRows.artists(db, profile, music).first,
-                albums = MusicRows.albums(db, profile, music).first,
-                songs = MusicRows.songs(db, profile, music).first,
-                channels =
-                    YouTubeRows.channels(db, profile, best = true, query = query).take(limit),
+                people = personOrder.mapNotNull { people[it] },
+                artists = artists,
+                albums = albums,
+                songs = songs,
+                channels = channels,
                 videos =
                     YouTubeRows.videos(
                             db,

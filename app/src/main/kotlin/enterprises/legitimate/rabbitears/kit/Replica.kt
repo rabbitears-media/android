@@ -465,11 +465,13 @@ class Replica(val directory: File) {
         val writer = connect(path)
         try {
             writer.rows("PRAGMA journal_mode = WAL") {}
-            // A replica adopted before its people were filtered moves them now, and one of an
-            // older server adopted before it was read through the shown names gets them now.
+            // A replica adopted before its people were filtered moves them now, one of an older
+            // server adopted before it was read through the shown names gets them now, and one
+            // whose search index predates its keys is indexed again.
             writer.transaction {
                 ReplicaPeople.install(writer)
                 ReplicaShown.install(writer)
+                ReplicaSearch.install(writer)
             }
         } catch (e: Exception) {
             writer.close()
