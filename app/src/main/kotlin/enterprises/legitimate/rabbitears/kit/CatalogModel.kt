@@ -164,9 +164,7 @@ class CatalogModel(
                 try {
                     replica.read { db ->
                         db.rows(
-                                "SELECT * FROM ${ReplicaRows.WATCH_STATE} WHERE account_id = ? " +
-                                    "AND item_id = ? " +
-                                    "AND item_id $SEEN_BY",
+                                OPEN_WATCH,
                                 profile,
                                 ReplicaRows.id(id),
                                 profile,
@@ -226,7 +224,7 @@ class CatalogModel(
             val item = ReplicaRows.id(id)
             if (
                 db.rows(
-                        "SELECT 1 FROM item WHERE id = ? AND id $SEEN_BY",
+                        "SELECT 1 FROM item WHERE id = ? AND ${seenBy("item.id")}",
                         item,
                         ReplicaRows.id(profileId),
                     ) {}
@@ -278,7 +276,7 @@ class CatalogModel(
                 ReplicaRows.items(
                     db,
                     "EXISTS (SELECT 1 FROM $SHOWN_CREDIT c WHERE c.item_id = i.id AND c.person_id = ?) " +
-                        "AND i.id $BROWSED_BY ORDER BY ${ReplicaSearch.TITLE_ORDER}",
+                        "AND ${browsedBy("i.id")} ORDER BY ${ReplicaSearch.TITLE_ORDER}",
                     listOf(ReplicaRows.id(id), me),
                     profileId,
                 )
@@ -348,7 +346,7 @@ class CatalogModel(
                     ?: db.rows(
                             "SELECT f.id FROM ${ReplicaRows.ITEM_FILE} x " +
                                 "JOIN media_file f ON f.id = x.media_file_id " +
-                                "WHERE x.item_id = ? AND x.item_id $SEEN_BY " +
+                                "WHERE x.item_id = ? AND ${seenBy("x.item_id")} " +
                                 "ORDER BY f.size_bytes DESC, f.id LIMIT 1",
                             ReplicaRows.id(id),
                             ReplicaRows.id(profileId),
@@ -416,6 +414,18 @@ class CatalogModel(
     }
 
     companion object {
+        /**
+         * The watch state of one item, if the profile may open it. Binds profile, item, profile.
+         */
+        internal val OPEN_WATCH =
+            "SELECT * FROM ${ReplicaRows.WATCH_STATE} ws WHERE ws.account_id = ? AND ws.item_id = ? " +
+                "AND ${seenBy("ws.item_id")}"
+
+        /** The watch states of named items the profile browses. Binds profile, profile, ids. */
+        internal val NAMED_WATCH =
+            "SELECT * FROM ${ReplicaRows.WATCH_STATE} ws WHERE ws.account_id = ? " +
+                "AND ${browsedBy("ws.item_id")} AND ${ReplicaRows.inIds("ws.item_id", "?")}"
+
         const val SEARCH_LIMIT = 30
         const val SEARCH_PAUSE_MS = 300L
 
@@ -493,7 +503,7 @@ class CatalogModel(
             val kind =
                 db.rows(
                         "SELECT kind FROM item WHERE id = ? " +
-                            "AND kind IN (${RELATED.joinToString { it.sql }}) AND id $SEEN_BY",
+                            "AND kind IN (${RELATED.joinToString { it.sql }}) AND ${seenBy("item.id")}",
                         ReplicaRows.id(id),
                         ReplicaRows.id(profile),
                     ) {
@@ -562,7 +572,8 @@ class CatalogModel(
         ): List<String> {
             val rows =
                 db.rows(
-                    "SELECT item.id, item.id IN (SELECT item_id FROM profile_item WHERE account_id = ?2) " +
+                    "SELECT item.id, EXISTS (SELECT 1 FROM profile_item bv " +
+                        "WHERE bv.account_id = ?2 AND bv.item_id = item.id) " +
                         "AS seen FROM collection_movie cm JOIN item ON item.id = cm.item_id " +
                         "WHERE cm.collection_id = ?1 ORDER BY ${CollectionRows.ORDER}",
                     ReplicaRows.id(collection),
@@ -598,19 +609,27 @@ class CatalogModel(
          * The profile's watch states of what it browses, as listWatchStates answers them, of [ids]
          * alone unless null.
          */
-        private fun watch(
+        internal fun watch(
             profile: String,
             db: SQLiteConnection,
             ids: Set<String>? = null,
         ): List<WatchState> {
             val me = ReplicaRows.id(profile)
-            val only = ids?.let { " AND ${ReplicaRows.inIds("item_id", "?")}" }.orEmpty()
+            // Named ones look each up, where all must be known whole.
+            if (ids != null)
+                return db.rows(
+                    NAMED_WATCH,
+                    me,
+                    me,
+                    ReplicaRows.json(ids.toList()),
+                ) {
+                    ReplicaRows.watchState(it.row())
+                }
             return db.rows(
                 "SELECT * FROM ${ReplicaRows.WATCH_STATE} WHERE account_id = ? " +
-                    "AND item_id $BROWSED_BY$only",
+                    "AND item_id $BROWSED_BY",
                 me,
                 me,
-                *listOfNotNull(ids?.let { ReplicaRows.json(it.toList()) }).toTypedArray(),
             ) {
                 ReplicaRows.watchState(it.row())
             }

@@ -104,7 +104,7 @@ internal object CollectionRows {
         val ids =
             db.rows(
                 "SELECT item.id FROM collection_movie cm JOIN item ON item.id = cm.item_id " +
-                    "WHERE cm.collection_id = ? AND item.id $BROWSED_BY ORDER BY $ORDER",
+                    "WHERE cm.collection_id = ? AND ${browsedBy("item.id")} ORDER BY $ORDER",
                 ReplicaRows.id(id),
                 ReplicaRows.id(profile),
             ) {

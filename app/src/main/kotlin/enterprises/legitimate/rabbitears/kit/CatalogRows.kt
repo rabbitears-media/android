@@ -13,12 +13,24 @@ import enterprises.legitimate.rabbitears.api.models.Item
  */
 internal const val SEEN_BY = "IN (SELECT item_id FROM profile_item_open WHERE account_id = ?)"
 
+/**
+ * [SEEN_BY] for [column], a column of the outer row: for a lookup of a few items, the view decides
+ * each item alone, where [SEEN_BY] makes it decide every item of the library first. Binds the
+ * profile where [SEEN_BY] does.
+ */
+internal fun seenBy(column: String) =
+    "EXISTS (SELECT 1 FROM profile_item_open sv WHERE sv.account_id = ? AND sv.item_id = $column)"
+
 /** The credits the server's metadata settings show, as `credit` rows. */
 internal const val SHOWN_CREDIT =
     "(SELECT cr.* FROM credit cr JOIN shown_credit sc ON sc.credit_id = cr.id)"
 
 /** A profile browses an item the way the server's BrowseAudienceFor decides. */
 internal const val BROWSED_BY = "IN (SELECT item_id FROM profile_item WHERE account_id = ?)"
+
+/** [BROWSED_BY] for [column], as [seenBy] is for [SEEN_BY]. */
+internal fun browsedBy(column: String) =
+    "EXISTS (SELECT 1 FROM profile_item bv WHERE bv.account_id = ? AND bv.item_id = $column)"
 
 /** A movie's collection while the metadata settings use remote data, as collection.franchise. */
 internal const val FRANCHISE =
@@ -62,7 +74,8 @@ internal fun ReplicaRows.next(
 ): String? =
     db.rows(
             "WITH o AS (SELECT item.id, ROW_NUMBER() OVER (ORDER BY $order) AS pos $from " +
-                "AND (item.id = ?1 OR item.id IN (SELECT item_id FROM profile_item_open WHERE account_id = ?2) " +
+                "AND (item.id = ?1 OR EXISTS (SELECT 1 FROM profile_item_open sv " +
+                "WHERE sv.account_id = ?2 AND sv.item_id = item.id) " +
                 "AND NOT ${unavailable("item.id")})) " +
                 "SELECT id FROM o WHERE pos > (SELECT pos FROM o WHERE id = ?1) ORDER BY pos LIMIT 1",
             id(after),
@@ -85,7 +98,8 @@ internal fun ReplicaRows.neighbors(
 ): Pair<String?, String?> =
     db.rows(
             "WITH o AS (SELECT item.id, LAG(item.id) OVER w AS prev, LEAD(item.id) OVER w AS next $from " +
-                "AND (item.id = ?1 OR item.id IN (SELECT item_id FROM profile_item WHERE account_id = ?2)) " +
+                "AND (item.id = ?1 OR EXISTS (SELECT 1 FROM profile_item bv " +
+                "WHERE bv.account_id = ?2 AND bv.item_id = item.id)) " +
                 "WINDOW w AS (ORDER BY $order)) SELECT prev, next FROM o WHERE id = ?1",
             id(of),
             id(profile),

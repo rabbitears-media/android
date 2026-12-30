@@ -47,7 +47,7 @@ internal object UpNext {
     ): UpNextPlay? {
         val seen =
             db.rows(
-                "SELECT 1 FROM item WHERE id = ? AND id $SEEN_BY",
+                "SELECT 1 FROM item WHERE id = ? AND ${seenBy("item.id")}",
                 ReplicaRows.id(id),
                 ReplicaRows.id(profile),
             ) {
@@ -93,7 +93,7 @@ internal object UpNext {
             if (!plays(id)) continue
             val playable =
                 db.rows(
-                        "SELECT NOT ${ReplicaRows.unavailable("i.id")} FROM item i WHERE i.id = ? AND i.id $SEEN_BY",
+                        "SELECT NOT ${ReplicaRows.unavailable("i.id")} FROM item i WHERE i.id = ? AND ${seenBy("i.id")}",
                         ReplicaRows.id(id),
                         ReplicaRows.id(profile),
                     ) {

@@ -266,7 +266,8 @@ object StationRows {
                     "THEN up.parent_id ELSE up.id END FROM item up WHERE up.id = i.parent_id) END AS show_id " +
                     "FROM station_program sp JOIN item i ON i.id = sp.item_id " +
                     "WHERE sp.station_id = ?1 " +
-                    "AND sp.item_id IN (SELECT item_id FROM profile_item WHERE account_id = ?2) AND $condition",
+                    "AND EXISTS (SELECT 1 FROM profile_item bv WHERE bv.account_id = ?2 AND bv.item_id = sp.item_id) " +
+                    "AND $condition",
                 ReplicaRows.id(station),
                 ReplicaRows.id(profile),
                 *arguments,
