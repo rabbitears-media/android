@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -104,7 +103,6 @@ fun CollectionScreen(id: String) {
     val nav = LocalNav.current
     val model = nav.collections
     val scope = rememberCoroutineScope()
-    LaunchedEffect(id) { model.get(id) }
     val collection = model.collections.firstOrNull { it.id == id }
     val loaded = rememberLoaded(id) { model.movies(id) }
     val movies = loaded.value
@@ -115,7 +113,6 @@ fun CollectionScreen(id: String) {
     val together = rememberTogetherOf(rows.getOrNull(place?.startIndex ?: 0)?.itemId)
     val changed: () -> Unit = { version += 1 }
     val reload: suspend () -> Unit = {
-        model.get(id)
         loaded.reload()
         version += 1
     }

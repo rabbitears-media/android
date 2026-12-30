@@ -46,20 +46,9 @@ class CollectionsModel(
         loaded = true
     }
 
-    /** One collection, replacing its copy in the list; null when unseen. */
-    suspend fun get(id: String): Collection? {
-        var read: Collection? = null
-        read {
-            read =
-                found(replica.read { CollectionRows.list(it, profileId, only = id) })
-                    .also(::replace)
-        }
-        return read
-    }
-
     /**
-     * Its movies in collection order; null when they could not be read. A collection reached by a
-     * link is read too, as the list may not be loaded.
+     * Its movies in collection order; null when they could not be read. The collection is read with
+     * them, replacing its copy in the list or joining it when a link reached one not loaded.
      */
     suspend fun movies(id: String): List<Item>? {
         var movies: List<Item>? = null
@@ -70,7 +59,7 @@ class CollectionsModel(
                         CollectionRows.movies(it, profileId, id)
                 }
             if (collection == null) throw AppError("not found")
-            if (collections.none { it.id == id }) collections = collections + collection
+            replace(collection)
             movies = read
         }
         return movies
@@ -83,7 +72,6 @@ class CollectionsModel(
         .getOrNull()
         .orEmpty()
 
-    /** A collection opened from a movie may not be in the list yet. */
     private fun replace(fresh: Collection) {
         collections =
             if (collections.any { it.id == fresh.id })

@@ -131,12 +131,12 @@ class CollectionsTest {
     }
 
     @Test
-    fun gettingOneNotYetListedAddsItAndOneUnseenIsNone() = runBlocking {
-        val fresh = synced.collections()
-        assertEquals(uid(6), fresh.get(uid(6))?.id)
-        assertEquals(ids(6), fresh.collections.map { it.id })
-        assertNull(fresh.get(uid(5)))
-        assertNotNull(fresh.error)
+    fun readingAListedCollectionsMoviesRefreshesItsCopy() = runBlocking {
+        assertEquals(2, model.collections.first { it.id == uid(6) }.unwatchedCount)
+        synced.replica.seed { it.watch(12, 1, watched = true) }
+        model.movies(uid(6))
+        assertEquals(1, model.collections.first { it.id == uid(6) }.unwatchedCount)
+        assertEquals(ids(6, 7, 8), model.collections.map { it.id })
     }
 
     @Test
