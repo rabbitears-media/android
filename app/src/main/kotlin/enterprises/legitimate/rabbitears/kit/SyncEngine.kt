@@ -137,20 +137,34 @@ class SyncEngine(
     }
 
     /**
-     * Catches up, then again on each ring of the server's doorbell, until cancelled or unsupported.
-     * A failure is tried again after a wait that doubles up to [Backoff.LONGEST], cut short by
-     * [wake], except a 401, which stops, signing the device out first when it is the server's
-     * unauthorized. `device_locked` is tried again too: a pass begun at Who's watching brings it
-     * after a profile is picked, and a device locked again leaves the views that follow.
+     * Catches up, then again on each ring of the server's doorbell, until cancelled or unsupported,
+     * no pass beginning within [Backoff.FIRST] of the last. A failure is tried again after a wait
+     * that doubles up to [Backoff.LONGEST], cut short by [wake], except a 401, which stops, signing
+     * the device out first when it is the server's unauthorized. `device_locked` is tried again
+     * too: a pass begun at Who's watching brings it after a profile is picked, and a device locked
+     * again leaves the views that follow.
      */
-    suspend fun follow(sleep: suspend (Long) -> Unit = { delay(it) }) {
+    suspend fun follow(
+        sleep: suspend (Long) -> Unit = { delay(it) },
+        space: suspend (Long) -> Unit = { delay(it) },
+    ) {
         var wait = Backoff.FIRST
+        var passedAt: Long? = null
         while (currentCoroutineContext().isActive) {
             try {
+                // A burst of changes costs one pass per [Backoff.FIRST], not one per ring.
+                passedAt?.let { at ->
+                    val left = at + Backoff.FIRST - System.nanoTime() / 1_000_000
+                    if (left > 0) space(left)
+                }
+                passedAt = System.nanoTime() / 1_000_000
                 catchUp()
                 if (unsupported) return
-                wait = Backoff.FIRST
-                while (!rang()) {}
+                // Only an answer of the doorbell says the failures are over, not a pass.
+                do {
+                    val rung = rang()
+                    wait = Backoff.FIRST
+                } while (!rung)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -159,6 +173,8 @@ class SyncEngine(
                     if (error.code == "unauthorized") signOut()
                     return
                 }
+                // Its wait is the pause between passes.
+                passedAt = null
                 pause(wait, sleep)
                 wait = Backoff.next(wait)
             }

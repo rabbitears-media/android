@@ -540,6 +540,50 @@ class SyncEngineTest {
         assertEquals("a device the server no longer knows is signed out", 1, signOuts.get())
     }
 
+    private fun ringing(vararg answers: String) {
+        val left = answers.toMutableList()
+        server.respond = { request ->
+            when {
+                request.url.encodedPath.endsWith("/sync/changes") -> 200 to SyncFixture.diff(5)
+                request.url.encodedPath.endsWith("/sync/version") ->
+                    when (val next = left.removeFirstOrNull()) {
+                        "failure" -> error(500, "internal")
+                        null -> error(401, "unauthorized")
+                        else -> 200 to """{"changed":$next,"ranges":${SyncFixture.ranges()}}"""
+                    }
+                else -> null
+            }
+        }
+    }
+
+    @Test
+    fun aDoorbellThatKeepsFailingBacksOffThoughEveryPassBetweenSucceeds() = runBlocking {
+        adopt(version = 5, titles = listOf("Antenna"))
+        ringing("failure", "failure", "failure", "false", "failure")
+        val slept = mutableListOf<Long>()
+
+        engine().follow(sleep = { slept += it }, space = {})
+
+        assertEquals(
+            "only an answer of the doorbell starts the waits over",
+            listOf(1_000L, 2_000L, 4_000L, 1_000L),
+            slept,
+        )
+        assertEquals("a pass each time round", 5, queries.size)
+    }
+
+    @Test
+    fun noPassBeginsWithinASecondOfTheLastWhateverTheDoorbellRings() = runBlocking {
+        adopt(version = 5, titles = listOf("Antenna"))
+        ringing("true", "true")
+        val spaced = mutableListOf<Long>()
+
+        engine().follow(sleep = { fail("no failure") }, space = { spaced += it })
+
+        assertEquals("three passes, so two gaps; the first starts at once", 2, spaced.size)
+        assertTrue("what is left of a second: $spaced", spaced.all { it in 1..1_000 })
+    }
+
     @Test
     fun theSyncWireCarriesOnlyTheNamesOfTheSpecItWasBuiltAgainst() = runBlocking {
         adopt(version = 5, titles = listOf("Antenna"))
