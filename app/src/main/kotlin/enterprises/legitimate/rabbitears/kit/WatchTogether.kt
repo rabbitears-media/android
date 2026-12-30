@@ -17,8 +17,12 @@ import enterprises.legitimate.rabbitears.api.models.WatchTogetherStatus
 import kotlin.math.abs
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** What a hold row's mark shows: an empty ring, a spinner over it, or a tick. */
 enum class HoldMark {
@@ -93,6 +97,10 @@ class WatchTogetherModel(
         private set
 
     private var output: VideoOutput? = null
+
+    /** Whether this device is in one, for [run] to wait on. */
+    private val joined = MutableStateFlow(false)
+    private val running = Mutex()
 
     /** Whether the stream in play is a transcode, read at each correction as quality can change. */
     private var transcoding: () -> Boolean = { false }
@@ -211,11 +219,26 @@ class WatchTogetherModel(
     }
 
     /**
-     * Details polls the title every 5 seconds until this profile is in one, then samples the clock
-     * and holds a poll for each change, in the player too, while a second loop corrects drift. Runs
-     * until cancelled.
+     * Asks once whether the title has one open, then idles until this profile is in one, hearing of
+     * the others through [refresh] on the server's live events. In one it samples the clock and
+     * holds a poll for each change, in the player too, while a second loop corrects drift. Runs
+     * until cancelled. A second call waits for the first to end, as a screen of the title under the
+     * player does, so a model never has two loops racing on its fields.
      */
-    suspend fun run() = coroutineScope {
+    suspend fun run() {
+        running.withLock {
+            while (true) {
+                if (current == null) {
+                    refresh()
+                    joined.first { it }
+                }
+                inOne()
+            }
+        }
+    }
+
+    /** The loops of being in one, until this device is not in it. */
+    private suspend fun inOne() = coroutineScope {
         val corrections = launch {
             while (isActive) {
                 delay(1_000)
@@ -228,26 +251,19 @@ class WatchTogetherModel(
                 tick()
             }
         }
-        while (isActive) {
-            when {
-                current == null -> {
-                    refresh()
-                    delay(5_000)
-                }
-                sampled < SAMPLES -> {
-                    sampled++
-                    poll()
-                }
-                else -> {
-                    val version = current?.version
-                    val began = now()
-                    val answered = poll(held = true)
-                    // A hold that ran out is asked again at once: a change in the gap would be
-                    // heard late. A failure, or an answer that came back unchanged and quick,
-                    // waits.
-                    if (current?.version == version && !(answered && now() - began >= HELD_MS)) {
-                        delay(1_000)
-                    }
+        while (isActive && current != null) {
+            if (sampled < SAMPLES) {
+                sampled++
+                poll()
+            } else {
+                val version = current?.version
+                val began = now()
+                val answered = poll(held = true)
+                // A hold that ran out is asked again at once: a change in the gap would be
+                // heard late. A failure, or an answer that came back unchanged and quick,
+                // waits.
+                if (current?.version == version && !(answered && now() - began >= HELD_MS)) {
+                    delay(1_000)
                 }
             }
         }
@@ -483,6 +499,7 @@ class WatchTogetherModel(
         }
         held(c, next)
         current = next
+        joined.value = true
         invite = null
         follow(next)
     }
@@ -553,6 +570,7 @@ class WatchTogetherModel(
 
     private fun end() {
         current = null
+        joined.value = false
         asking = false
         startRequested = false
         reported = null

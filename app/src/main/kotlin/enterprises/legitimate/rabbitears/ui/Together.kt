@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -60,23 +61,26 @@ import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.launch
 
 /**
- * Polls while the screen shows and the app is in view, and opens the player when a member starts
- * playback. In the background nothing is asked.
+ * Follows the title's Watch Together while the screen shows and the app is in view, and opens the
+ * player when a member starts playback. Under a player, which runs it in one itself, and in the
+ * background nothing is asked; showing again, it asks once.
  */
 @Composable
 fun rememberTogether(itemId: String, title: String? = null): WatchTogetherModel? {
     val nav = LocalNav.current
     val together = nav.together(itemId) ?: return null
     val scope = rememberCoroutineScope()
+    val shown = LocalTabShown.current
     SideEffect { together.onStart = { position -> nav.play(itemId, position, title = title) } }
-    LifecycleStartEffect(together) {
-        val polling = scope.launch { together.run() }
-        onStopOrDispose { polling.cancel() }
+    LifecycleStartEffect(together, shown) {
+        val polling = if (shown) scope.launch { together.run() } else null
+        onStopOrDispose { polling?.cancel() }
     }
     // An invitation opened or ended shows at once, not at the next poll.
     val heard = nav.app.live.together
+    val inView by rememberUpdatedState(shown)
     LaunchedEffect(together, heard) {
-        if (heard > 0 && together.current == null) together.refresh()
+        if (inView && heard > 0 && together.current == null) together.refresh()
     }
     return together
 }

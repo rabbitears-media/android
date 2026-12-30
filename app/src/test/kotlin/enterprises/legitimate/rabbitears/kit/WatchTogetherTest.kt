@@ -4,7 +4,12 @@ import enterprises.legitimate.rabbitears.api.apis.TogetherApi.ScopeLeaveWatchTog
 import enterprises.legitimate.rabbitears.api.infrastructure.Serializer
 import enterprises.legitimate.rabbitears.api.models.ThroughputTelemetry
 import enterprises.legitimate.rabbitears.api.models.WatchTogether
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -518,6 +523,45 @@ class WatchTogetherTest {
             ),
             server.called("GET /watch-together/5").map { it.query },
         )
+    }
+
+    private suspend fun until(ready: () -> Boolean) {
+        withTimeout(5_000) { while (!ready()) delay(20) }
+    }
+
+    private fun lists() = server.called("GET /watch-together").size
+
+    @Test
+    fun aRunNotInOneAsksOnceAndStaysQuietUntilThisDeviceJoinsOne() = runBlocking {
+        server.on("GET /watch-together", body = Json.page())
+        val running = launch(Dispatchers.Default) { model.run() }
+        until { lists() == 1 }
+
+        // The idle poll it replaced came every 5 seconds.
+        delay(5_600)
+        assertEquals(1, lists())
+
+        server.on("POST /watch-together", status = 201, body = together(mary))
+        server.on("GET /watch-together/5", body = together(helga, mary, version = 2))
+        model.open()
+        until { server.called("GET /watch-together/5").isNotEmpty() }
+        assertEquals(1, lists())
+        running.cancelAndJoin()
+    }
+
+    @Test
+    fun aSecondRunOfTheModelWaitsForTheFirstAndTakesOverWhenItEnds() = runBlocking {
+        server.on("GET /watch-together", body = Json.page())
+        val first = launch(Dispatchers.Default) { model.run() }
+        until { lists() == 1 }
+
+        val second = launch(Dispatchers.Default) { model.run() }
+        delay(400)
+        assertEquals("one loop at a time", 1, lists())
+
+        first.cancelAndJoin()
+        until { lists() == 2 }
+        second.cancelAndJoin()
     }
 
     @Test
