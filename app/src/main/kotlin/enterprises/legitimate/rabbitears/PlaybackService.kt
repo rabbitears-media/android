@@ -43,6 +43,7 @@ import enterprises.legitimate.rabbitears.kit.StationsModel
 import java.io.IOException
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 /**
@@ -103,9 +104,14 @@ class PlaybackService : MediaLibraryService() {
                     }
             }
         withdraw = { if (isSessionAdded(it)) removeSession(it) }
-        // The stars load again on each change to the replica's favorites, as the screens' do.
+        // Only the star button reads the stars, and only while a song plays: they load as it starts
+        // and again on each change to the active profile's favorites.
         starWatch =
-            app.scope.launch { snapshotFlow { app.app.live.favorites }.collect { stars()?.load() } }
+            app.scope.launch {
+                snapshotFlow { playing()?.let { stars() }?.let { it to app.app.live.favorites } }
+                    .filterNotNull()
+                    .collect { (model) -> model.load() }
+            }
     }
 
     /**
@@ -308,7 +314,7 @@ class PlaybackService : MediaLibraryService() {
     /** The id of the song playing from the library; none on a station, which has no star. */
     private fun playing(): String? = app.music?.takeIf { it.station == null }?.current?.id
 
-    /** The star of the profile browsing now, loaded once built; null where [library] is. */
+    /** The star of the profile browsing now, loaded by [starWatch]; null where [library] is. */
     private fun stars(): FavoritesModel? {
         val model = app.app
         val sync = model.sync
@@ -316,10 +322,7 @@ class PlaybackService : MediaLibraryService() {
         if (sync == null || profile == null || model.phase != AppModel.Phase.Browsing) return null
         val key = listOf(sync, profile.id)
         stars?.let { (built, favorites) -> if (built == key) return favorites }
-        return FavoritesModel(sync.replica, sync.queue, profile.id).also {
-            stars = key to it
-            app.scope.launch { it.load() }
-        }
+        return FavoritesModel(sync.replica, sync.queue, profile.id).also { stars = key to it }
     }
 
     /** Whether the song playing is starred; null when there is none to star. */
