@@ -75,6 +75,11 @@ class GeneratedEnumsTest {
             val serializer = json.serializersModule.serializer(type)
             for (constant in type.enumConstants.filter { (it as Enum<*>).name != unknown }) {
                 val value = constant.value()
+                // A request parameter's enum is sent as its toString, never serialized.
+                if (".api.apis." in type.name) {
+                    assertEquals("${type.name}.$constant", "$value", constant.toString())
+                    continue
+                }
                 val expected = if (value is Int) "$value" else "\"$value\""
                 assertEquals(
                     "${type.name}.$constant",

@@ -93,7 +93,7 @@ class OpenEnumsTest : ActionQueueCase() {
             }
         assertEquals(
             "a new integer enum needs its field in OpenEnums.INTEGER_FIELDS",
-            listOf("ExtensionManifest", "JoinCodeExpiryDays", "SkipSeconds"),
+            listOf("ExtensionManifest", "ItemsApi", "JoinCodeExpiryDays", "SkipSeconds"),
             integer,
         )
     }
@@ -103,6 +103,9 @@ class OpenEnumsTest : ActionQueueCase() {
         assertTrue(OpenEnums.carries(request("$path?scope=unknown_default_open_api")))
         assertTrue(OpenEnums.carries(request("$path/unknown_default_open_api")))
         assertFalse(OpenEnums.carries(request("$path?scope=all")))
+        assertTrue(OpenEnums.carries(request("$path?width=${OpenEnums.UNKNOWN_INT}")))
+        assertFalse(OpenEnums.carries(request("$path?width=185")))
+        assertFalse(OpenEnums.carries(request("$path?limit=${OpenEnums.UNKNOWN_INT}")))
     }
 
     @Test

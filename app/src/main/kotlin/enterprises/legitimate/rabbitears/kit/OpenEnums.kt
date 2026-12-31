@@ -28,7 +28,7 @@ internal object OpenEnums {
      * another field is caught by OpenEnumsTest.
      */
     private val INTEGER_FIELDS =
-        setOf("skipForwardSeconds", "skipBackSeconds", "expiresInDays", "manifest")
+        setOf("skipForwardSeconds", "skipBackSeconds", "expiresInDays", "manifest", "width")
 
     /** A request that carried an unknown case; nothing was sent. */
     class Unsent : IllegalStateException("A request carried a value this app does not know.")
@@ -37,7 +37,13 @@ internal object OpenEnums {
     fun carries(request: Request): Boolean {
         val url = request.url
         if (url.pathSegments.any(::unknown)) return true
-        if (url.queryParameterNames.any { name -> url.queryParameterValues(name).any(::unknown) })
+        if (
+            url.queryParameterNames.any { name ->
+                url.queryParameterValues(name).any {
+                    unknown(it) || (name in INTEGER_FIELDS && it == UNKNOWN_INT.toString())
+                }
+            }
+        )
             return true
         val body = request.body ?: return false
         // Only a small JSON body is read, as the recorder reads one; a file or a stream is not.

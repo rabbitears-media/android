@@ -669,7 +669,10 @@ class MusicModelTest {
             assertEquals(5, detail.artist.songCount)
             assertEquals(listOf("3"), detail.popular.map { it.id })
             val query = server.called("GET /music/songs").single().query!!
-            assertTrue(query, query.startsWith("artistId=${uid(40)}&sort=popular&limit=5"))
+            assertTrue(
+                query,
+                query.startsWith("artistId=${uid(40)}&sort=popular&favorite=false&limit=5"),
+            )
             assertEquals(ids(50, 51, 54), detail.albums.map { it.id })
             val guest = model(replica).artist(uid(42))!!
             assertEquals(
