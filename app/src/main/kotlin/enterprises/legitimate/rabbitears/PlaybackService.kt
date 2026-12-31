@@ -77,12 +77,7 @@ class PlaybackService : MediaLibraryService() {
         val app = app
         musicBase = app.audio.player
         val player = musicPlayer(musicBase)
-        val art =
-            DataSourceBitmapLoader.Builder(this)
-                .setDataSourceFactory(
-                    DefaultHttpDataSource.Factory().setDefaultRequestProperties(Api.clientHeaders),
-                )
-                .build()
+        val art = artLoader(this)
         session =
             MediaLibrarySession.Builder(this, player, Callback())
                 .setSessionActivity(openApp(this))
@@ -388,6 +383,18 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
+        /** The most pixels a side of the notification's art is kept at, whatever the cover's. */
+        const val ART_MAX_PX = 1024
+
+        /** Decodes art at most [ART_MAX_PX] a side: the system draws it far smaller. */
+        fun artLoader(context: Context): DataSourceBitmapLoader =
+            DataSourceBitmapLoader.Builder(context)
+                .setDataSourceFactory(
+                    DefaultHttpDataSource.Factory().setDefaultRequestProperties(Api.clientHeaders),
+                )
+                .setMaximumOutputDimension(ART_MAX_PX)
+                .build()
+
         /** What a tap on a media notification does: open the app. */
         fun openApp(context: Context): PendingIntent =
             PendingIntent.getActivity(
