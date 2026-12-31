@@ -14,9 +14,11 @@ object Editions {
     fun default(editions: List<Edition>): Edition? =
         editions.firstOrNull { it.isDefault } ?: editions.firstOrNull()
 
-    /** The edition the saved position belongs to, else the default. */
-    fun preselected(editions: List<Edition>, watch: WatchState?): Edition? =
-        editions.firstOrNull { it.id == watch?.editionId } ?: default(editions)
+    /** The edition the saved position belongs to, else the default; a zero position has none. */
+    fun preselected(editions: List<Edition>, watch: WatchState?): Edition? {
+        val resumable = watch?.takeIf { it.positionMs > 0 }?.editionId
+        return editions.firstOrNull { it.id == resumable } ?: default(editions)
+    }
 
     /** A position that names no edition belongs to the default one. */
     fun resumes(editions: List<Edition>, chosen: Edition?, watch: WatchState?): Boolean {

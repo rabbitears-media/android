@@ -388,7 +388,7 @@ private fun TitleHero(c: Catalog, item: Item, wide: Boolean, inside: InContainer
             if (inside != null) scope.launch { playContainer(nav, inside.container, inside.name) }
             else {
                 // The position belongs to one edition, which a resume plays.
-                val watch = c.watchState(item.id)
+                val watch = c.watchState(item.id)?.takeIf { c.isInProgress(item.id) }
                 nav.play(item.id, watch?.positionMs ?: 0, editionId = watch?.editionId)
             }
         },

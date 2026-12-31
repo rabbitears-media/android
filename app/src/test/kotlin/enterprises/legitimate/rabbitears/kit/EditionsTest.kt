@@ -32,6 +32,8 @@ class EditionsTest {
         assertEquals(standard, Editions.preselected(both, watch(60_000, "31")))
         assertEquals(standard, Editions.preselected(both, null))
         assertEquals(standard, Editions.preselected(listOf(extended, standard), watch(0)))
+        // A finished or dismissed title keeps its editionId with a zero position.
+        assertEquals(standard, Editions.preselected(both, watch(0, "32")))
     }
 
     @Test
