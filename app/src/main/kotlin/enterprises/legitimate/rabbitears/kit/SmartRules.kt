@@ -430,12 +430,12 @@ class SmartDraft(kind: LibraryKind, name: String = "", rules: SmartRules? = null
 
     /** The client's checks: a name, text not blank, a number an integer. */
     fun validate(): Boolean {
-        nameError = if (name.isBlank()) "Name it." else null
+        nameError = if (name.isBlank()) "Enter a name." else null
         errors = buildMap {
             groups.forEachIndexed { g, group ->
                 group.conditions.forEachIndexed { c, row ->
                     when (SmartCatalog.type(row.field)) {
-                        SmartType.Text -> if (row.value.isBlank()) put(g to c, "Enter some text.")
+                        SmartType.Text -> if (row.value.isBlank()) put(g to c, "Enter a value.")
                         SmartType.Number ->
                             if (row.value.trim().toLongOrNull() == null)
                                 put(g to c, "Enter a whole number.")
@@ -445,7 +445,13 @@ class SmartDraft(kind: LibraryKind, name: String = "", rules: SmartRules? = null
             }
         }
         orderError =
-            if (limit.isBlank() || limit.trim().toIntOrNull() in 1..LIMIT_MAX) null
+            if (
+                limit.isBlank() ||
+                    limit.trim().let { t ->
+                        t.all { it in '0'..'9' } && t.toIntOrNull() in 1..LIMIT_MAX
+                    }
+            )
+                null
             else "Enter a whole number from 1 to $LIMIT_MAX, or leave it blank."
         error = unsupported
         return nameError == null && errors.isEmpty() && orderError == null && error == null

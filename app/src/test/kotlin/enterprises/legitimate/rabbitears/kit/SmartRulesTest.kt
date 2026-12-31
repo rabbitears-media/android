@@ -213,12 +213,13 @@ class SmartRulesTest {
         draft.setField(0, 2, SmartField.hdr)
         assertFalse(draft.validate())
         assertEquals(setOf(0 to 0, 0 to 1), draft.errors.keys)
+        assertEquals("Enter a value.", draft.errors[0 to 0])
         draft.setValue(0, 0, "Rain")
         draft.setValue(0, 1, "-3")
         draft.name = " "
         assertFalse(draft.validate())
         assertTrue(draft.errors.isEmpty())
-        assertTrue(draft.nameError != null)
+        assertEquals("Enter a name.", draft.nameError)
     }
 
     @Test
@@ -323,7 +324,7 @@ class SmartRulesTest {
     @Test
     fun theLimitIsBlankOrAWholeNumberFromOneTo1000() {
         val draft = SmartDraft(LibraryKind.movies, "Any").apply { setValue(0, 0, "x") }
-        for (bad in listOf("0", "1001", "2.5", "-3", "abc")) {
+        for (bad in listOf("0", "1001", "2.5", "-3", "+5", "abc")) {
             draft.limit = bad
             assertFalse(bad, draft.validate())
             assertEquals(
