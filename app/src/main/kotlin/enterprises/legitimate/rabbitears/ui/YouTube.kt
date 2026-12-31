@@ -612,17 +612,19 @@ fun VideoScreen(id: String) {
                                 KeyValue("Video") { Text(verdictLine(it, verdict)) }
                             }
                             KeyValue("Added") { Text(added(v)) }
-                            v.sourceUrl?.let { url ->
-                                KeyValue("Source") {
-                                    Text(
-                                        "Open on YouTube",
-                                        Modifier.tvLink(LocalTv.current).clickable {
-                                            runCatching { uri.openUri(url) }
-                                        },
-                                        color = Palette.accent,
-                                    )
+                            v.sourceUrl
+                                ?.takeIf { !tv }
+                                ?.let { url ->
+                                    KeyValue("Source") {
+                                        Text(
+                                            "Open on YouTube",
+                                            Modifier.tvLink(LocalTv.current).clickable {
+                                                runCatching { uri.openUri(url) }
+                                            },
+                                            color = Palette.accent,
+                                        )
+                                    }
                                 }
-                            }
                         }
                     }
                 }
