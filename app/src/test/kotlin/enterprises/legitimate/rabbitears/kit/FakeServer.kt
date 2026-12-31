@@ -139,6 +139,14 @@ object Json {
             """"skipSegments":$skipSegments,""" +
             """"household":{"id":"1","name":"Helga","adultId":"1","createdAt":"$T","modifiedAt":"$T"}}"""
 
+    /**
+     * [me] whose one profile has a canonical id, as the server's have, so a replica can show it.
+     */
+    fun uuidMe() =
+        me()
+            .replace("\"id\":\"1\",\"kind\"", "\"id\":\"${uid(1)}\",\"kind\"")
+            .replace("\"activeProfileId\":1", "\"activeProfileId\":\"${uid(1)}\"")
+
     fun item(
         id: String,
         kind: String,

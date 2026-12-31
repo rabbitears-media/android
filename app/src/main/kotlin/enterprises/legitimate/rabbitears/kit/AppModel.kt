@@ -150,19 +150,35 @@ class AppModel(
     var offline by mutableStateOf(false)
         private set
 
-    var me by mutableStateOf<Me?>(null)
-        private set
+    var me: Me?
+        get() = meShown
+        private set(value) {
+            meShown = value
+            showPeople()
+        }
 
-    /** Also whom the replica's people views show. */
+    private var meShown by mutableStateOf<Me?>(null)
+
     var activeProfile: Account?
         get() = activeShown
         private set(value) {
             activeShown = value
-            sync?.replica?.profile = value?.id
+            showPeople()
             live.profile = value?.id
         }
 
     private var activeShown by mutableStateOf<Account?>(null)
+
+    /**
+     * The profile whom the replica's people views show: the active one, at Who's watching the one
+     * the server answers as, never none, which shows every person some member may see.
+     */
+    private val viewer: String?
+        get() = (activeProfile ?: serverActiveProfile)?.id
+
+    private fun showPeople() {
+        sync?.replica?.profile = viewer
+    }
 
     var api by mutableStateOf<Api?>(null)
         private set
@@ -832,14 +848,17 @@ class AppModel(
         sync?.takeIf { !it.replica.isEmpty }?.queue?.flush()
 
     /**
-     * Whether [profile] has a PIN as the replica, kept current by sync, says; one it lacks has a
-     * PIN. Without a replica, as the household was last read.
+     * Whether [profile] has a PIN as the replica, kept current by sync, says, whomever the viewer
+     * sees; one it lacks has a PIN. Without a replica, as the household was last read.
      */
     private suspend fun hasPin(profile: Account): Boolean {
         val replica = sync?.replica?.takeIf { !it.isEmpty } ?: return profile.hasPin
         return runCatching {
             replica.read { db ->
-                db.rows("SELECT has_pin FROM account WHERE id = ?", ReplicaRows.id(profile.id)) {
+                db.rows(
+                        "SELECT has_pin FROM unfiltered_account WHERE id = ?",
+                        ReplicaRows.id(profile.id),
+                    ) {
                         it.isNull(0) || it.getLong(0) != 0L
                     }
                     .firstOrNull()
@@ -1175,7 +1194,7 @@ class AppModel(
                     live,
                     { signOut() },
                     refreshed,
-                    activeProfile?.id,
+                    viewer,
                 )
         }
     }

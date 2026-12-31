@@ -172,6 +172,25 @@ class KeptLaunchTest {
         assertEquals(listOf("/profiles/${uid(1)}/unlock"), posts)
     }
 
+    /** Zed is seen by Gary alone; the server answers as Avery, who is at Who's watching. */
+    @Test
+    fun whosWatchingShowsOnlyWhomTheServersActiveProfileSees() = runBlocking {
+        val next = relaunch(remembering = false)
+        next.restore()
+        assertEquals(Phase.ChoosingProfile, next.phase)
+        assertNull(next.activeProfile)
+        val replica = next.sync!!.replica
+        replica.seed { db ->
+            db.visible(1, 2)
+            db.account(3, "Zed")
+            db.visible(2, 3)
+        }
+        val names = replica.read { db ->
+            db.rows("SELECT name FROM account ORDER BY id") { it.getText(0) }
+        }
+        assertEquals(listOf("Avery", "Gary"), names)
+    }
+
     @Test
     fun aLaunchCancelledWhileMeIsReadLeavesTheServerReachable() = runBlocking {
         val next = relaunch()

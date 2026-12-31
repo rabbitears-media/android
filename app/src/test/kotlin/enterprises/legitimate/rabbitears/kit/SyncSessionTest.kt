@@ -40,10 +40,10 @@ class SyncSessionTest {
 
     @Before
     fun setUp() {
-        server.on("POST /auth/sign-in", 201, """{"token":"t1","me":${Json.me()}}""")
+        server.on("POST /auth/sign-in", 201, """{"token":"t1","me":${Json.uuidMe()}}""")
         server.on("POST /me/lock", 204)
         server.on("POST /auth/sign-out", 204)
-        server.on("GET /me", body = Json.me())
+        server.on("GET /me", body = Json.uuidMe())
         server.respond = { request ->
             when {
                 request.url.encodedPath.endsWith("/sync/changes") ->
@@ -401,7 +401,7 @@ class SyncSessionTest {
     @Test
     fun movingHouseholdTakesANewSnapshot() = runBlocking {
         val households = """"households":[{"id":"1","name":"Jo"},{"id":"7","name":"Mark"}]"""
-        server.on("POST /auth/sign-in", 201, """{"token":"t1","me":${Json.me()},$households}""")
+        server.on("POST /auth/sign-in", 201, """{"token":"t1","me":${Json.uuidMe()},$households}""")
         server.on("PUT /me/household", 204)
         val sync = synced()
 
@@ -415,7 +415,7 @@ class SyncSessionTest {
     @Test
     fun aMoveWaitsForWhatIsQueuedToReachTheServerAndGoesOnceItHas() = runBlocking {
         val households = """"households":[{"id":"1","name":"Jo"},{"id":"7","name":"Mark"}]"""
-        server.on("POST /auth/sign-in", 201, """{"token":"t1","me":${Json.me()},$households}""")
+        server.on("POST /auth/sign-in", 201, """{"token":"t1","me":${Json.uuidMe()},$households}""")
         server.on("PUT /me/household", 204)
         val sync = synced()
         sync.replica.seed { it.execute(ReplicaFixture.enqueue("a")) }
