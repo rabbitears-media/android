@@ -43,11 +43,6 @@ object Format {
     fun plural(n: Int, one: String, many: String = one + "s"): String =
         "%,d %s".format(Locale.US, n, if (n == 1) one else many)
 
-    /** A list's count: `412 movies`, or `38 of 412 movies` while it is [filtered]. */
-    fun count(shown: Int, total: Int, one: String, filtered: Boolean): String =
-        if (filtered) "%,d of %s".format(Locale.US, shown, plural(total, one))
-        else plural(total, one)
-
     fun episodeCode(item: Item): String = "S${item.seasonNumber ?: 0} E${item.episodeNumber ?: 0}"
 
     /** `S1 E5 · Pilot`. */
