@@ -506,6 +506,12 @@ class CastableOutput(context: Context) : VideoOutput, CastListener {
     val player
         get() = local.player
 
+    /**
+     * Frees what the local player holds while a receiver plays: its decoder, its buffer and its
+     * once-a-second wake. It stays usable, for a [load] on return.
+     */
+    fun idleLocal() = local.player.stop()
+
     /** What the video's media session publishes: the Cast session's player while casting. */
     val sessionPlayer: Player
         get() = cast?.player ?: local.player
@@ -659,7 +665,13 @@ class CastableAudio(private val local: ExoAudioOutput, private val onPlay: () ->
 @Composable
 fun FollowCast(output: CastableOutput, moved: suspend (switch: () -> Unit) -> Unit) {
     val receiver = Casting.receiver
-    LaunchedEffect(receiver) { if (output.cast !== receiver) moved { output.cast = receiver } }
+    LaunchedEffect(receiver) {
+        if (output.cast !== receiver)
+            moved {
+                if (receiver != null) output.idleLocal()
+                output.cast = receiver
+            }
+    }
 }
 
 /**
