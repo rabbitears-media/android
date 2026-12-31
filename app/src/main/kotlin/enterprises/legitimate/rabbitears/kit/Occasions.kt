@@ -95,7 +95,7 @@ class OccasionsModel(
      * The titles the profile browses in an occasion, by title, [Paging.PAGE] from [offset], for its
      * own screen; null if unreadable, with [error] saying why.
      */
-    suspend fun members(occasionId: String, offset: Int = 0): Page? = runCatching {
+    suspend fun members(occasionId: String, offset: Int = 0): Page? = suspendRunCatching {
         replica
             .read { members(occasionId, profileId, it, limit = Paging.PAGE + 1, offset = offset) }
             .let { Page(it.take(Paging.PAGE), it.size > Paging.PAGE) }
@@ -107,7 +107,7 @@ class OccasionsModel(
     /** A details page's rows: each occasion in season [itemId] is in, with its other titles. */
     suspend fun containing(itemId: String): List<OccasionShelf> {
         val day = today()
-        return runCatching {
+        return suspendRunCatching {
             replica.read { db ->
                 shelves(
                     active(day, profileId, db, holding = itemId),

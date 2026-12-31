@@ -214,7 +214,7 @@ class MusicModel(
         // Its own scope: a blocking call ignores cancellation, so the wait must not join it.
         val fetch =
             CoroutineScope(Dispatchers.IO).async {
-                runCatching {
+                suspendRunCatching {
                     api.call {
                             music.listMusicSongs(
                                 artistId = artistId,

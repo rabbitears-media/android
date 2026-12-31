@@ -245,7 +245,7 @@ object Handoff {
      */
     suspend fun elsewhere(api: Api, itemId: String, limitMs: Long = 3_000): PlaybackSession? {
         val quick = api.http.newBuilder().callTimeout(limitMs, TimeUnit.MILLISECONDS).build()
-        return runCatching {
+        return suspendRunCatching {
             api.call { PlaybackApi(endpoint.api, quick).listPlaybackSessions(itemId = itemId) }
         }
             .getOrNull()
@@ -257,7 +257,7 @@ object Handoff {
         "Playing on ${there.deviceName} at ${Format.clock(there.positionMs / 1000)}"
 
     /** Ends the session there; the position to play from here, or null if the server would not. */
-    suspend fun move(api: Api, there: PlaybackSession): Long? = runCatching {
+    suspend fun move(api: Api, there: PlaybackSession): Long? = suspendRunCatching {
         api.call { playback.movePlaybackSession(there.id) }
     }
         .getOrNull()
@@ -280,7 +280,7 @@ object Handoff {
 
     /** The device that took the session, as in "Moved to Living Room". */
     suspend fun movedTo(api: Api, sessionId: String): String =
-        runCatching { api.call { playback.getPlaybackSession(sessionId) } }
+        suspendRunCatching { api.call { playback.getPlaybackSession(sessionId) } }
             .getOrNull()
             ?.movedToDeviceName ?: "another device"
 }

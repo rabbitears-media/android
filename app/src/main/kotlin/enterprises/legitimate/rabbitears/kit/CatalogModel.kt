@@ -189,7 +189,8 @@ class CatalogModel(
     suspend fun watched(ids: Set<String>?) {
         reading.withLock {
             val fresh =
-                runCatching { replica.read { watch(profileId, it, ids) } }.getOrNull() ?: return
+                suspendRunCatching { replica.read { watch(profileId, it, ids) } }.getOrNull()
+                    ?: return
             val held = catalog
             // The copy is built off the main thread, where the screens draw.
             catalog =
@@ -220,7 +221,7 @@ class CatalogModel(
      * The credits of an item the profile may see, as getItemCredits answers them; null otherwise or
      * when the replica could not be read.
      */
-    suspend fun credits(id: String): ItemCredits? = runCatching {
+    suspend fun credits(id: String): ItemCredits? = suspendRunCatching {
         replica.read { db ->
             val item = ReplicaRows.id(id)
             if (
@@ -265,7 +266,7 @@ class CatalogModel(
      * The person and the titles crediting them that the profile browses, by title; null for one the
      * profile does not meet or an unread replica.
      */
-    suspend fun person(id: String): Pair<Person, List<Item>>? = runCatching {
+    suspend fun person(id: String): Pair<Person, List<Item>>? = suspendRunCatching {
         replica.read { db ->
             val me = ReplicaRows.id(profileId)
             val person =
@@ -290,13 +291,13 @@ class CatalogModel(
      * As getItemRelated answers; null for a title the profile may not see or an unread replica, so
      * the page shows neither the collections nor the neighbors.
      */
-    suspend fun related(id: String): ItemRelated? = runCatching {
+    suspend fun related(id: String): ItemRelated? = suspendRunCatching {
         replica.read { related(id, profileId, it) }
     }
         .getOrNull()
 
     /** The title's editions that have files, default first; none when the replica lacks it. */
-    suspend fun editions(id: String): List<Edition> = runCatching {
+    suspend fun editions(id: String): List<Edition> = suspendRunCatching {
         replica.read { Editions.of(ReplicaRows.id(id), it) }
     }
         .getOrNull()
@@ -310,7 +311,7 @@ class CatalogModel(
         stream: PlaybackStream,
         itemId: String,
         editionId: String?,
-    ): List<MediaSegment> = runCatching {
+    ): List<MediaSegment> = suspendRunCatching {
         replica.read { db ->
             val file =
                 if (LocalPlayback.isLocal(stream))
@@ -323,7 +324,7 @@ class CatalogModel(
         .orEmpty()
 
     /** The libraries, as the replica holds them, by name. */
-    suspend fun libraries(): List<LibraryEntry> = runCatching {
+    suspend fun libraries(): List<LibraryEntry> = suspendRunCatching {
         replica.read { db ->
             db.rows("SELECT id, name, kind FROM library ORDER BY name, id") {
                     val kind = LibraryKind.entries.firstOrNull { k -> k.value == it.getText(2) }
@@ -340,7 +341,7 @@ class CatalogModel(
      * largest first, for the details lines; null when there is none. The server is asked only when
      * the replica cannot be read.
      */
-    suspend fun media(id: String, fileId: String? = null): MediaSummary? = runCatching {
+    suspend fun media(id: String, fileId: String? = null): MediaSummary? = suspendRunCatching {
         replica.read { db ->
             val file =
                 fileId?.let(ReplicaRows::id)
@@ -359,7 +360,7 @@ class CatalogModel(
         }
     }
         .getOrElse {
-            runCatching {
+            suspendRunCatching {
                 if (fileId != null) MediaSummary(api.call { media.getMediaFile(fileId) })
                 else
                     api.call { media.listMediaFiles(itemId = id, limit = 1) }
@@ -374,7 +375,7 @@ class CatalogModel(
      * How play would go on this device now, from the snapshot the player sends; null when it cannot
      * tell.
      */
-    suspend fun verdict(id: String, facts: DeviceFacts): Verdict? = runCatching {
+    suspend fun verdict(id: String, facts: DeviceFacts): Verdict? = suspendRunCatching {
         // As a play start does: at a public address the server is home only once a check says so.
         api.endpoint.confirmHome(api, facts.path)
         val snapshot = Snapshot.snapshot(facts, api.endpoint, QualityChoice.Auto)
@@ -391,7 +392,9 @@ class CatalogModel(
         if (q.isEmpty()) return null
         // A superseded search ends between its reads, which a cancelled caller does not interrupt.
         val job = currentCoroutineContext().job
-        return runCatching { replica.read { search(q, limit, profileId, it, job::ensureActive) } }
+        return suspendRunCatching {
+            replica.read { search(q, limit, profileId, it, job::ensureActive) }
+        }
             .getOrNull()
     }
 

@@ -4,6 +4,7 @@ import enterprises.legitimate.rabbitears.api.apis.TogetherApi.ScopeLeaveWatchTog
 import enterprises.legitimate.rabbitears.api.infrastructure.Serializer
 import enterprises.legitimate.rabbitears.api.models.ThroughputTelemetry
 import enterprises.legitimate.rabbitears.api.models.WatchTogether
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -192,6 +193,25 @@ class WatchTogetherTest {
         server.on("GET /watch-together/5", body = together(helga, jason, mary, version = 20))
         model.poll()
         assertEquals("Helga and Jason are still watching Dune.", model.leavingBody)
+    }
+
+    @Test
+    fun aPollCancelledMidCallStopsInsteadOfAnswering() = runBlocking {
+        server.on("GET /watch-together", body = Json.page(together(helga, mary)))
+        model.refresh()
+        server.on("GET /watch-together/5", body = together(helga, mary, version = 2))
+        val held = CountDownLatch(1)
+        server.before = { if (it == "GET /watch-together/5") held.await() }
+        var answered = false
+        val poll = launch {
+            model.poll()
+            answered = true
+        }
+        while (server.called("GET /watch-together/5").isEmpty()) delay(10)
+        poll.cancel()
+        held.countDown()
+        poll.join()
+        assertFalse("the cancelled poll carried on", answered)
     }
 
     @Test

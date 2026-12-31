@@ -291,7 +291,7 @@ class PlaylistsModel(
                     )
                 }
             } catch (e: Exception) {
-                runCatching { queue.deletePlaylist(profileId, id) }
+                suspendRunCatching { queue.deletePlaylist(profileId, id) }
                 queue.flush()
                 reload()
                 throw e
@@ -363,7 +363,9 @@ class PlaylistsModel(
      */
     suspend fun artChoices(playlistId: String): List<ArtChoice> =
         CustomImage.choices(
-            runCatching { readPlaylist(playlistId) { db, id -> PlaylistRows.entries(db, me, id) } }
+            suspendRunCatching {
+                readPlaylist(playlistId) { db, id -> PlaylistRows.entries(db, me, id) }
+            }
                 .getOrNull()
                 .orEmpty(),
         )

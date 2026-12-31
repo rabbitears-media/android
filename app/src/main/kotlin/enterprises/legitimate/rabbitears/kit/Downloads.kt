@@ -429,7 +429,7 @@ class Downloads(
         } finally {
             val done = claimed
             if (release && done != null) {
-                runCatching {
+                suspendRunCatching {
                     api.call {
                         downloads.deleteDownload(profileId = profileId, downloadId = done.id)
                     }

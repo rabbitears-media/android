@@ -1052,4 +1052,24 @@ class AppModelTest {
         assertEquals(Phase.ChoosingProfile, app.phase)
         assertNull(app.pinFor)
     }
+
+    @Test
+    fun aReloadCancelledMidCallStopsInsteadOfFinishing() = runBlocking {
+        store.server = "http://192.168.1.20:8477"
+        store.token = "t1"
+        server.on("GET /me", body = Json.me())
+        app.restore()
+        val held = CountDownLatch(1)
+        server.before = { if (it == "GET /me") held.await() }
+        var finished = false
+        val reload = launch {
+            app.reload()
+            finished = true
+        }
+        while (server.called("GET /me").size < 2) delay(10)
+        reload.cancel()
+        held.countDown()
+        reload.join()
+        assertFalse("the cancelled reload carried on", finished)
+    }
 }

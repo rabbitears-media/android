@@ -15,6 +15,7 @@ import enterprises.legitimate.rabbitears.api.models.WatchTogetherReadinessInput
 import enterprises.legitimate.rabbitears.api.models.WatchTogetherStateInput
 import enterprises.legitimate.rabbitears.api.models.WatchTogetherStatus
 import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -303,6 +304,8 @@ class WatchTogetherModel(
                     )
                 },
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             // Asked again, a second on, until the server has heard it.
             reported = null
@@ -337,8 +340,8 @@ class WatchTogetherModel(
 
     suspend fun refresh() {
         val page =
-            runCatching { api.call { together.listWatchTogethers(itemId = itemId) } }.getOrNull()
-                ?: return
+            suspendRunCatching { api.call { together.listWatchTogethers(itemId = itemId) } }
+                .getOrNull() ?: return
         val open = page.items.filter { it.status != WatchTogetherStatus.ended }
         open.firstOrNull(::isMember)?.let(::receive)
         invite = if (current == null) open.firstOrNull { !isMember(it) } else null
@@ -381,7 +384,7 @@ class WatchTogetherModel(
     suspend fun leave(scope: ScopeLeaveWatchTogether) {
         val id = current?.id ?: return
         end()
-        runCatching {
+        suspendRunCatching {
             api.call { together.leaveWatchTogether(watchTogetherId = id, scope = scope) }
         }
     }
@@ -405,6 +408,8 @@ class WatchTogetherModel(
             if (!held) clock(next, sent)
             receive(next)
             true
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             // Gone means ended; any other failure waits for the next poll.
             if (ApiError.from(e)?.status == 404) endedElsewhere(null)
@@ -657,7 +662,8 @@ class WatchTogetherInvites(private val api: Api) {
 
     /** A failure keeps what was last read. */
     suspend fun refresh() {
-        val page = runCatching { api.call { together.listWatchTogethers() } }.getOrNull() ?: return
+        val page =
+            suspendRunCatching { api.call { together.listWatchTogethers() } }.getOrNull() ?: return
         open = page.items.filter { it.status != WatchTogetherStatus.ended }
     }
 

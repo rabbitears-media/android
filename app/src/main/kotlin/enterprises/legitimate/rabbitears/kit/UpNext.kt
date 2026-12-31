@@ -26,7 +26,7 @@ suspend fun upNext(
     itemId: String,
     run: PlaylistRun?,
     plays: (String) -> Boolean = { true },
-): UpNextPlay? = runCatching {
+): UpNextPlay? = suspendRunCatching {
     replica.read { UpNext.next(itemId, run, profile, it, plays) }
 }
     .getOrNull()

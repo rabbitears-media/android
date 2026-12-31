@@ -340,7 +340,7 @@ class AppModel(
 
     /** Best effort: a server out of reach keeps the name and zone last stored. */
     private suspend fun refreshName(api: Api) {
-        runCatching { api.call { lenient.readHealth() } }
+        suspendRunCatching { api.call { lenient.readHealth() } }
             .onSuccess { (it, listed) ->
                 nameServer(it.serverName, it.timeZone, it.publicUrl?.toString())
                 serverVersion = it.version
@@ -749,7 +749,7 @@ class AppModel(
         // A token the store does not keep is signed out at once: the next launch would find no
         // token and land on sign-in unexplained.
         if (store.token != result.token) {
-            runCatching { Api(endpoint, result.token, http).call { auth.signOut() } }
+            suspendRunCatching { Api(endpoint, result.token, http).call { auth.signOut() } }
             throw AppError.TokenNotKept
         }
         connect(endpoint, result.token, fresh = true)
@@ -864,7 +864,7 @@ class AppModel(
      */
     private suspend fun hasPin(profile: Account): Boolean {
         val replica = sync?.replica?.takeIf { !it.isEmpty } ?: return profile.hasPin
-        return runCatching {
+        return suspendRunCatching {
             replica.read { db ->
                 db.rows(
                         "SELECT has_pin FROM account WHERE id = ?",
@@ -904,7 +904,7 @@ class AppModel(
             val api = api ?: return
             // A PIN profile's queued actions are refused once the device is locked.
             flushQueue()
-            runCatching { api.call { profiles.lockDevice() } }
+            suspendRunCatching { api.call { profiles.lockDevice() } }
                 .onSuccess { me = me?.copy(locked = true) }
         } finally {
             sent.complete(Unit)
@@ -968,7 +968,7 @@ class AppModel(
     suspend fun loadLibrarySections() {
         val replica = sync?.replica?.takeIf { !it.isEmpty } ?: return
         val kinds =
-            runCatching {
+            suspendRunCatching {
                 replica.read { db ->
                     db.rows("SELECT DISTINCT kind FROM library") { s ->
                         LibraryKind.entries.firstOrNull { it.value == s.getText(0) }
@@ -1008,7 +1008,7 @@ class AppModel(
      */
     suspend fun reload() {
         if (!offline)
-            runCatching { signedIn().call { lenient.readMe() } }
+            suspendRunCatching { signedIn().call { lenient.readMe() } }
                 .onSuccess {
                     learnKey(it)
                     me = it
@@ -1037,7 +1037,7 @@ class AppModel(
         )
         val replica = sync?.replica?.takeIf { !it.isEmpty } ?: return me
         val rows =
-            runCatching {
+            suspendRunCatching {
                 replica.read { db ->
                     (listOf(me.account) + me.profiles)
                         .mapNotNull { profile ->
@@ -1125,13 +1125,13 @@ class AppModel(
             link = null
             serverName = null
         }
-        if (!reset || reachable) runCatching { signedIn?.call { auth.signOut() } }
+        if (!reset || reachable) suspendRunCatching { signedIn?.call { auth.signOut() } }
     }
 
     /** The changes made here that the server has not taken yet. */
     suspend fun unsentChanges(): Int {
         val replica = sync?.replica?.takeIf { !it.isEmpty } ?: return 0
-        return runCatching {
+        return suspendRunCatching {
                 replica.read { db ->
                     db.rows(ActionQueue.CHANGES_QUEUED) { it.getLong(0).toInt() }.single()
                 }
@@ -1165,6 +1165,8 @@ class AppModel(
             val fresh =
                 try {
                     api.call { lenient.readMe() }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     if (ApiError.from(e)?.code == "unauthorized") endSession()
                     else phase = Phase.Unreachable

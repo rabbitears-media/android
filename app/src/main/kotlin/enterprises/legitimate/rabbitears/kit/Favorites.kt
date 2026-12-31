@@ -31,7 +31,7 @@ class FavoritesModel(val replica: Replica, val queue: ActionQueue, val profileId
      */
     suspend fun load() {
         starred =
-            runCatching {
+            suspendRunCatching {
                 replica.read { db ->
                     val items =
                         db.rows(STARS, me) {

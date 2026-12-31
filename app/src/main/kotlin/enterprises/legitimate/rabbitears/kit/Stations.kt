@@ -520,7 +520,9 @@ class StationTuner(
                 }
                 // The refusal says only when; the station says whether between programs or off.
                 onAir =
-                    runCatching { read() }.getOrNull()?.takeIf { it.status != StationStatus.on_air }
+                    suspendRunCatching { read() }
+                        .getOrNull()
+                        ?.takeIf { it.status != StationStatus.on_air }
                         ?: StationOnAir(StationStatus.off_schedule, emptyList())
                 error.resumesAt?.let { at(it, cue) }
                 return null
@@ -536,7 +538,7 @@ class StationTuner(
      */
     private fun follow(time: OffsetDateTime? = onAir.now?.endsAt ?: onAir.next?.startsAt) {
         at(time ?: return) {
-            val read = runCatching { read() }.getOrNull()
+            val read = suspendRunCatching { read() }.getOrNull()
             read?.let { onAir = it }
             if (read != null) follow() else follow(clock().plusSeconds(60).atOffset(ZoneOffset.UTC))
         }

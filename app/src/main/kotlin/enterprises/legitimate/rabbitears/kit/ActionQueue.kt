@@ -216,7 +216,9 @@ class ActionQueue(
             }
             if (
                 (outcome == Flush.Offline || outcome == Flush.Unsupported) &&
-                    runCatching { replica.read { it.rows(CHANGES_QUEUED) { s -> s.getLong(0) } } }
+                    suspendRunCatching {
+                        replica.read { it.rows(CHANGES_QUEUED) { s -> s.getLong(0) } }
+                    }
                         .getOrNull() == listOf(0L)
             )
                 outcome = Flush.Done

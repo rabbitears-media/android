@@ -66,7 +66,7 @@ class CollectionsModel(
     }
 
     /** The collections holding the movie that the profile may see. */
-    suspend fun ofMovie(itemId: String): List<Collection> = runCatching {
+    suspend fun ofMovie(itemId: String): List<Collection> = suspendRunCatching {
         replica.read { CollectionRows.list(it, profileId, holding = itemId) }
     }
         .getOrNull()

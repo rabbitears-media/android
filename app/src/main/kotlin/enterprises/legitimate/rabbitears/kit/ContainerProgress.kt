@@ -177,7 +177,7 @@ class ProgressModel(
         }
 
     /** What the replica holds of the place; null for none or unread. */
-    private suspend fun heldPlace(container: Container): Place? = runCatching {
+    private suspend fun heldPlace(container: Container): Place? = suspendRunCatching {
         val anchor =
             replica.read { db ->
                 db.rows(
@@ -195,8 +195,8 @@ class ProgressModel(
                         )
                     }
                     .firstOrNull()
-            } ?: return@runCatching null
-        val rows = rows(container) ?: return@runCatching null
+            } ?: return@suspendRunCatching null
+        val rows = rows(container) ?: return@suspendRunCatching null
         val positions = replica.read { db ->
             db.rows(
                     "SELECT item_id, position_ms FROM watch_state WHERE account_id = ?1 AND " +

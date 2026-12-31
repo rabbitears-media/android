@@ -16,9 +16,9 @@ class SuspendRunCatchingTest {
         assertEquals(
             7,
             suspendRunCatching {
-                    delay(1)
-                    7
-                }
+                delay(1)
+                7
+            }
                 .getOrNull(),
         )
     }
@@ -29,9 +29,9 @@ class SuspendRunCatchingTest {
         assertSame(
             boom,
             suspendRunCatching {
-                    delay(1)
-                    throw boom
-                }
+                delay(1)
+                throw boom
+            }
                 .exceptionOrNull(),
         )
     }

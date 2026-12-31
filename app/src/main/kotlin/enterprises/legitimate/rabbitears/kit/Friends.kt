@@ -107,7 +107,7 @@ class FriendsModel(
     suspend fun load() {
         if (!adult) return
         val now = System.currentTimeMillis()
-        val read = runCatching {
+        val read = suspendRunCatching {
             replica.read { db ->
                 val manages =
                     db.rows(
@@ -286,7 +286,7 @@ class FriendsModel(
     private suspend fun pictures(shown: List<String>): Map<String, String> = picturing.withLock {
         if (asked.containsAll(shown)) return picturesByPerson
         var answered = true
-        suspend fun <T> got(list: suspend () -> List<T>) = runCatching {
+        suspend fun <T> got(list: suspend () -> List<T>) = suspendRunCatching {
             list()
         }
             .getOrElse {
@@ -373,7 +373,7 @@ class FriendsModel(
     ): String? {
         val trimmed = email.trim()
         if (!isEmail(trimmed)) return INVALID_EMAIL
-        val stands = runCatching {
+        val stands = suspendRunCatching {
             replica.read { db ->
                 db.rows(standing, owner, trimmed, System.currentTimeMillis()) {
                         it.getLong(0) == 1L
@@ -384,7 +384,7 @@ class FriendsModel(
         if (stands.getOrNull() != true) {
             try {
                 post(conflict == null) { request(it, trimmed) }
-                runCatching { engine?.catchUp() }
+                suspendRunCatching { engine?.catchUp() }
             } catch (e: Exception) {
                 if (AppError.from(e, AppError.SignedOut) !== AppError.Unreachable)
                     return when (ApiError.from(e)?.code) {
@@ -441,7 +441,7 @@ class FriendsModel(
             api.call(call)
             gone += id
             error = null
-            runCatching { engine?.catchUp() }
+            suspendRunCatching { engine?.catchUp() }
         } catch (e: Exception) {
             when (ApiError.from(e)?.status) {
                 NOT_FOUND -> {

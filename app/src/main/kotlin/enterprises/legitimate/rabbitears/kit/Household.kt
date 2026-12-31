@@ -33,6 +33,6 @@ suspend fun AppModel.renameHousehold(name: String) {
     } catch (e: Exception) {
         throw AppError.from(e, AppError.SignedOut)
     }
-    runCatching { sync?.engine?.catchUp() }
+    suspendRunCatching { sync?.engine?.catchUp() }
     reload()
 }
