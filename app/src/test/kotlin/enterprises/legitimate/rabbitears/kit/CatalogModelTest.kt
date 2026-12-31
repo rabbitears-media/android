@@ -262,7 +262,7 @@ class CatalogModelTest {
     }
 
     @Test
-    fun aMarkShowsAtOnceAndIsQueuedForTheServerAndAShowMarksEachEpisode() = runBlocking {
+    fun aMarkShowsAtOnceAndIsQueuedForTheServerAndAShowMarksEachEpisodeInOneBatch() = runBlocking {
         val replica = household { db ->
             db.item(13, "episode", "Half Loop", parent = 11, season = 1, episode = 2)
         }
@@ -275,9 +275,10 @@ class CatalogModelTest {
         assertTrue(model.catalog.isWatched(uid(13)))
         assertEquals(0, model.catalog.unwatchedCount(uid(10)))
         assertEquals(
-            listOf(20, 12, 13).map {
-                "putWatchState PUT /profiles/${uid(1)}/watch-state/${uid(it)}"
-            },
+            listOf(
+                "putWatchState PUT /profiles/${uid(1)}/watch-state/${uid(20)}",
+                "putWatchStates PUT /profiles/${uid(1)}/watch-state/batch",
+            ),
             queued(replica),
         )
 
@@ -289,6 +290,24 @@ class CatalogModelTest {
         } finally {
             empty.remove()
         }
+    }
+
+    @Test
+    fun markingAShowKeepsTheCutEachEpisodeWasWatchedIn() = runBlocking {
+        val replica = household { db ->
+            db.edition(50, of = 12, tag = "Director's Cut")
+            db.watch(12, profile = 1, position = 60_000, edition = 50)
+        }
+        val model = loaded(replica, 1)
+        model.setWatched(true, model.catalog.item(uid(10))!!)
+        assertNull(model.error)
+        assertTrue(model.catalog.isWatched(uid(12)))
+        val cut = replica.read { db ->
+            db.rows("SELECT edition_id FROM watch_state WHERE item_id = ?", idBytes(12)) {
+                Uid.text(it.getBlob(0))
+            }
+        }
+        assertEquals(listOf(uid(50)), cut)
     }
 
     @Test

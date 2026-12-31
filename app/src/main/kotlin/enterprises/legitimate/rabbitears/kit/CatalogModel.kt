@@ -116,20 +116,14 @@ class CatalogModel(
         load()
     }
 
-    /** Marks an item watched or unwatched; a show or season marks each episode. */
+    /** Marks an item watched or unwatched; a show or season marks each episode, as a selection. */
     suspend fun setWatched(watched: Boolean, item: Item) {
-        val targets =
-            if (item.kind == ItemKind.show || item.kind == ItemKind.season)
-                catalog.episodes(item.id)
-            else listOf(item)
+        if (item.kind == ItemKind.show || item.kind == ItemKind.season)
+            return setWatched(watched, listOf(item))
         attempt({ error = it }) {
-            for (target in targets) queue.putWatchState(
-                watched,
-                item = target.id,
-                profileId = profileId,
-            )
+            queue.putWatchState(watched, item = item.id, profileId = profileId)
         }
-        watched(targets.map { it.id }.toSet())
+        watched(setOf(item.id))
     }
 
     /** Takes a movie or episode out of progress, keeping whether it was watched. */
