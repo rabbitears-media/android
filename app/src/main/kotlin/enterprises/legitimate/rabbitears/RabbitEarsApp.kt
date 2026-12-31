@@ -182,6 +182,7 @@ class RabbitEarsApp : Application() {
                 local = { store.local(profileId, it) },
                 preferLocal = { store.settings(profileId).preferLocal },
                 unreachable = { app.offline },
+                publicUrl = { app.serverPublicUrl },
             )
             .also { music = it }
     }
