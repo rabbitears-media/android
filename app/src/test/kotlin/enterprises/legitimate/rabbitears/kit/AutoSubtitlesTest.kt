@@ -43,9 +43,19 @@ class AutoSubtitlesTest {
     }
 
     @Test
-    fun blankKeepsAForcedTrackElseTheFirst() {
+    fun blankKeepsAForcedTrackAndNeverAFullOne() {
         assertEquals("en-forced", pick(null, "fra"))
         assertEquals("en-forced", pick("", "eng"))
-        assertEquals("fr", AutoSubtitles.pick(tracks.filter { !it.forced }, null, "eng")?.trackId)
+        assertNull(AutoSubtitles.pick(tracks.filter { !it.forced }, null, "eng"))
+        assertNull(AutoSubtitles.pick(emptyList(), null, "eng"))
+    }
+
+    @Test
+    fun blankPrefersTheForcedTrackInTheAudiosLanguage() {
+        val forced = listOf(track("fr-forced", "fra", true), track("en-forced", "eng", true))
+        assertEquals("en-forced", AutoSubtitles.pick(forced, null, "ENG")?.trackId)
+        assertEquals("fr-forced", AutoSubtitles.pick(forced, "", "fra")?.trackId)
+        assertEquals("fr-forced", AutoSubtitles.pick(forced, null, "deu")?.trackId)
+        assertEquals("fr-forced", AutoSubtitles.pick(forced, null, null)?.trackId)
     }
 }

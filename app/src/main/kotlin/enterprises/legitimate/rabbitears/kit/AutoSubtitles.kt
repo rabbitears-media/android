@@ -6,11 +6,18 @@ object AutoSubtitles {
     /**
      * The track a copy on the device shows by default. With [subtitleLanguage] set: a full track in
      * it when the audio in play is in another language, else a forced track in it, else none; audio
-     * with no language, or und, counts as in it. Blank, a forced track, else the first.
+     * with no language, or und, counts as in it. Blank, a forced track alone: the one in the
+     * audio's language, else the first.
      */
     fun pick(sidecars: List<Sidecar>, subtitleLanguage: String?, audioLanguage: String?): Sidecar? {
-        if (subtitleLanguage.isNullOrEmpty())
-            return sidecars.firstOrNull { it.forced } ?: sidecars.firstOrNull()
+        if (subtitleLanguage.isNullOrEmpty()) {
+            val forced = sidecars.filter { it.forced }
+            return forced.firstOrNull {
+                audioLanguage != null &&
+                    it.language != null &&
+                    it.language.equals(audioLanguage, ignoreCase = true)
+            } ?: forced.firstOrNull()
+        }
         val foreign =
             !audioLanguage.isNullOrEmpty() &&
                 !audioLanguage.equals("und", ignoreCase = true) &&
