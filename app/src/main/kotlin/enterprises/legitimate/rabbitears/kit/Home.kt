@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import enterprises.legitimate.rabbitears.api.models.Home
 import enterprises.legitimate.rabbitears.api.models.HomeRow
 import enterprises.legitimate.rabbitears.api.models.HomeRowKind
+import enterprises.legitimate.rabbitears.api.models.ItemKind
 import enterprises.legitimate.rabbitears.api.models.Station
 import enterprises.legitimate.rabbitears.api.models.StationStatus
 import java.time.LocalDate
@@ -133,9 +134,9 @@ class HomeModel(
 
     /**
      * [home] in the replica's order of rows without those turned off, each entry whose item or
-     * video the replica does not show the profile dropped, a row left empty with it, and the
-     * replica's watch state where newer. Before the first snapshot, or with the replica unread,
-     * [home] as it is.
+     * video the replica does not show the profile, or an item of an unknown kind, dropped, a row
+     * left empty with it, and the replica's watch state where newer. Before the first snapshot, or
+     * with the replica unread, [home] less its empty rows.
      */
     private suspend fun local(home: Home): List<HomeRow> {
         val ids =
@@ -182,7 +183,11 @@ class HomeModel(
                             val video = entry.video
                             when {
                                 item != null -> {
-                                    if (item.id !in held) return@mapNotNull null
+                                    if (
+                                        item.id !in held ||
+                                            item.kind == ItemKind.unknown_default_open_api
+                                    )
+                                        return@mapNotNull null
                                     val state = states[item.id]
                                     val kept = entry.watchState
                                     if (

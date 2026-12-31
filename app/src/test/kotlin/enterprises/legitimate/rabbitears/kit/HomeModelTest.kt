@@ -232,6 +232,17 @@ class HomeModelTest {
     }
 
     @Test
+    fun anEntryOfAKindThisBuildDoesNotKnowIsDropped() = runBlocking {
+        val replica = household()
+        keep(replica, home(row("recently_added", entry(20, kind = "hologram"), entry(21))))
+        server.before = { throw IOException("connection refused") }
+        val model = model(replica)
+        model.load()
+
+        assertEquals(listOf(HomeRowKind.recently_added to listOf(uid(21))), shown(model))
+    }
+
+    @Test
     fun aVideoTheReplicaHasNoWatchStateForKeepsTheServersAndAWatchStateOfNoneIsUnwatched() =
         runBlocking {
             val replica = household()
@@ -454,8 +465,8 @@ class HomeModelTest {
     private fun row(kind: String, vararg entries: String) =
         """{"kind":"$kind","entries":[${entries.joinToString(",")}]}"""
 
-    private fun entry(item: Int, watch: String? = null) =
-        """{"item":${Json.item("\"${uid(item)}\"", "movie", "Item $item")}""" +
+    private fun entry(item: Int, watch: String? = null, kind: String = "movie") =
+        """{"item":${Json.item("\"${uid(item)}\"", kind, "Item $item")}""" +
             (watch?.let { ""","watchState":$it""" } ?: "") +
             "}"
 
