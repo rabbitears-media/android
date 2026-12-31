@@ -73,12 +73,16 @@ import enterprises.legitimate.rabbitears.kit.StationTuner
 import enterprises.legitimate.rabbitears.kit.Stations
 import enterprises.legitimate.rabbitears.kit.title
 import enterprises.legitimate.rabbitears.ui.theme.Palette
-import java.time.LocalDate
+import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** How often a station's page reads the clock again. */
+private const val CLOCK_TICK_MS = 30_000L
 
 fun programArt(p: StationProgram): String? =
     p.song?.posterUrl
@@ -263,22 +267,7 @@ fun tuneIn(nav: Navigator, app: RabbitEarsApp, station: Station) {
 }
 
 private fun kindName(kind: LibraryKind) =
-    when (kind) {
-        LibraryKind.movies -> "Movies station"
-        LibraryKind.tv -> "TV station"
-        LibraryKind.music -> "Music station"
-        LibraryKind.youtube -> "YouTube station"
-        LibraryKind.unknown_default_open_api -> "Station"
-    }
-
-fun kindLabel(kind: LibraryKind) =
-    when (kind) {
-        LibraryKind.movies -> "Movies"
-        LibraryKind.tv -> "TV"
-        LibraryKind.music -> "Music"
-        LibraryKind.youtube -> "YouTube"
-        LibraryKind.unknown_default_open_api -> ""
-    }
+    Stations.kindLabel(kind).let { if (it.isEmpty()) "Station" else "$it station" }
 
 private fun visibilityName(v: StationVisibility) =
     when (v) {
@@ -368,7 +357,10 @@ fun StationScreen(id: String) {
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { BackBar("Back") }
         model.error?.let { item { Text(it, color = Palette.accent) } }
-        station ?: return@LazyColumn
+        if (station == null) {
+            if (read) item { Text("Not available", color = Palette.dim) }
+            return@LazyColumn
+        }
         item {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -427,7 +419,7 @@ fun StationScreen(id: String) {
                 else "Plays in order"
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(order, color = Palette.secondary)
-                Stations.caption(station.onAir, station.kind, LocalNav.current.app.serverZone)
+                Stations.caption(station.onAir, station.kind, nav.app.serverZone, now = now)
                     .forEach { Text(it) }
             }
         }
@@ -435,15 +427,15 @@ fun StationScreen(id: String) {
         if (programs?.isEmpty() == true)
             item { Text("Nothing scheduled today.", color = Palette.dim) }
         items(programs.orEmpty(), key = { "${it.startsAt}" }) { p ->
-            ScheduleRow(p, on = station.onAir.now?.startsAt == p.startsAt)
+            ScheduleRow(p, on = station.onAir.now?.startsAt == p.startsAt, now)
         }
         item { Box(Modifier.height(8.dp)) }
     }
 }
 
 @Composable
-private fun ScheduleRow(p: StationProgram, on: Boolean) {
-    val past = !on && p.endsAt.toInstant().isBefore(java.time.Instant.now())
+private fun ScheduleRow(p: StationProgram, on: Boolean, now: Instant) {
+    val past = !on && p.endsAt.toInstant().isBefore(now)
     val color = if (on) Palette.accent else if (past) Palette.dim else Palette.text
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -461,7 +453,7 @@ private fun ScheduleRow(p: StationProgram, on: Boolean) {
                 overflow = TextOverflow.Ellipsis,
             )
             if (on) {
-                val left = p.endsAt.toInstant().toEpochMilli() - System.currentTimeMillis()
+                val left = p.endsAt.toInstant().toEpochMilli() - now.toEpochMilli()
                 Text(
                     "On now, ${Format.remaining(maxOf(0, left))}",
                     color = Palette.accent,
@@ -675,9 +667,9 @@ fun StationEditor(stationId: String?, kind: LibraryKind? = null) {
                 )
                 MenuField(
                     "Type",
-                    kindLabel(form.kind),
+                    Stations.kindLabel(form.kind),
                     LibraryKind.entries.filter { it != LibraryKind.unknown_default_open_api },
-                    ::kindLabel,
+                    Stations::kindLabel,
                     error = errors["kind"],
                     enabled = station == null,
                 ) {
