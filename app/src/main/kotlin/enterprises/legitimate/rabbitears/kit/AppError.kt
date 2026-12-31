@@ -144,3 +144,16 @@ suspend fun <T> attempt(
         report(describe(e))
         null
     }
+
+/**
+ * [runCatching] for a block that suspends: a cancellation is no failure and passes through, so a
+ * cancelled caller stops rather than carrying on as if the call failed.
+ */
+suspend inline fun <T> suspendRunCatching(block: () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
+    }
