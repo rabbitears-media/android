@@ -4,6 +4,15 @@ import com.sun.net.httpserver.HttpServer
 import enterprises.legitimate.rabbitears.BuildConfig
 import enterprises.legitimate.rabbitears.api.models.ItemKind
 import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.Dispatcher
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
@@ -230,6 +239,71 @@ class ApiTest {
         } finally {
             server.stop(0)
             elsewhere.stop(0)
+        }
+    }
+
+    /** A request the server never answers, held open until [release]. */
+    private fun silentServer(arrived: CountDownLatch, release: CountDownLatch): HttpServer =
+        HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { exchange ->
+                arrived.countDown()
+                release.await()
+                exchange.close()
+            }
+            start()
+        }
+
+    @Test
+    fun cancellingACallCancelsItsRequestInFlight() = runBlocking {
+        val arrived = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val server = silentServer(arrived, release)
+        try {
+            val dispatcher = Dispatcher()
+            var unreachable = false
+            val api =
+                Api(
+                    ServerEndpoint("http://127.0.0.1:${server.address.port}"),
+                    "tok",
+                    Api.shared.newBuilder().dispatcher(dispatcher).build(),
+                    onUnreachable = { unreachable = true },
+                )
+            val call = launch(Dispatchers.Default) { api.call { system.getHealth() } }
+            assertTrue(arrived.await(5, TimeUnit.SECONDS))
+            assertEquals(1, dispatcher.runningCallsCount())
+            withTimeout(5_000) { call.cancelAndJoin() }
+            repeat(100) { if (dispatcher.runningCallsCount() > 0) Thread.sleep(50) }
+            assertEquals("the request was left running", 0, dispatcher.runningCallsCount())
+            assertFalse("a cancelled call is no sign of a missing server", unreachable)
+        } finally {
+            release.countDown()
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun aCancelledCallThrowsACancellationNotTheCancelledRequestsFailure() = runBlocking {
+        val arrived = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val server = silentServer(arrived, release)
+        try {
+            val api = Api(ServerEndpoint("http://127.0.0.1:${server.address.port}"), "tok")
+            var thrown: Throwable? = null
+            val call =
+                launch(Dispatchers.Default) {
+                    try {
+                        api.call { system.getHealth() }
+                    } catch (e: Throwable) {
+                        thrown = e
+                        throw e
+                    }
+                }
+            assertTrue(arrived.await(5, TimeUnit.SECONDS))
+            withTimeout(5_000) { call.cancelAndJoin() }
+            assertTrue(thrown.toString(), thrown is CancellationException)
+        } finally {
+            release.countDown()
+            server.stop(0)
         }
     }
 }

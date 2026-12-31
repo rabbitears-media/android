@@ -27,12 +27,15 @@ import java.io.File
 import java.io.IOException
 import java.time.OffsetDateTime
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Cache
 import okhttp3.CacheControl
+import okhttp3.Call
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -66,6 +69,14 @@ class Api(
                     .add(
                         1,
                         Interceptor { chain ->
+                            InFlight.current.get()?.add(chain.call())
+                            chain.proceed(chain.request())
+                        },
+                    )
+                interceptors()
+                    .add(
+                        2,
+                        Interceptor { chain ->
                             val request = chain.request()
                             val headers = authorization(request.url.toString())
                             chain.proceed(
@@ -81,7 +92,7 @@ class Api(
                 if (token != null) {
                     interceptors()
                         .add(
-                            2,
+                            3,
                             Interceptor { chain ->
                                 ServerRoute.current?.takeIf { it.key == endpoint }?.send(chain)
                                     ?: chain.proceed(chain.request())
@@ -121,11 +132,21 @@ class Api(
 
     /**
      * Sends the queued client errors after a signed-in call succeeds; reports a signed-in answer
-     * the app could not read.
+     * the app could not read. A cancellation returns at once and cancels the requests [block] has
+     * made, so none holds a thread or the server's slot.
      */
     suspend fun <T> call(block: Api.() -> T): T =
         try {
-            withContext(Dispatchers.IO) { block() }
+            coroutineScope {
+                val flight = InFlight()
+                val work = async(Dispatchers.IO) { flight.run { this@Api.block() } }
+                try {
+                    work.await()
+                } catch (e: CancellationException) {
+                    flight.cancel()
+                    throw e
+                }
+            }
                 .also { if (token != null) ClientErrors.shared?.send(this) }
         } catch (e: Exception) {
             if (e is IOException && e !is NotResent) onUnreachable()
@@ -231,6 +252,43 @@ class Api(
                 .build()
 
         const val CACHE_BYTES = 256L * 1024 * 1024
+    }
+}
+
+/**
+ * The requests one [Api.call] block makes on its thread, which OkHttp stops only by [Call.cancel]:
+ * an interrupt leaves a blocked read waiting.
+ */
+private class InFlight {
+    private val calls = mutableListOf<Call>()
+    private var cancelled = false
+
+    @Synchronized
+    fun add(call: Call) {
+        if (cancelled) call.cancel() else calls += call
+    }
+
+    @Synchronized
+    fun cancel() {
+        cancelled = true
+        calls.forEach(Call::cancel)
+    }
+
+    /** Runs [block] with its requests tracked; a failure after [cancel] is that cancellation. */
+    fun <T> run(block: () -> T): T {
+        current.set(this)
+        try {
+            return block()
+        } catch (e: Exception) {
+            if (cancelled) throw CancellationException("The call was cancelled.", e)
+            throw e
+        } finally {
+            current.remove()
+        }
+    }
+
+    companion object {
+        val current = ThreadLocal<InFlight>()
     }
 }
 
