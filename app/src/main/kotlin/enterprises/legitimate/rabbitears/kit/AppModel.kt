@@ -675,10 +675,11 @@ class AppModel(
                 if (e is IOException || status in 500..599) throw e
                 throw failure(e, api)
             }
-        // Whatever fails after the approval is final: the link is spent.
+        // Whatever fails after the approval is final: the link is spent. It signs in even when the
+        // caller stops meanwhile, which would leave a stored token and no session.
         poll.signIn?.let {
             try {
-                adopt(found, it, askHousehold = false)
+                withContext(NonCancellable) { adopt(found, it, askHousehold = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

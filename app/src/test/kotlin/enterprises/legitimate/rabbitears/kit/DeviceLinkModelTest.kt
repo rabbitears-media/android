@@ -1,7 +1,9 @@
 package enterprises.legitimate.rabbitears.kit
 
 import enterprises.legitimate.rabbitears.kit.AppModel.Phase
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -123,6 +125,41 @@ class DeviceLinkModelTest {
         assertEquals(listOf(5_000L, 5_000L), clock.waits)
         link.cancel()
     }
+
+    @Test
+    fun anApprovalStillSignsInWhenTheLinkIsPausedWhileItDoes() =
+        runBlocking(Dispatchers.IO) {
+            server.on("POST /device-links", 201, created())
+            server.on("GET /device-links/L1", body = poll("approved", signIn))
+            // A request blocks its thread, so the test runs off the main one.
+            val held = CountDownLatch(1)
+            val reached = CountDownLatch(1)
+            server.before = {
+                // Only the signed-in session's, not the probes of the server before it.
+                if (it == "GET /health" && server.called(it).last().auth != null) {
+                    reached.countDown()
+                    held.await()
+                }
+            }
+            val clock = Clock()
+            val link = model(this, clock)
+            try {
+                link.resume()
+                until { pending(link) != null }
+                clock.tick()
+                until { reached.count == 0L }
+
+                link.pause()
+                held.countDown()
+
+                until { app.phase == Phase.ChoosingProfile }
+                assertEquals("t1", store.token)
+                assertEquals(1, server.called("GET /device-links/L1").size)
+            } finally {
+                held.countDown()
+                link.cancel()
+            }
+        }
 
     @Test
     fun aLinkStoppedWhileAskingForItsCodeAsksAgainWhenResumed() = runBlocking {
