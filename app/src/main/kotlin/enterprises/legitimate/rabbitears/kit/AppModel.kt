@@ -459,6 +459,8 @@ class AppModel(
         val fresh =
             try {
                 api.call { lenient.readMe() }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (this.api !== api || refused(e, api)) return
                 if (ApiError.from(e)?.code != "unauthorized") {

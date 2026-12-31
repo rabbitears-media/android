@@ -5,6 +5,7 @@ import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -17,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /**
@@ -168,6 +170,17 @@ class KeptLaunchTest {
         assertEquals(uid(1), next.activeProfile?.id)
         assertFalse(next.locked)
         assertEquals(listOf("/profiles/${uid(1)}/unlock"), posts)
+    }
+
+    @Test
+    fun aLaunchCancelledWhileMeIsReadLeavesTheServerReachable() = runBlocking {
+        val next = relaunch()
+        server.before = { route -> if (route == "GET /me") throw CancellationException("left") }
+        try {
+            next.restore()
+            fail("restored")
+        } catch (_: CancellationException) {}
+        assertFalse(next.offline)
     }
 
     @Test
