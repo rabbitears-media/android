@@ -112,7 +112,11 @@ fun Details(id: String) {
             ItemKind.show -> Show(item)
             ItemKind.season -> Season(item)
             ItemKind.episode -> Episode(item, cuts)
-            ItemKind.unknown_default_open_api -> Unit
+            ItemKind.unknown_default_open_api ->
+                Column {
+                    BackBar("Back")
+                    Text("Not available", color = Palette.dim)
+                }
         }
     }
 }
@@ -172,7 +176,7 @@ private fun media(id: String, fileId: String? = null): MediaSummary? {
 /** `1080p H.264 · Direct play` and [after], the verdict green when nothing is converted. */
 fun verdictLine(line: String, verdict: Verdict?, after: String = "") = buildAnnotatedString {
     append(line)
-    verdict ?: return@buildAnnotatedString
+    if (verdict == null || verdict == Verdict.unknown_default_open_api) return@buildAnnotatedString
     append(" · ")
     val free = verdict == Verdict.direct_play
     withStyle(SpanStyle(if (free) Palette.ok else Palette.accent)) {
@@ -490,17 +494,14 @@ private fun Crew(credits: ItemCredits?) {
 
 @Composable
 private fun DetailLines(
-    lines: List<Pair<String, String>>,
     media: MediaSummary?,
     episode: Boolean,
     title: Boolean = true,
     verdict: Verdict? = null,
 ) {
-    if (lines.isEmpty() && media == null) return
+    media ?: return
     Column {
         if (title) SectionTitle("Details", Modifier.padding(bottom = 6.dp))
-        lines.forEach { (k, v) -> KeyValue(k) { Text(v) } }
-        media ?: return
         media.defaultAudio?.let { KeyValue("Audio") { Text(media.label(it)) } }
         if (media.subtitles.isNotEmpty()) KeyValue("Subtitles") { Text(media.subtitleLine) }
         media.videoLine?.let { video ->
@@ -600,7 +601,6 @@ private fun Movie(item: Item, editions: List<Edition>) {
                 )
             }
         }
-    val lines = emptyList<Pair<String, String>>()
     Page("Back") {
         if (expanded)
             item {
@@ -613,13 +613,7 @@ private fun Movie(item: Item, editions: List<Edition>) {
                         Titles(emptyList(), c.detailTitle(item), c.rating(item), meta, big = true)
                         actions()
                         Overview(item)
-                        DetailLines(
-                            lines,
-                            media,
-                            false,
-                            title = false,
-                            verdict = verdict,
-                        )
+                        DetailLines(media, false, title = false, verdict = verdict)
                     }
                 }
             }
@@ -647,7 +641,7 @@ private fun Movie(item: Item, editions: List<Edition>) {
         item { Cast(credits) }
         item { Crew(credits) }
         item { MovieCollections(inCollections, TileSizes.detailsSmall(Wide)) }
-        if (!expanded) item { DetailLines(lines, media, false, verdict = verdict) }
+        if (!expanded) item { DetailLines(media, false, verdict = verdict) }
         neighborItems("film", related?.previous, related?.next) {
             TitleTile(it, Modifier.width(TileSizes.detailsSmall(Wide)), replace = true)
         }
@@ -933,7 +927,6 @@ private fun Episode(item: Item, editions: List<Edition>) {
     val together = rememberTogether(item.id)
     val pick = rememberEditionPick(item, editions, together)
     val media = media(item.id, pick.fileId)
-    val lines = emptyList<Pair<String, String>>()
     val tv = LocalTv.current
     val still =
         @Composable { modifier: Modifier ->
@@ -985,7 +978,7 @@ private fun Episode(item: Item, editions: List<Edition>) {
                     more = { SubjectMore(pick.menu) },
                 )
                 Overview(item)
-                DetailLines(lines, media, true, verdict = verdict)
+                DetailLines(media, true, verdict = verdict)
             }
         }
     Page("Back to ${season?.let(Catalog::title) ?: "season"}") {
