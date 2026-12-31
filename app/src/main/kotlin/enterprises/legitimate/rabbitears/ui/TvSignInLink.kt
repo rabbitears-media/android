@@ -18,7 +18,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -41,38 +40,42 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import enterprises.legitimate.rabbitears.kit.AppModel
 import enterprises.legitimate.rabbitears.kit.DeviceLinkModel
 import enterprises.legitimate.rabbitears.kit.DeviceLinkModel.State
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** Link this TV: a code and its QR for an adult to approve elsewhere, polled until they answer. */
 @Composable
 internal fun TvLink(app: AppModel, server: String, password: () -> Unit, back: () -> Unit) {
     val scope = rememberCoroutineScope()
     val link = remember(server) { DeviceLinkModel(app, server, scope) }
-    LaunchedEffect(link) { link.start() }
-    DisposableEffect(link) { onDispose { link.cancel() } }
+    // Out of view nothing is asked; in view again, the code is polled at once.
+    LifecycleStartEffect(link) {
+        link.resume()
+        onStopOrDispose { link.pause() }
+    }
     BackHandler(onBack = back)
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     val state = link.state
     val offer = (state as? State.Pending)?.offer
-    val now by
-        produceState(Instant.now()) {
-            while (true) {
-                delay(1_000)
-                value = Instant.now()
-            }
-        }
     val qr by
         produceState<ImageBitmap?>(null, offer?.qrUrl) {
             value = offer?.let {
                 app.linkQr(it, server)?.let { png ->
-                    BitmapFactory.decodeByteArray(png, 0, png.size)?.asImageBitmap()
+                    withContext(Dispatchers.Default) {
+                        BitmapFactory.decodeByteArray(png, 0, png.size)?.asImageBitmap()
+                    }
                 }
             }
         }
@@ -110,20 +113,39 @@ internal fun TvLink(app: AppModel, server: String, password: () -> Unit, back: (
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                linkStatus(
-                    state,
-                    offer?.let { Duration.between(now, it.link.expiresAt.toInstant()).seconds },
-                ),
-                Modifier.weight(1f),
-                color = Palette.secondary,
-            )
+            LinkStatus(state, offer?.link?.expiresAt?.toInstant(), Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvButton("Get a new code", link::newCode, Modifier.focusRequester(first))
                 TvButton("Sign in with a password instead", password)
             }
         }
     }
+}
+
+/** The status line, whose countdown is the one thing here that changes with the clock. */
+@Composable
+internal fun LinkStatus(
+    state: State,
+    expiresAt: Instant?,
+    modifier: Modifier = Modifier,
+    clock: () -> Instant = Instant::now,
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val now by
+        produceState(clock(), expiresAt) {
+            if (expiresAt == null) return@produceState
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    value = clock()
+                    delay(1_000)
+                }
+            }
+        }
+    Text(
+        linkStatus(state, expiresAt?.let { Duration.between(now, it).seconds }),
+        modifier,
+        color = Palette.secondary,
+    )
 }
 
 @Composable

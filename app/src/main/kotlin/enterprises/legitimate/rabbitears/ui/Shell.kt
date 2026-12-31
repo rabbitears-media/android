@@ -38,6 +38,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -63,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import enterprises.legitimate.rabbitears.R
 import enterprises.legitimate.rabbitears.RabbitEarsApp
 import enterprises.legitimate.rabbitears.SystemCapabilities
@@ -88,6 +92,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val RECONNECT_MS = Backoff.LONGEST
+
+/** How long a burst of commits is waited out before what reads the replica for them does. */
+private const val SETTLE_MS = 1_000L
 
 enum class Tab(
     @StringRes val label: Int,
@@ -280,20 +287,33 @@ private fun Browse(app: AppModel) {
     LaunchedEffect(nav, app.offline) {
         if (!app.offline) downloads.sync(api, profile.id, session.replica.downloadExpansion())
     }
-    // Both read the replica, so again once the first snapshot or a library change lands.
-    LaunchedEffect(nav, downloads.store.state, app.live.library) { nav.readPlayable() }
-    val onDevice =
-        downloads.store.state.titles.values
-            .filter { it.state == TitleState.OnDevice }
-            .map { it.itemId }
+    // Both read the replica, so again once the first snapshot or a library change lands. A
+    // download's progress changes the state, not what these hold, so it asks neither.
+    val playable by
+        remember(nav) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                OfflineLibrary.onDevice(downloads.store, profile.id).toSet()
+            }
+        }
+    LaunchedEffect(nav, playable, app.live.library) { nav.readPlayable() }
+    val onDevice by
+        remember(nav) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                downloads.store.state.titles.values
+                    .filter { it.state == TitleState.OnDevice }
+                    .map { it.itemId }
+            }
+        }
     LaunchedEffect(nav, app.offline, onDevice, app.live.library) {
-        if (!app.offline) downloads.store.keepArt(api, session.replica)
+        if (app.offline) return@LaunchedEffect
+        delay(SETTLE_MS)
+        downloads.store.keepArt(api, session.replica)
     }
     // The catalog reads the replica again after commits to what it shows, the first snapshot's
     // among them; once loaded, it waits a second first, so a burst of commits costs one read.
     val live = app.live
     LaunchedEffect(nav, live.library, live.household) {
-        if (nav.catalog.loaded) delay(1_000)
+        if (nav.catalog.loaded) delay(SETTLE_MS)
         nav.catalog.load()
     }
     // A held link acts once this profile's catalog is read, and only once.
@@ -328,32 +348,41 @@ private fun Browse(app: AppModel) {
     }
     LaunchedEffect(nav, app.offline) { nav.downloadedFilter.offline(app.offline) }
     // Browsing downloads, the server is asked again now and then.
-    LaunchedEffect(app.offline) {
-        while (app.offline) {
-            delay(RECONNECT_MS)
-            app.reconnect()
-        }
-    }
+    ReconnectWhileOffline(app.offline, RECONNECT_MS, app::reconnect)
     // In view, the server's live events and the replica's sync keep what is shown current; out of
-    // view nothing is asked.
-    LifecycleStartEffect(nav) {
+    // view nothing is asked. While the server is out of reach the reconnect above is the only
+    // asking, and following resumes where it stood once that reaches it.
+    StartedWhile(!app.offline, nav) {
         val following = scope.launch { if (live.follow(api)) app.signOut() }
         val sync = app.sync?.also { it.follow() }
-        onStopOrDispose {
+        val stop: () -> Unit = {
             following.cancel()
             sync?.unfollow()
         }
+        stop
     }
     // The stars on pages and in menus read the replica, again on each change to its favorites.
     LaunchedEffect(nav, live.favorites) { nav.favorites.load() }
-    // Hide kids' content belongs to the profile, so a change made on another device reaches the
-    // profile read again on returning to the foreground and on a household change, and the catalog
-    // follows it.
+    // The first start is the one Browse shows on, which the effects below already cover; asking
+    // again on it would fetch everything twice. The libraries are asked on each return, as the
+    // server tells of a library's scan, not of its making or removal.
+    var started by remember(nav) { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
-        if (!app.offline) scope.launch { app.reload() }
-        scope.launch { app.returnToPublic() }
+        if (!started) started = true
+        else {
+            scope.launch { app.returnToPublic() }
+            scope.launch { app.loadLibrarySections() }
+        }
     }
-    LaunchedEffect(nav, live.household) { if (live.household > 0 && !app.offline) app.reload() }
+    // Setting the active profile moves the counts of every group it filters, which is no change
+    // to read for: only a move past what they were when this profile's screens began is.
+    val moved = remember(nav) { listOf(live.household, live.stations, live.playlists) }
+    // Hide kids' content belongs to the profile, so a change made on another device reaches the
+    // profile read again on a household change, which the sync's catch-up on returning to the
+    // foreground brings, and the catalog follows it.
+    LaunchedEffect(nav, live.household) {
+        if (live.household != moved[0] && !app.offline) app.reload()
+    }
     LaunchedEffect(nav, profile.hideKidsContent) {
         nav.catalog.hideKids(profile.hideKidsContent == true)
     }
@@ -361,15 +390,11 @@ private fun Browse(app: AppModel) {
     // on returning to the foreground.
     LaunchedEffect(nav, app.offline) { app.loadLibrarySections() }
     LaunchedEffect(nav) { live.events.collect { app.librariesChanged(it) } }
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { scope.launch { app.loadLibrarySections() } }
-    LaunchedEffect(nav, live.stations) { if (live.stations > 0) nav.stations.load() }
-    LaunchedEffect(nav, live.playlists) { if (live.playlists > 0) nav.playlists.load() }
-    // The Watch Together banner reads them again on each of its events, on a resync and on
-    // returning to the foreground.
+    LaunchedEffect(nav, live.stations) { if (live.stations != moved[1]) nav.stations.load() }
+    LaunchedEffect(nav, live.playlists) { if (live.playlists != moved[2]) nav.playlists.load() }
+    // The Watch Together banner reads them again on each of its events and on a resync, which the
+    // feed brings on returning to the foreground from where it stood.
     LaunchedEffect(nav, live.together) { if (!app.offline) nav.invites.refresh() }
-    LifecycleEventEffect(Lifecycle.Event.ON_START) {
-        if (!app.offline) scope.launch { nav.invites.refresh() }
-    }
     // Back in the foreground, following again resumes where the stream stood, and a music
     // station's wait the device slept through is armed again. The video station rejoins on its own
     // screen's start.
@@ -659,3 +684,36 @@ private fun TabContent(tab: Tab) =
         Tab.YouTube -> YouTubeTab()
         Tab.Search -> Search()
     }
+
+/**
+ * Asks the server again, as [reconnect], every [pauseMs] while [offline] and the screen is started,
+ * and once at once on each return to the foreground.
+ */
+@Composable
+internal fun ReconnectWhileOffline(offline: Boolean, pauseMs: Long, reconnect: suspend () -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(offline, pauseMs) {
+        if (!offline) return@LaunchedEffect
+        var returning = false
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (returning) reconnect()
+            returning = true
+            while (true) {
+                delay(pauseMs)
+                reconnect()
+            }
+        }
+    }
+}
+
+/**
+ * Runs [start] while the screen is started and [enabled]; the function it returns runs when the
+ * screen stops, [enabled] ends or [key] changes.
+ */
+@Composable
+internal fun StartedWhile(enabled: Boolean, key: Any?, start: () -> () -> Unit) {
+    LifecycleStartEffect(key, enabled) {
+        val stop = if (enabled) start() else ({})
+        onStopOrDispose { stop() }
+    }
+}
