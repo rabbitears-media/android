@@ -78,7 +78,9 @@ import enterprises.legitimate.rabbitears.kit.neighborSections
 import enterprises.legitimate.rabbitears.kit.placeholderKind
 import enterprises.legitimate.rabbitears.kit.playable
 import enterprises.legitimate.rabbitears.ui.theme.Palette
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Movie, Show, Season or Episode details, by the item's kind. */
 @Composable
@@ -189,7 +191,8 @@ internal fun verdict(id: String): Verdict? {
         capabilities.changes.collect { if (it == CapabilityGroup.Network) path++ }
     }
     return produceState<Verdict?>(null, id, path) {
-            value = nav.catalog.verdict(id, capabilities.facts())
+            value =
+                nav.catalog.verdict(id, withContext(Dispatchers.Default) { capabilities.facts() })
         }
         .value
 }

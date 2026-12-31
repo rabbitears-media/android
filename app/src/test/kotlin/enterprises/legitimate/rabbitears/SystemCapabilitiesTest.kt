@@ -8,6 +8,7 @@ import enterprises.legitimate.rabbitears.kit.CapabilityGroup
 import enterprises.legitimate.rabbitears.kit.FakeServer
 import enterprises.legitimate.rabbitears.kit.PlayerModel
 import enterprises.legitimate.rabbitears.kit.PlayerModelTest
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -81,6 +82,19 @@ class SystemCapabilitiesTest {
     fun readingFactsListensToNothing() {
         capabilities.facts()
         assertEquals(0, ourDisplayListeners())
+    }
+
+    // Details and the app's start read them off the main thread.
+    @Test
+    fun factsReadOnAnotherThreadAreTheMainThreadsFacts() {
+        val main = capabilities.facts()
+        val other = AtomicReference<Any>()
+        Thread { other.set(runCatching { capabilities.facts() }.getOrElse { it }) }
+            .apply {
+                start()
+                join()
+            }
+        assertEquals(main, other.get())
     }
 
     @Test

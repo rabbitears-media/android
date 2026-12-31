@@ -115,8 +115,10 @@ class RabbitEarsApp : Application() {
                     resources.configuration.smallestScreenWidthDp >= WidthClass.MEDIUM_MIN_DP,
                 ),
             )
-        // What the first signed-in call would build on the main thread.
+        // What the first signed-in call and the first play or Details page would build on the main
+        // thread.
         scope.launch(Dispatchers.Default) { runCatching { Api.prepare() } }
+        scope.launch(Dispatchers.Default) { runCatching { capabilities.facts() } }
         ClientErrors.shared =
             ClientErrors(
                     File(filesDir, "client-errors.json"),
