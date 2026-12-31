@@ -102,6 +102,58 @@ class DeviceLinkModelTest {
     }
 
     @Test
+    fun aPausedLinkPollsNothingAndPollsOnceAtOnceWhenResumed() = runBlocking {
+        server.on("POST /device-links", 201, created())
+        server.on("GET /device-links/L1", body = poll("pending"))
+        val clock = Clock()
+        val link = model(this, clock)
+        link.resume()
+        until { pending(link) != null }
+        link.pause()
+        clock.tick()
+        delay(50)
+        assertTrue("stopped, it asks nothing", server.called("GET /device-links/L1").isEmpty())
+        // The wait it was in ended with the pause, so its tick is no one's.
+        clock.ticks.tryReceive()
+
+        link.resume()
+        until { server.called("GET /device-links/L1").size == 1 }
+        assertEquals("the code is kept", 1, server.called("POST /device-links").size)
+        until { clock.waits.size == 2 }
+        assertEquals(listOf(5_000L, 5_000L), clock.waits)
+        link.cancel()
+    }
+
+    @Test
+    fun aLinkStoppedWhileAskingForItsCodeAsksAgainWhenResumed() = runBlocking {
+        server.on("POST /device-links", 201, created())
+        val clock = Clock()
+        val link = model(this, clock)
+        link.pause()
+        assertTrue(server.called("POST /device-links").isEmpty())
+        link.resume()
+        until { pending(link) != null }
+        link.cancel()
+    }
+
+    @Test
+    fun aLinkThatEndedIsNotPolledAgainWhenResumed() = runBlocking {
+        server.on("POST /device-links", 201, created())
+        server.on("GET /device-links/L1", body = poll("denied"))
+        val clock = Clock()
+        val link = model(this, clock)
+        link.start()
+        until { pending(link) != null }
+        clock.tick()
+        until { link.state == DeviceLinkModel.State.Denied }
+        link.pause()
+        link.resume()
+        delay(50)
+        assertEquals(1, server.called("GET /device-links/L1").size)
+        assertEquals(1, server.called("POST /device-links").size)
+    }
+
+    @Test
     fun deniedStopsPolling() = runBlocking {
         server.on("POST /device-links", 201, created())
         server.on("GET /device-links/L1", body = poll("denied"))

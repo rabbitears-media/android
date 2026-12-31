@@ -56,6 +56,22 @@ class DeviceLinkModel(
         job = null
     }
 
+    /** Polls nothing until [resume]; the code shown stays. */
+    fun pause() = cancel()
+
+    /**
+     * Polls the code shown at once, and then as ever; with none yet, asks for one. A link that
+     * ended stays as it ended.
+     */
+    fun resume() {
+        if (job?.isActive == true) return
+        when (val shown = state) {
+            State.Starting -> start()
+            is State.Pending -> job = scope.launch { poll(shown.offer, immediately = true) }
+            else -> {}
+        }
+    }
+
     private suspend fun run() {
         state = State.Starting
         val offer =
@@ -68,8 +84,14 @@ class DeviceLinkModel(
                 return
             }
         state = State.Pending(offer)
+        poll(offer, immediately = false)
+    }
+
+    private suspend fun poll(offer: DeviceLinkOffer, immediately: Boolean) {
+        var asking = immediately
         while (true) {
-            sleep(POLL_MS)
+            if (!asking) sleep(POLL_MS)
+            asking = false
             val status =
                 try {
                     app.pollLink(offer.link, server)
