@@ -39,6 +39,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param reason
  * @param externalRef
  * @param importedAt
+ * @param ifModifiedAt The request's `modifiedAt` as the caller read it; the update applies only if it has not changed since.
  */
 @Serializable
 
@@ -54,7 +55,11 @@ data class MediaRequestUpdate (
     val externalRef: kotlin.String? = null,
 
     @Contextual @SerialName(value = "importedAt")
-    val importedAt: java.time.OffsetDateTime? = null
+    val importedAt: java.time.OffsetDateTime? = null,
+
+    /* The request's `modifiedAt` as the caller read it; the update applies only if it has not changed since. */
+    @Contextual @SerialName(value = "ifModifiedAt")
+    val ifModifiedAt: java.time.OffsetDateTime? = null
 
 ) {
 

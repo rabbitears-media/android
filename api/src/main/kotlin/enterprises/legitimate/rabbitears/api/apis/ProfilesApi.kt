@@ -32,6 +32,7 @@ import enterprises.legitimate.rabbitears.api.models.AccountPage
 import enterprises.legitimate.rabbitears.api.models.ActiveOccasionList
 import enterprises.legitimate.rabbitears.api.models.AllowList
 import enterprises.legitimate.rabbitears.api.models.AllowedFor
+import enterprises.legitimate.rabbitears.api.models.AnyItemKind
 import enterprises.legitimate.rabbitears.api.models.CeilingSuggestion
 import enterprises.legitimate.rabbitears.api.models.CollectionProgress
 import enterprises.legitimate.rabbitears.api.models.CollectionProgressPage
@@ -3055,6 +3056,7 @@ open class ProfilesApi(basePath: kotlin.String = defaultBasePath, client: Call.F
      * The profile&#39;s progress through each show it may see, by Item.sortTitle.
      * Counts and the next episode cover only the seasons and episodes the profile may see. Episodes play in season order, specials (season 0 or none) last, then by episode number. An adult with hideKidsContent is not listed kids&#39; content (Item.kidsContent, YouTubeChannel.audience kids).
      * @param profileId 
+     * @param showIds Only these shows, as &#x60;showIds&#x3D;&lt;id&gt;&#x60;; repeated for more than one. A show the profile may not see, or an id of no show, is left out. Health.features lists watch-state-filters. (optional)
      * @param limit  (optional, default to 50)
      * @param offset  (optional, default to 0)
      * @return ShowProgressPage
@@ -3066,8 +3068,8 @@ open class ProfilesApi(basePath: kotlin.String = defaultBasePath, client: Call.F
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
-    fun listShowProgress(profileId: kotlin.String, limit: kotlin.Int? = 50, offset: kotlin.Int? = 0) : ShowProgressPage {
-        val localVarResponse = listShowProgressWithHttpInfo(profileId = profileId, limit = limit, offset = offset)
+    fun listShowProgress(profileId: kotlin.String, showIds: kotlin.collections.List<kotlin.String>? = null, limit: kotlin.Int? = 50, offset: kotlin.Int? = 0) : ShowProgressPage {
+        val localVarResponse = listShowProgressWithHttpInfo(profileId = profileId, showIds = showIds, limit = limit, offset = offset)
 
         return when (localVarResponse.responseType) {
             ResponseType.Success -> (localVarResponse as Success<*>).data as ShowProgressPage
@@ -3089,6 +3091,7 @@ open class ProfilesApi(basePath: kotlin.String = defaultBasePath, client: Call.F
      * The profile&#39;s progress through each show it may see, by Item.sortTitle.
      * Counts and the next episode cover only the seasons and episodes the profile may see. Episodes play in season order, specials (season 0 or none) last, then by episode number. An adult with hideKidsContent is not listed kids&#39; content (Item.kidsContent, YouTubeChannel.audience kids).
      * @param profileId 
+     * @param showIds Only these shows, as &#x60;showIds&#x3D;&lt;id&gt;&#x60;; repeated for more than one. A show the profile may not see, or an id of no show, is left out. Health.features lists watch-state-filters. (optional)
      * @param limit  (optional, default to 50)
      * @param offset  (optional, default to 0)
      * @return ApiResponse<ShowProgressPage?>
@@ -3097,8 +3100,8 @@ open class ProfilesApi(basePath: kotlin.String = defaultBasePath, client: Call.F
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class)
-    fun listShowProgressWithHttpInfo(profileId: kotlin.String, limit: kotlin.Int?, offset: kotlin.Int?) : ApiResponse<ShowProgressPage?> {
-        val localVariableConfig = listShowProgressRequestConfig(profileId = profileId, limit = limit, offset = offset)
+    fun listShowProgressWithHttpInfo(profileId: kotlin.String, showIds: kotlin.collections.List<kotlin.String>?, limit: kotlin.Int?, offset: kotlin.Int?) : ApiResponse<ShowProgressPage?> {
+        val localVariableConfig = listShowProgressRequestConfig(profileId = profileId, showIds = showIds, limit = limit, offset = offset)
 
         return request<Unit, ShowProgressPage>(
             localVariableConfig
@@ -3109,14 +3112,18 @@ open class ProfilesApi(basePath: kotlin.String = defaultBasePath, client: Call.F
      * To obtain the request config of the operation listShowProgress
      *
      * @param profileId 
+     * @param showIds Only these shows, as &#x60;showIds&#x3D;&lt;id&gt;&#x60;; repeated for more than one. A show the profile may not see, or an id of no show, is left out. Health.features lists watch-state-filters. (optional)
      * @param limit  (optional, default to 50)
      * @param offset  (optional, default to 0)
      * @return RequestConfig
      */
-    fun listShowProgressRequestConfig(profileId: kotlin.String, limit: kotlin.Int?, offset: kotlin.Int?) : RequestConfig<Unit> {
+    fun listShowProgressRequestConfig(profileId: kotlin.String, showIds: kotlin.collections.List<kotlin.String>?, limit: kotlin.Int?, offset: kotlin.Int?) : RequestConfig<Unit> {
         val localVariableBody = null
         val localVariableQuery: MultiValueMap = mutableMapOf<kotlin.String, kotlin.collections.List<kotlin.String>>()
             .apply {
+                if (showIds != null) {
+                    put("showIds", toMultiValue(showIds.toList(), "multi"))
+                }
                 if (limit != null) {
                     put("limit", listOf(limit.toString()))
                 }
@@ -3143,6 +3150,8 @@ open class ProfilesApi(basePath: kotlin.String = defaultBasePath, client: Call.F
      * An adult with hideKidsContent is not listed kids&#39; content (Item.kidsContent, YouTubeChannel.audience kids).
      * @param profileId 
      * @param parentId Only the states of items under this one: a show&#39;s seasons and episodes, or a season&#39;s episodes. (optional)
+     * @param itemIds Only the states of these items, as &#x60;itemIds&#x3D;&lt;id&gt;&#x60;; repeated for more than one. An item with no state, or one the profile may not see, is left out. Health.features lists watch-state-filters. (optional)
+     * @param kind Only the states of items of this kind. Health.features lists watch-state-filters. (optional)
      * @param limit  (optional, default to 50)
      * @param offset  (optional, default to 0)
      * @return WatchStatePage
@@ -3154,8 +3163,8 @@ open class ProfilesApi(basePath: kotlin.String = defaultBasePath, client: Call.F
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
-    fun listWatchStates(profileId: kotlin.String, parentId: kotlin.String? = null, limit: kotlin.Int? = 50, offset: kotlin.Int? = 0) : WatchStatePage {
-        val localVarResponse = listWatchStatesWithHttpInfo(profileId = profileId, parentId = parentId, limit = limit, offset = offset)
+    fun listWatchStates(profileId: kotlin.String, parentId: kotlin.String? = null, itemIds: kotlin.collections.List<kotlin.String>? = null, kind: AnyItemKind? = null, limit: kotlin.Int? = 50, offset: kotlin.Int? = 0) : WatchStatePage {
+        val localVarResponse = listWatchStatesWithHttpInfo(profileId = profileId, parentId = parentId, itemIds = itemIds, kind = kind, limit = limit, offset = offset)
 
         return when (localVarResponse.responseType) {
             ResponseType.Success -> (localVarResponse as Success<*>).data as WatchStatePage
@@ -3178,6 +3187,8 @@ open class ProfilesApi(basePath: kotlin.String = defaultBasePath, client: Call.F
      * An adult with hideKidsContent is not listed kids&#39; content (Item.kidsContent, YouTubeChannel.audience kids).
      * @param profileId 
      * @param parentId Only the states of items under this one: a show&#39;s seasons and episodes, or a season&#39;s episodes. (optional)
+     * @param itemIds Only the states of these items, as &#x60;itemIds&#x3D;&lt;id&gt;&#x60;; repeated for more than one. An item with no state, or one the profile may not see, is left out. Health.features lists watch-state-filters. (optional)
+     * @param kind Only the states of items of this kind. Health.features lists watch-state-filters. (optional)
      * @param limit  (optional, default to 50)
      * @param offset  (optional, default to 0)
      * @return ApiResponse<WatchStatePage?>
@@ -3186,8 +3197,8 @@ open class ProfilesApi(basePath: kotlin.String = defaultBasePath, client: Call.F
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class)
-    fun listWatchStatesWithHttpInfo(profileId: kotlin.String, parentId: kotlin.String?, limit: kotlin.Int?, offset: kotlin.Int?) : ApiResponse<WatchStatePage?> {
-        val localVariableConfig = listWatchStatesRequestConfig(profileId = profileId, parentId = parentId, limit = limit, offset = offset)
+    fun listWatchStatesWithHttpInfo(profileId: kotlin.String, parentId: kotlin.String?, itemIds: kotlin.collections.List<kotlin.String>?, kind: AnyItemKind?, limit: kotlin.Int?, offset: kotlin.Int?) : ApiResponse<WatchStatePage?> {
+        val localVariableConfig = listWatchStatesRequestConfig(profileId = profileId, parentId = parentId, itemIds = itemIds, kind = kind, limit = limit, offset = offset)
 
         return request<Unit, WatchStatePage>(
             localVariableConfig
@@ -3199,16 +3210,24 @@ open class ProfilesApi(basePath: kotlin.String = defaultBasePath, client: Call.F
      *
      * @param profileId 
      * @param parentId Only the states of items under this one: a show&#39;s seasons and episodes, or a season&#39;s episodes. (optional)
+     * @param itemIds Only the states of these items, as &#x60;itemIds&#x3D;&lt;id&gt;&#x60;; repeated for more than one. An item with no state, or one the profile may not see, is left out. Health.features lists watch-state-filters. (optional)
+     * @param kind Only the states of items of this kind. Health.features lists watch-state-filters. (optional)
      * @param limit  (optional, default to 50)
      * @param offset  (optional, default to 0)
      * @return RequestConfig
      */
-    fun listWatchStatesRequestConfig(profileId: kotlin.String, parentId: kotlin.String?, limit: kotlin.Int?, offset: kotlin.Int?) : RequestConfig<Unit> {
+    fun listWatchStatesRequestConfig(profileId: kotlin.String, parentId: kotlin.String?, itemIds: kotlin.collections.List<kotlin.String>?, kind: AnyItemKind?, limit: kotlin.Int?, offset: kotlin.Int?) : RequestConfig<Unit> {
         val localVariableBody = null
         val localVariableQuery: MultiValueMap = mutableMapOf<kotlin.String, kotlin.collections.List<kotlin.String>>()
             .apply {
                 if (parentId != null) {
                     put("parentId", listOf(parentId.toString()))
+                }
+                if (itemIds != null) {
+                    put("itemIds", toMultiValue(itemIds.toList(), "multi"))
+                }
+                if (kind != null) {
+                    put("kind", listOf(kind.toString()))
                 }
                 if (limit != null) {
                     put("limit", listOf(limit.toString()))

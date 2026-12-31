@@ -60,9 +60,10 @@ open class EventsApi(basePath: kotlin.String = defaultBasePath, client: Call.Fac
     /**
      * GET /events
      * Live updates. What changed for the active profile since &#x60;after&#x60;, held until something has.
-     * Plain HTTP long polling, as Watch together&#39;s, so every client can follow, Roku included. A signed-in client asks without &#x60;after&#x60; for the &#x60;cursor&#x60; to start from, then asks again with the cursor of each answer as soon as it arrives. With &#x60;after&#x60;, the answer waits until an event the active profile hears exists, at most 25 seconds, then answers with those events, oldest first, or with none.  An event names what changed by kind and ids, never by title. The client reads the change through the ordinary operations, which decide what its profile may see, and refreshes what it shows without a spinner or a scroll jump. Events are scoped: a profile hears of its own watch state and playback sessions, of the playlists it owns or is shared, of the stations it may see and of the Watch togethers listWatchTogethers finds. An event naming an item the profile&#39;s kid filter hides is never sent to it.  A client hears the kinds watch_state, playback, station, watch_together and playlist, and of the later kinds only those it names in &#x60;kinds&#x60;: a kind added to EventKind is only ever sent to a client that asks for it. The cursor moves past events of a kind not asked for as past those of another profile.  The server keeps the last 512 events in memory. &#x60;resync&#x60; is true when &#x60;after&#x60; cannot be continued, being from before a restart or further back than that: the client reloads all it shows and follows on from &#x60;cursor&#x60;. A client stops asking while signed out, locked or in the background. On return it asks again with its last cursor, which the server continues from or answers with &#x60;resync&#x60;, or it reloads once and starts again without &#x60;after&#x60;. A failed poll is retried with a growing delay. 
+     * Plain HTTP long polling, as Watch together&#39;s, so every client can follow, Roku included. A signed-in client asks without &#x60;after&#x60; for the &#x60;cursor&#x60; to start from, then asks again with the cursor of each answer as soon as it arrives. With &#x60;after&#x60;, the answer waits until an event the active profile hears exists, at most 25 seconds, then answers with those events, oldest first, or with none.  An event names what changed by kind and ids, never by title. The client reads the change through the ordinary operations, which decide what its profile may see, and refreshes what it shows without a spinner or a scroll jump. Events are scoped: a profile hears of its own watch state and playback sessions, of the playlists it owns or is shared, of the stations it may see, of the Watch togethers listWatchTogethers finds and of the requests it made. An event naming an item the profile&#39;s kid filter hides is never sent to it.  A client hears the kinds watch_state, playback, station, watch_together and playlist, and of the later kinds only those it names in &#x60;kinds&#x60;: a kind added to EventKind is only ever sent to a client that asks for it. With &#x60;exact&#x60;, it hears only the kinds it names. The cursor moves past events of a kind not asked for as past those of another profile.  The server keeps the last 512 events in memory. &#x60;resync&#x60; is true when &#x60;after&#x60; cannot be continued, being from before a restart or further back than that: the client reloads all it shows and follows on from &#x60;cursor&#x60;. A client stops asking while signed out, locked or in the background. On return it asks again with its last cursor, which the server continues from or answers with &#x60;resync&#x60;, or it reloads once and starts again without &#x60;after&#x60;. A failed poll is retried with a growing delay. 
      * @param after The &#x60;cursor&#x60; of the last answer; opaque. (optional)
-     * @param kinds The later kinds the client follows besides the first five, as &#x60;kinds&#x3D;library&#x60;; repeated for more than one. (optional)
+     * @param kinds The later kinds the client follows besides the first five, as &#x60;kinds&#x3D;library&#x60;; repeated for more than one. With &#x60;exact&#x60;, every kind it follows. (optional)
+     * @param exact True: the client hears only the kinds &#x60;kinds&#x60; names, none of the first five unless named. Health.features lists &#x60;events-exact-kinds&#x60; on a server that takes it. (optional, default to false)
      * @return EventPage
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
@@ -72,8 +73,8 @@ open class EventsApi(basePath: kotlin.String = defaultBasePath, client: Call.Fac
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
-    fun listEvents(after: kotlin.String? = null, kinds: kotlin.collections.List<EventKind>? = null) : EventPage {
-        val localVarResponse = listEventsWithHttpInfo(after = after, kinds = kinds)
+    fun listEvents(after: kotlin.String? = null, kinds: kotlin.collections.List<EventKind>? = null, exact: kotlin.Boolean? = false) : EventPage {
+        val localVarResponse = listEventsWithHttpInfo(after = after, kinds = kinds, exact = exact)
 
         return when (localVarResponse.responseType) {
             ResponseType.Success -> (localVarResponse as Success<*>).data as EventPage
@@ -93,17 +94,18 @@ open class EventsApi(basePath: kotlin.String = defaultBasePath, client: Call.Fac
     /**
      * GET /events
      * Live updates. What changed for the active profile since &#x60;after&#x60;, held until something has.
-     * Plain HTTP long polling, as Watch together&#39;s, so every client can follow, Roku included. A signed-in client asks without &#x60;after&#x60; for the &#x60;cursor&#x60; to start from, then asks again with the cursor of each answer as soon as it arrives. With &#x60;after&#x60;, the answer waits until an event the active profile hears exists, at most 25 seconds, then answers with those events, oldest first, or with none.  An event names what changed by kind and ids, never by title. The client reads the change through the ordinary operations, which decide what its profile may see, and refreshes what it shows without a spinner or a scroll jump. Events are scoped: a profile hears of its own watch state and playback sessions, of the playlists it owns or is shared, of the stations it may see and of the Watch togethers listWatchTogethers finds. An event naming an item the profile&#39;s kid filter hides is never sent to it.  A client hears the kinds watch_state, playback, station, watch_together and playlist, and of the later kinds only those it names in &#x60;kinds&#x60;: a kind added to EventKind is only ever sent to a client that asks for it. The cursor moves past events of a kind not asked for as past those of another profile.  The server keeps the last 512 events in memory. &#x60;resync&#x60; is true when &#x60;after&#x60; cannot be continued, being from before a restart or further back than that: the client reloads all it shows and follows on from &#x60;cursor&#x60;. A client stops asking while signed out, locked or in the background. On return it asks again with its last cursor, which the server continues from or answers with &#x60;resync&#x60;, or it reloads once and starts again without &#x60;after&#x60;. A failed poll is retried with a growing delay. 
+     * Plain HTTP long polling, as Watch together&#39;s, so every client can follow, Roku included. A signed-in client asks without &#x60;after&#x60; for the &#x60;cursor&#x60; to start from, then asks again with the cursor of each answer as soon as it arrives. With &#x60;after&#x60;, the answer waits until an event the active profile hears exists, at most 25 seconds, then answers with those events, oldest first, or with none.  An event names what changed by kind and ids, never by title. The client reads the change through the ordinary operations, which decide what its profile may see, and refreshes what it shows without a spinner or a scroll jump. Events are scoped: a profile hears of its own watch state and playback sessions, of the playlists it owns or is shared, of the stations it may see, of the Watch togethers listWatchTogethers finds and of the requests it made. An event naming an item the profile&#39;s kid filter hides is never sent to it.  A client hears the kinds watch_state, playback, station, watch_together and playlist, and of the later kinds only those it names in &#x60;kinds&#x60;: a kind added to EventKind is only ever sent to a client that asks for it. With &#x60;exact&#x60;, it hears only the kinds it names. The cursor moves past events of a kind not asked for as past those of another profile.  The server keeps the last 512 events in memory. &#x60;resync&#x60; is true when &#x60;after&#x60; cannot be continued, being from before a restart or further back than that: the client reloads all it shows and follows on from &#x60;cursor&#x60;. A client stops asking while signed out, locked or in the background. On return it asks again with its last cursor, which the server continues from or answers with &#x60;resync&#x60;, or it reloads once and starts again without &#x60;after&#x60;. A failed poll is retried with a growing delay. 
      * @param after The &#x60;cursor&#x60; of the last answer; opaque. (optional)
-     * @param kinds The later kinds the client follows besides the first five, as &#x60;kinds&#x3D;library&#x60;; repeated for more than one. (optional)
+     * @param kinds The later kinds the client follows besides the first five, as &#x60;kinds&#x3D;library&#x60;; repeated for more than one. With &#x60;exact&#x60;, every kind it follows. (optional)
+     * @param exact True: the client hears only the kinds &#x60;kinds&#x60; names, none of the first five unless named. Health.features lists &#x60;events-exact-kinds&#x60; on a server that takes it. (optional, default to false)
      * @return ApiResponse<EventPage?>
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class)
-    fun listEventsWithHttpInfo(after: kotlin.String?, kinds: kotlin.collections.List<EventKind>?) : ApiResponse<EventPage?> {
-        val localVariableConfig = listEventsRequestConfig(after = after, kinds = kinds)
+    fun listEventsWithHttpInfo(after: kotlin.String?, kinds: kotlin.collections.List<EventKind>?, exact: kotlin.Boolean?) : ApiResponse<EventPage?> {
+        val localVariableConfig = listEventsRequestConfig(after = after, kinds = kinds, exact = exact)
 
         return request<Unit, EventPage>(
             localVariableConfig
@@ -114,10 +116,11 @@ open class EventsApi(basePath: kotlin.String = defaultBasePath, client: Call.Fac
      * To obtain the request config of the operation listEvents
      *
      * @param after The &#x60;cursor&#x60; of the last answer; opaque. (optional)
-     * @param kinds The later kinds the client follows besides the first five, as &#x60;kinds&#x3D;library&#x60;; repeated for more than one. (optional)
+     * @param kinds The later kinds the client follows besides the first five, as &#x60;kinds&#x3D;library&#x60;; repeated for more than one. With &#x60;exact&#x60;, every kind it follows. (optional)
+     * @param exact True: the client hears only the kinds &#x60;kinds&#x60; names, none of the first five unless named. Health.features lists &#x60;events-exact-kinds&#x60; on a server that takes it. (optional, default to false)
      * @return RequestConfig
      */
-    fun listEventsRequestConfig(after: kotlin.String?, kinds: kotlin.collections.List<EventKind>?) : RequestConfig<Unit> {
+    fun listEventsRequestConfig(after: kotlin.String?, kinds: kotlin.collections.List<EventKind>?, exact: kotlin.Boolean?) : RequestConfig<Unit> {
         val localVariableBody = null
         val localVariableQuery: MultiValueMap = mutableMapOf<kotlin.String, kotlin.collections.List<kotlin.String>>()
             .apply {
@@ -126,6 +129,9 @@ open class EventsApi(basePath: kotlin.String = defaultBasePath, client: Call.Fac
                 }
                 if (kinds != null) {
                     put("kinds", toMultiValue(kinds.toList(), "multi"))
+                }
+                if (exact != null) {
+                    put("exact", listOf(exact.toString()))
                 }
             }
         val localVariableHeaders: MutableMap<String, String> = mutableMapOf()

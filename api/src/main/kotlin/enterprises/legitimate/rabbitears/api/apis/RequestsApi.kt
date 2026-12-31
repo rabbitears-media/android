@@ -365,7 +365,7 @@ open class RequestsApi(basePath: kotlin.String = defaultBasePath, client: Call.F
     /**
      * PATCH /requests/{requestId}
      * An admin&#39;s change to a request&#39;s status, reason, external reference or import time.
-     * &#x60;status&#x60; may be only &#x60;approved&#x60;, &#x60;declined&#x60;, &#x60;processing&#x60; or &#x60;failed&#x60;; &#x60;pending&#x60; and &#x60;available&#x60; are the server&#39;s, and 400. &#x60;approved&#x60; clears &#x60;reason&#x60; and &#x60;importedAt&#x60;. &#x60;reason&#x60;, at most 500 characters, is kept only with &#x60;declined&#x60; and &#x60;failed&#x60;; &#x60;externalRef&#x60;, at most 200, is whatever the updater stores.
+     * &#x60;status&#x60; may be only &#x60;approved&#x60;, &#x60;declined&#x60;, &#x60;processing&#x60; or &#x60;failed&#x60;; &#x60;pending&#x60; and &#x60;available&#x60; are the server&#39;s, and 400. &#x60;approved&#x60; clears &#x60;reason&#x60; and &#x60;importedAt&#x60;. &#x60;reason&#x60;, at most 500 characters, is kept only with &#x60;declined&#x60; and &#x60;failed&#x60;; &#x60;externalRef&#x60;, at most 200, is whatever the updater stores. With &#x60;ifModifiedAt&#x60;, the change applies only while the request&#39;s &#x60;modifiedAt&#x60; is still that value, else 409 and nothing changes; a server that takes it lists &#x60;request-update-if-modified-at&#x60; in Health.features.
      * @param requestId 
      * @param mediaRequestUpdate 
      * @return MediaRequest
@@ -398,7 +398,7 @@ open class RequestsApi(basePath: kotlin.String = defaultBasePath, client: Call.F
     /**
      * PATCH /requests/{requestId}
      * An admin&#39;s change to a request&#39;s status, reason, external reference or import time.
-     * &#x60;status&#x60; may be only &#x60;approved&#x60;, &#x60;declined&#x60;, &#x60;processing&#x60; or &#x60;failed&#x60;; &#x60;pending&#x60; and &#x60;available&#x60; are the server&#39;s, and 400. &#x60;approved&#x60; clears &#x60;reason&#x60; and &#x60;importedAt&#x60;. &#x60;reason&#x60;, at most 500 characters, is kept only with &#x60;declined&#x60; and &#x60;failed&#x60;; &#x60;externalRef&#x60;, at most 200, is whatever the updater stores.
+     * &#x60;status&#x60; may be only &#x60;approved&#x60;, &#x60;declined&#x60;, &#x60;processing&#x60; or &#x60;failed&#x60;; &#x60;pending&#x60; and &#x60;available&#x60; are the server&#39;s, and 400. &#x60;approved&#x60; clears &#x60;reason&#x60; and &#x60;importedAt&#x60;. &#x60;reason&#x60;, at most 500 characters, is kept only with &#x60;declined&#x60; and &#x60;failed&#x60;; &#x60;externalRef&#x60;, at most 200, is whatever the updater stores. With &#x60;ifModifiedAt&#x60;, the change applies only while the request&#39;s &#x60;modifiedAt&#x60; is still that value, else 409 and nothing changes; a server that takes it lists &#x60;request-update-if-modified-at&#x60; in Health.features.
      * @param requestId 
      * @param mediaRequestUpdate 
      * @return ApiResponse<MediaRequest?>

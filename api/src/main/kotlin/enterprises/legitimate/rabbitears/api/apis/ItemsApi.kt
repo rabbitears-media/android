@@ -812,12 +812,32 @@ open class ItemsApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     }
 
     /**
+     * enum for parameter width
+     */
+     enum class WidthGetArtwork(val value: kotlin.Int) {
+         @SerialName(value = "185") _185(185),
+         @SerialName(value = "342") _342(342),
+         @SerialName(value = "780") _780(780),
+         @SerialName(value = "11184809") unknown_default_open_api(11184809);
+
+        /**
+         * Override [toString()] to avoid using the enum variable name as the value, and instead use
+         * the actual value defined in the API spec file.
+         *
+         * This solves a problem when the variable name and its value are different, and ensures that
+         * the client sends the correct enum values to the server always.
+         */
+        override fun toString(): kotlin.String = "$value"
+     }
+
+    /**
      * GET /artwork/{store}/{name}
      * The image a posterUrl, backdropUrl or headshotUrl names.
      * An address names one image and never another, so the answer is cached for a year, immutable; when what a title, collection or person shows changes, the data carries a new address. Clients never build one. Any device of the server may fetch any address; which profile is shown an address is decided by the data that carries it.
      * @param store 
      * @param name 
      * @param ifNoneMatch  (optional)
+     * @param width The smallest copy of the image the server makes at least this many pixels wide: a smaller TMDB size, or a scaled JPEG of an image of its own; the image itself when it is no wider or no such copy is made. Listed in Health.features as artwork-width. (optional)
      * @return java.io.File
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
@@ -827,8 +847,8 @@ open class ItemsApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
-    fun getArtwork(store: ArtworkStore, name: kotlin.String, ifNoneMatch: kotlin.String? = null) : java.io.File {
-        val localVarResponse = getArtworkWithHttpInfo(store = store, name = name, ifNoneMatch = ifNoneMatch)
+    fun getArtwork(store: ArtworkStore, name: kotlin.String, ifNoneMatch: kotlin.String? = null, width: WidthGetArtwork? = null) : java.io.File {
+        val localVarResponse = getArtworkWithHttpInfo(store = store, name = name, ifNoneMatch = ifNoneMatch, width = width)
 
         return when (localVarResponse.responseType) {
             ResponseType.Success -> (localVarResponse as Success<*>).data as java.io.File
@@ -852,14 +872,15 @@ open class ItemsApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
      * @param store 
      * @param name 
      * @param ifNoneMatch  (optional)
+     * @param width The smallest copy of the image the server makes at least this many pixels wide: a smaller TMDB size, or a scaled JPEG of an image of its own; the image itself when it is no wider or no such copy is made. Listed in Health.features as artwork-width. (optional)
      * @return ApiResponse<java.io.File?>
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class)
-    fun getArtworkWithHttpInfo(store: ArtworkStore, name: kotlin.String, ifNoneMatch: kotlin.String?) : ApiResponse<java.io.File?> {
-        val localVariableConfig = getArtworkRequestConfig(store = store, name = name, ifNoneMatch = ifNoneMatch)
+    fun getArtworkWithHttpInfo(store: ArtworkStore, name: kotlin.String, ifNoneMatch: kotlin.String?, width: WidthGetArtwork?) : ApiResponse<java.io.File?> {
+        val localVariableConfig = getArtworkRequestConfig(store = store, name = name, ifNoneMatch = ifNoneMatch, width = width)
 
         return request<Unit, java.io.File>(
             localVariableConfig
@@ -872,11 +893,17 @@ open class ItemsApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
      * @param store 
      * @param name 
      * @param ifNoneMatch  (optional)
+     * @param width The smallest copy of the image the server makes at least this many pixels wide: a smaller TMDB size, or a scaled JPEG of an image of its own; the image itself when it is no wider or no such copy is made. Listed in Health.features as artwork-width. (optional)
      * @return RequestConfig
      */
-    fun getArtworkRequestConfig(store: ArtworkStore, name: kotlin.String, ifNoneMatch: kotlin.String?) : RequestConfig<Unit> {
+    fun getArtworkRequestConfig(store: ArtworkStore, name: kotlin.String, ifNoneMatch: kotlin.String?, width: WidthGetArtwork?) : RequestConfig<Unit> {
         val localVariableBody = null
-        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableQuery: MultiValueMap = mutableMapOf<kotlin.String, kotlin.collections.List<kotlin.String>>()
+            .apply {
+                if (width != null) {
+                    put("width", listOf(width.toString()))
+                }
+            }
         val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
         localVariableHeaders["Accept"] = "application/json"
         ifNoneMatch?.apply { localVariableHeaders["If-None-Match"] = this.toString() }

@@ -61,7 +61,7 @@ data class Error (
 ) {
 
     /**
-     * Values: bad_request,unauthorized,forbidden,not_found,conflict,pin_required,pin_locked,device_locked,too_many_requests,payload_too_large,not_implemented,`internal`,off_air,requests_off,available,request_declined,upstream_unavailable,managed,manifest_changed,bad_manifest,extension_refused,extension_unreachable,unknown_default_open_api
+     * Values: bad_request,unauthorized,forbidden,not_found,conflict,pin_required,pin_locked,device_locked,too_many_requests,payload_too_large,not_implemented,`internal`,off_air,requests_off,available,request_declined,upstream_unavailable,managed,manifest_changed,bad_manifest,extension_refused,extension_unreachable,client_too_old,unknown_default_open_api
      */
     @Serializable(with = CodeSerializer::class)
     enum class Code(val value: kotlin.String) {
@@ -87,6 +87,7 @@ data class Error (
         @SerialName(value = "bad_manifest") bad_manifest("bad_manifest"),
         @SerialName(value = "extension_refused") extension_refused("extension_refused"),
         @SerialName(value = "extension_unreachable") extension_unreachable("extension_unreachable"),
+        @SerialName(value = "client_too_old") client_too_old("client_too_old"),
         @SerialName(value = "unknown_default_open_api") unknown_default_open_api("unknown_default_open_api");
     }
 

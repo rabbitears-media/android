@@ -23,6 +23,7 @@
 
 package enterprises.legitimate.rabbitears.api.models
 
+import enterprises.legitimate.rabbitears.api.models.AllowedTitle
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
@@ -35,13 +36,18 @@ import kotlinx.serialization.encoding.Encoder
 
 /**
  * @param itemIds
+ * @param titles The title of each allowed movie, show, season, episode and YouTube channel, in itemIds order. An id with no title of this kind is left out.
  */
 @Serializable
 
 data class AllowList (
 
     @SerialName(value = "itemIds")
-    val itemIds: kotlin.collections.List<kotlin.String>
+    val itemIds: kotlin.collections.List<kotlin.String>,
+
+    /* The title of each allowed movie, show, season, episode and YouTube channel, in itemIds order. An id with no title of this kind is left out. */
+    @SerialName(value = "titles")
+    val titles: kotlin.collections.List<AllowedTitle>? = null
 
 ) {
 

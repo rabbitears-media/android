@@ -284,12 +284,31 @@ open class YoutubeApi(basePath: kotlin.String = defaultBasePath, client: Call.Fa
     }
 
     /**
+     * enum for parameter order
+     */
+     enum class OrderListYouTubeChannels(val value: kotlin.String) {
+         @SerialName(value = "asc") asc("asc"),
+         @SerialName(value = "desc") desc("desc"),
+         @SerialName(value = "unknown_default_open_api") unknown_default_open_api("unknown_default_open_api");
+
+        /**
+         * Override [toString()] to avoid using the enum variable name as the value, and instead use
+         * the actual value defined in the API spec file.
+         *
+         * This solves a problem when the variable name and its value are different, and ensures that
+         * the client sends the correct enum values to the server always.
+         */
+        override fun toString(): kotlin.String = "$value"
+     }
+
+    /**
      * GET /youtube/channels
      * Channels of YouTube libraries, for the Channels view and the Channel select.
      * Every channel folder with videos in the library. A channel&#39;s avatar is its posterUrl. While a kid is active only the channels the kid may see are listed: under rating ceilings those whose audience is everyone or kids, on a manual allow list those on it. An adult with hideKidsContent is not listed channels whose audience is kids. 
      * @param libraryId One YouTube library; absent spans every YouTube library. (optional)
      * @param q Case-insensitive substring of the title. (optional)
      * @param sort  (optional)
+     * @param order The direction of the sort&#39;s key: asc is smallest first (A to Z, oldest first), desc largest first. Absent keeps the sort&#39;s own direction: desc for album sorts year and added, song sorts added and popular, channel sort latest, and video sorts newest (the default), length and played; asc for every other sort. The other direction is its exact reverse, rows without the key included, and a q search still lists its title prefix matches first. Named list-order in Health.features. (optional)
      * @param limit  (optional, default to 50)
      * @param offset  (optional, default to 0)
      * @return YouTubeChannelPage
@@ -301,8 +320,8 @@ open class YoutubeApi(basePath: kotlin.String = defaultBasePath, client: Call.Fa
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
-    fun listYouTubeChannels(libraryId: kotlin.String? = null, q: kotlin.String? = null, sort: YouTubeChannelSort? = null, limit: kotlin.Int? = 50, offset: kotlin.Int? = 0) : YouTubeChannelPage {
-        val localVarResponse = listYouTubeChannelsWithHttpInfo(libraryId = libraryId, q = q, sort = sort, limit = limit, offset = offset)
+    fun listYouTubeChannels(libraryId: kotlin.String? = null, q: kotlin.String? = null, sort: YouTubeChannelSort? = null, order: OrderListYouTubeChannels? = null, limit: kotlin.Int? = 50, offset: kotlin.Int? = 0) : YouTubeChannelPage {
+        val localVarResponse = listYouTubeChannelsWithHttpInfo(libraryId = libraryId, q = q, sort = sort, order = order, limit = limit, offset = offset)
 
         return when (localVarResponse.responseType) {
             ResponseType.Success -> (localVarResponse as Success<*>).data as YouTubeChannelPage
@@ -326,6 +345,7 @@ open class YoutubeApi(basePath: kotlin.String = defaultBasePath, client: Call.Fa
      * @param libraryId One YouTube library; absent spans every YouTube library. (optional)
      * @param q Case-insensitive substring of the title. (optional)
      * @param sort  (optional)
+     * @param order The direction of the sort&#39;s key: asc is smallest first (A to Z, oldest first), desc largest first. Absent keeps the sort&#39;s own direction: desc for album sorts year and added, song sorts added and popular, channel sort latest, and video sorts newest (the default), length and played; asc for every other sort. The other direction is its exact reverse, rows without the key included, and a q search still lists its title prefix matches first. Named list-order in Health.features. (optional)
      * @param limit  (optional, default to 50)
      * @param offset  (optional, default to 0)
      * @return ApiResponse<YouTubeChannelPage?>
@@ -334,8 +354,8 @@ open class YoutubeApi(basePath: kotlin.String = defaultBasePath, client: Call.Fa
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class)
-    fun listYouTubeChannelsWithHttpInfo(libraryId: kotlin.String?, q: kotlin.String?, sort: YouTubeChannelSort?, limit: kotlin.Int?, offset: kotlin.Int?) : ApiResponse<YouTubeChannelPage?> {
-        val localVariableConfig = listYouTubeChannelsRequestConfig(libraryId = libraryId, q = q, sort = sort, limit = limit, offset = offset)
+    fun listYouTubeChannelsWithHttpInfo(libraryId: kotlin.String?, q: kotlin.String?, sort: YouTubeChannelSort?, order: OrderListYouTubeChannels?, limit: kotlin.Int?, offset: kotlin.Int?) : ApiResponse<YouTubeChannelPage?> {
+        val localVariableConfig = listYouTubeChannelsRequestConfig(libraryId = libraryId, q = q, sort = sort, order = order, limit = limit, offset = offset)
 
         return request<Unit, YouTubeChannelPage>(
             localVariableConfig
@@ -348,11 +368,12 @@ open class YoutubeApi(basePath: kotlin.String = defaultBasePath, client: Call.Fa
      * @param libraryId One YouTube library; absent spans every YouTube library. (optional)
      * @param q Case-insensitive substring of the title. (optional)
      * @param sort  (optional)
+     * @param order The direction of the sort&#39;s key: asc is smallest first (A to Z, oldest first), desc largest first. Absent keeps the sort&#39;s own direction: desc for album sorts year and added, song sorts added and popular, channel sort latest, and video sorts newest (the default), length and played; asc for every other sort. The other direction is its exact reverse, rows without the key included, and a q search still lists its title prefix matches first. Named list-order in Health.features. (optional)
      * @param limit  (optional, default to 50)
      * @param offset  (optional, default to 0)
      * @return RequestConfig
      */
-    fun listYouTubeChannelsRequestConfig(libraryId: kotlin.String?, q: kotlin.String?, sort: YouTubeChannelSort?, limit: kotlin.Int?, offset: kotlin.Int?) : RequestConfig<Unit> {
+    fun listYouTubeChannelsRequestConfig(libraryId: kotlin.String?, q: kotlin.String?, sort: YouTubeChannelSort?, order: OrderListYouTubeChannels?, limit: kotlin.Int?, offset: kotlin.Int?) : RequestConfig<Unit> {
         val localVariableBody = null
         val localVariableQuery: MultiValueMap = mutableMapOf<kotlin.String, kotlin.collections.List<kotlin.String>>()
             .apply {
@@ -364,6 +385,9 @@ open class YoutubeApi(basePath: kotlin.String = defaultBasePath, client: Call.Fa
                 }
                 if (sort != null) {
                     put("sort", listOf(sort.toString()))
+                }
+                if (order != null) {
+                    put("order", listOf(order.value))
                 }
                 if (limit != null) {
                     put("limit", listOf(limit.toString()))
@@ -386,6 +410,24 @@ open class YoutubeApi(basePath: kotlin.String = defaultBasePath, client: Call.Fa
     }
 
     /**
+     * enum for parameter order
+     */
+     enum class OrderListYouTubeVideos(val value: kotlin.String) {
+         @SerialName(value = "asc") asc("asc"),
+         @SerialName(value = "desc") desc("desc"),
+         @SerialName(value = "unknown_default_open_api") unknown_default_open_api("unknown_default_open_api");
+
+        /**
+         * Override [toString()] to avoid using the enum variable name as the value, and instead use
+         * the actual value defined in the API spec file.
+         *
+         * This solves a problem when the variable name and its value are different, and ensures that
+         * the client sends the correct enum values to the server always.
+         */
+        override fun toString(): kotlin.String = "$value"
+     }
+
+    /**
      * GET /youtube/videos
      * Videos of YouTube libraries with the active profile&#39;s watch state.
      * Home&#39;s New from your channels is &#x60;sort&#x3D;newest&#x60; with &#x60;unwatched&#x3D;true&#x60;; its Continue watching takes &#x60;inProgress&#x3D;true&#x60; with &#x60;sort&#x3D;played&#x60;. A video&#39;s thumbnail is its posterUrl. Only videos of the channels listYouTubeChannels lists to the active profile are listed. 
@@ -395,6 +437,8 @@ open class YoutubeApi(basePath: kotlin.String = defaultBasePath, client: Call.Fa
      * @param inProgress Only videos with a resume position, watched or not. (optional, default to false)
      * @param q Case-insensitive substring of the title. (optional)
      * @param sort  (optional)
+     * @param order The direction of the sort&#39;s key: asc is smallest first (A to Z, oldest first), desc largest first. Absent keeps the sort&#39;s own direction: desc for album sorts year and added, song sorts added and popular, channel sort latest, and video sorts newest (the default), length and played; asc for every other sort. The other direction is its exact reverse, rows without the key included, and a q search still lists its title prefix matches first. Named list-order in Health.features. (optional)
+     * @param favorite Only what the active profile starred itself, as listFavorites with the kind lists it; a song is not kept for its album or artist being starred. Total and paging count only those. Named favorites-filter in Health.features. (optional, default to false)
      * @param limit  (optional, default to 50)
      * @param offset  (optional, default to 0)
      * @return YouTubeVideoPage
@@ -406,8 +450,8 @@ open class YoutubeApi(basePath: kotlin.String = defaultBasePath, client: Call.Fa
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
-    fun listYouTubeVideos(libraryId: kotlin.String? = null, channelId: kotlin.String? = null, unwatched: kotlin.Boolean? = false, inProgress: kotlin.Boolean? = false, q: kotlin.String? = null, sort: YouTubeVideoSort? = null, limit: kotlin.Int? = 50, offset: kotlin.Int? = 0) : YouTubeVideoPage {
-        val localVarResponse = listYouTubeVideosWithHttpInfo(libraryId = libraryId, channelId = channelId, unwatched = unwatched, inProgress = inProgress, q = q, sort = sort, limit = limit, offset = offset)
+    fun listYouTubeVideos(libraryId: kotlin.String? = null, channelId: kotlin.String? = null, unwatched: kotlin.Boolean? = false, inProgress: kotlin.Boolean? = false, q: kotlin.String? = null, sort: YouTubeVideoSort? = null, order: OrderListYouTubeVideos? = null, favorite: kotlin.Boolean? = false, limit: kotlin.Int? = 50, offset: kotlin.Int? = 0) : YouTubeVideoPage {
+        val localVarResponse = listYouTubeVideosWithHttpInfo(libraryId = libraryId, channelId = channelId, unwatched = unwatched, inProgress = inProgress, q = q, sort = sort, order = order, favorite = favorite, limit = limit, offset = offset)
 
         return when (localVarResponse.responseType) {
             ResponseType.Success -> (localVarResponse as Success<*>).data as YouTubeVideoPage
@@ -434,6 +478,8 @@ open class YoutubeApi(basePath: kotlin.String = defaultBasePath, client: Call.Fa
      * @param inProgress Only videos with a resume position, watched or not. (optional, default to false)
      * @param q Case-insensitive substring of the title. (optional)
      * @param sort  (optional)
+     * @param order The direction of the sort&#39;s key: asc is smallest first (A to Z, oldest first), desc largest first. Absent keeps the sort&#39;s own direction: desc for album sorts year and added, song sorts added and popular, channel sort latest, and video sorts newest (the default), length and played; asc for every other sort. The other direction is its exact reverse, rows without the key included, and a q search still lists its title prefix matches first. Named list-order in Health.features. (optional)
+     * @param favorite Only what the active profile starred itself, as listFavorites with the kind lists it; a song is not kept for its album or artist being starred. Total and paging count only those. Named favorites-filter in Health.features. (optional, default to false)
      * @param limit  (optional, default to 50)
      * @param offset  (optional, default to 0)
      * @return ApiResponse<YouTubeVideoPage?>
@@ -442,8 +488,8 @@ open class YoutubeApi(basePath: kotlin.String = defaultBasePath, client: Call.Fa
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class)
-    fun listYouTubeVideosWithHttpInfo(libraryId: kotlin.String?, channelId: kotlin.String?, unwatched: kotlin.Boolean?, inProgress: kotlin.Boolean?, q: kotlin.String?, sort: YouTubeVideoSort?, limit: kotlin.Int?, offset: kotlin.Int?) : ApiResponse<YouTubeVideoPage?> {
-        val localVariableConfig = listYouTubeVideosRequestConfig(libraryId = libraryId, channelId = channelId, unwatched = unwatched, inProgress = inProgress, q = q, sort = sort, limit = limit, offset = offset)
+    fun listYouTubeVideosWithHttpInfo(libraryId: kotlin.String?, channelId: kotlin.String?, unwatched: kotlin.Boolean?, inProgress: kotlin.Boolean?, q: kotlin.String?, sort: YouTubeVideoSort?, order: OrderListYouTubeVideos?, favorite: kotlin.Boolean?, limit: kotlin.Int?, offset: kotlin.Int?) : ApiResponse<YouTubeVideoPage?> {
+        val localVariableConfig = listYouTubeVideosRequestConfig(libraryId = libraryId, channelId = channelId, unwatched = unwatched, inProgress = inProgress, q = q, sort = sort, order = order, favorite = favorite, limit = limit, offset = offset)
 
         return request<Unit, YouTubeVideoPage>(
             localVariableConfig
@@ -459,11 +505,13 @@ open class YoutubeApi(basePath: kotlin.String = defaultBasePath, client: Call.Fa
      * @param inProgress Only videos with a resume position, watched or not. (optional, default to false)
      * @param q Case-insensitive substring of the title. (optional)
      * @param sort  (optional)
+     * @param order The direction of the sort&#39;s key: asc is smallest first (A to Z, oldest first), desc largest first. Absent keeps the sort&#39;s own direction: desc for album sorts year and added, song sorts added and popular, channel sort latest, and video sorts newest (the default), length and played; asc for every other sort. The other direction is its exact reverse, rows without the key included, and a q search still lists its title prefix matches first. Named list-order in Health.features. (optional)
+     * @param favorite Only what the active profile starred itself, as listFavorites with the kind lists it; a song is not kept for its album or artist being starred. Total and paging count only those. Named favorites-filter in Health.features. (optional, default to false)
      * @param limit  (optional, default to 50)
      * @param offset  (optional, default to 0)
      * @return RequestConfig
      */
-    fun listYouTubeVideosRequestConfig(libraryId: kotlin.String?, channelId: kotlin.String?, unwatched: kotlin.Boolean?, inProgress: kotlin.Boolean?, q: kotlin.String?, sort: YouTubeVideoSort?, limit: kotlin.Int?, offset: kotlin.Int?) : RequestConfig<Unit> {
+    fun listYouTubeVideosRequestConfig(libraryId: kotlin.String?, channelId: kotlin.String?, unwatched: kotlin.Boolean?, inProgress: kotlin.Boolean?, q: kotlin.String?, sort: YouTubeVideoSort?, order: OrderListYouTubeVideos?, favorite: kotlin.Boolean?, limit: kotlin.Int?, offset: kotlin.Int?) : RequestConfig<Unit> {
         val localVariableBody = null
         val localVariableQuery: MultiValueMap = mutableMapOf<kotlin.String, kotlin.collections.List<kotlin.String>>()
             .apply {
@@ -484,6 +532,12 @@ open class YoutubeApi(basePath: kotlin.String = defaultBasePath, client: Call.Fa
                 }
                 if (sort != null) {
                     put("sort", listOf(sort.toString()))
+                }
+                if (order != null) {
+                    put("order", listOf(order.value))
+                }
+                if (favorite != null) {
+                    put("favorite", listOf(favorite.toString()))
                 }
                 if (limit != null) {
                     put("limit", listOf(limit.toString()))
