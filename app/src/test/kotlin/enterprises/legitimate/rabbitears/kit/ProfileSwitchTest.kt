@@ -63,6 +63,13 @@ class ProfileSwitchTest {
 
     private fun AppModel.sam() = profiles.single { it.id == uid(3) }
 
+    /** Sam, a kid of Avery's household, whom the server pairs with Avery both ways. */
+    private fun SQLiteConnection.samOfAverysHousehold() {
+        account(3, "Sam", kind = "kid")
+        visible(1, 3)
+        visible(3, 1)
+    }
+
     private fun SQLiteConnection.pin(profile: Int, has: Boolean) =
         execute("UPDATE account SET has_pin = ? WHERE id = ?", has, idBytes(profile))
 
@@ -93,7 +100,7 @@ class ProfileSwitchTest {
     fun offlineAProfileTheReplicaLaterGaveAPinIsRefusedThoughTheKeptHouseholdHasNone() =
         runBlocking {
             val app = whoIsWatchingOffline { db ->
-                db.account(3, "Sam", kind = "kid")
+                db.samOfAverysHousehold()
                 db.pin(3, true)
             }
             assertFalse(app.sam().hasPin)
@@ -115,7 +122,7 @@ class ProfileSwitchTest {
 
     @Test
     fun offlineAProfileTheReplicaSaysHasNoPinIsSwitchedTo() = runBlocking {
-        val app = whoIsWatchingOffline { db -> db.account(3, "Sam", kind = "kid") }
+        val app = whoIsWatchingOffline { db -> db.samOfAverysHousehold() }
 
         app.choose(app.sam())
 
@@ -127,10 +134,9 @@ class ProfileSwitchTest {
     @Test
     fun offlineASharedDownloadedPlaylistShowsAgainAfterSwitchingAwayAndBack() = runBlocking {
         val app = whoIsWatchingOffline { db ->
-            db.account(3, "Sam", kind = "kid")
+            db.samOfAverysHousehold()
             db.friend(9, "Fran")
-            db.visible(1, 3, 9)
-            db.visible(3, 1)
+            db.visible(1, 9)
             db.playlist(40, "Fran's mix", owner = 9)
             db.entry(41, playlist = 40, item = 20, rank = "a")
             db.share(40, 1, "read")
@@ -174,7 +180,7 @@ class ProfileSwitchTest {
 
     @Test
     fun backOnlineTheProfileChosenOfflineIsUnlockedAfterTheQueueIsSent() = runBlocking {
-        val app = whoIsWatchingOffline { db -> db.account(3, "Sam", kind = "kid") }
+        val app = whoIsWatchingOffline { db -> db.samOfAverysHousehold() }
         val session = app.sync!!
         app.choose(app.sam())
         FavoritesModel(session.replica, session.queue, uid(3)).set(uid(20), true)
@@ -196,7 +202,7 @@ class ProfileSwitchTest {
      * lock, as while the server restarts, with Avery's change unsent.
      */
     private suspend fun switchedToSamWhileTheServerFails(): AppModel {
-        val app = whoIsWatchingOffline { db -> db.account(3, "Sam", kind = "kid") }
+        val app = whoIsWatchingOffline { db -> db.samOfAverysHousehold() }
         app.choose(app.profiles.single { it.id == uid(1) })
         serverBack(active = 1)
         app.reconnect()
@@ -240,7 +246,7 @@ class ProfileSwitchTest {
 
     @Test
     fun backOnlineAProfileTheServerNoLongerUnlocksReturnsToWhoIsWatching() = runBlocking {
-        val app = whoIsWatchingOffline { db -> db.account(3, "Sam", kind = "kid") }
+        val app = whoIsWatchingOffline { db -> db.samOfAverysHousehold() }
         app.choose(app.sam())
         serverBack(active = 1)
         server.error("POST /profiles/${uid(3)}/unlock", 403, "forbidden")
@@ -253,7 +259,7 @@ class ProfileSwitchTest {
 
     @Test
     fun switchingAwayOnlineSendsTheQueueBeforeTheDeviceLocks() = runBlocking {
-        val app = whoIsWatchingOffline { db -> db.account(3, "Sam", kind = "kid") }
+        val app = whoIsWatchingOffline { db -> db.samOfAverysHousehold() }
         app.choose(app.sam())
         serverBack(active = 1)
         app.reconnect()
