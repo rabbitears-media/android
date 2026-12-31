@@ -45,6 +45,7 @@ internal object OpenEnums {
             return false
         if (body.contentLength() !in 1..ActionRecorder.LIMIT) return false
         val text = Buffer().also(body::writeTo).readUtf8()
+        if (UNKNOWN !in text && UNKNOWN_INT !in text) return false
         return try {
             carries(Serializer.kotlinxSerializationJson.parseToJsonElement(text))
         } catch (_: SerializationException) {
