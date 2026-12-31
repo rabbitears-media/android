@@ -237,7 +237,7 @@ fun LazyGridScope.stationCells(kind: LibraryKind, nav: Navigator, wide: Boolean)
             Row {
                 Pill(
                     "New station",
-                    { nav.open(Route.StationEditor()) },
+                    { nav.open(Route.StationEditor(kind = kind)) },
                     icon = R.drawable.ic_lucide_plus,
                 )
             }
@@ -593,12 +593,12 @@ fun RescheduleQuestion(station: Station, onDone: () -> Unit) {
 
 /** The type is chosen once, when the station is made. A 400's field errors show on their fields. */
 @Composable
-fun StationEditor(stationId: String?) {
+fun StationEditor(stationId: String?, kind: LibraryKind? = null) {
     val nav = LocalNav.current
     val model = nav.stations
     val scope = rememberCoroutineScope()
     val station = stationId?.let { id -> model.stations.firstOrNull { it.id == id } }
-    val form = remember(station?.id) { StationForm(station) }
+    val form = remember(station?.id) { StationForm(station, kind ?: LibraryKind.movies) }
     var busy by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var rescheduling by remember { mutableStateOf<Station?>(null) }

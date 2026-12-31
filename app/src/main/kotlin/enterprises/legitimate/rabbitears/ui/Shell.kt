@@ -659,7 +659,7 @@ internal fun Destination(
             is Route.Channel -> ChannelScreen(route.id)
             is Route.Video -> key(route.id) { VideoScreen(route.id) }
             is Route.Station -> StationScreen(route.id)
-            is Route.StationEditor -> StationEditor(route.stationId)
+            is Route.StationEditor -> StationEditor(route.stationId, route.kind)
             is Route.Preferences -> Preferences(route.section)
             Route.Password -> ChangePassword()
             Route.Pin -> ChangePin()

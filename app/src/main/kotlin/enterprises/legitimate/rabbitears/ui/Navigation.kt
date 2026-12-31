@@ -77,7 +77,11 @@ sealed interface Route {
 
     data class Station(val id: String) : Route
 
-    data class StationEditor(val stationId: String? = null) : Route
+    /** A new station starts as [kind], the list it was made from. */
+    data class StationEditor(
+        val stationId: String? = null,
+        val kind: enterprises.legitimate.rabbitears.api.models.LibraryKind? = null,
+    ) : Route
 
     /** Settings' list of sections, or with [section] that section's page. */
     data class Preferences(val section: PreferenceSection? = null) : Route
