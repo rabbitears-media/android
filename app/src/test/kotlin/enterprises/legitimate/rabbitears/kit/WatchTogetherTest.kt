@@ -5,6 +5,7 @@ import enterprises.legitimate.rabbitears.api.infrastructure.Serializer
 import enterprises.legitimate.rabbitears.api.models.ThroughputTelemetry
 import enterprises.legitimate.rabbitears.api.models.WatchTogether
 import java.util.concurrent.CountDownLatch
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -601,6 +602,42 @@ class WatchTogetherTest {
                 it.query?.contains("afterVersion=") == true
             }
         assertTrue("an unchanged answer that took 30 s waits for nothing: $held", held > 2)
+    }
+
+    @Test
+    fun aFailingPollWaitsLongerEachTimeUpToFifteenSeconds() = runBlocking {
+        server.on("GET /watch-together", body = Json.page(together(helga, mary)))
+        val waits = mutableListOf<Long>()
+        val failing =
+            WatchTogetherModel(
+                server.api(),
+                "2",
+                "101",
+                pause = {
+                    waits += it
+                    if (waits.size == 7) throw CancellationException()
+                },
+            ) {
+                clock
+            }
+        failing.refresh()
+        server.error("GET /watch-together/5", 500, "internal")
+        try {
+            failing.run()
+        } catch (_: CancellationException) {}
+        assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L, 15_000L, 15_000L), waits)
+    }
+
+    @Test
+    fun aRefusedDeviceStopsPollingAndPollsAgainOnTheNextRun() = runBlocking {
+        server.on("GET /watch-together", body = Json.page(together(helga, mary)))
+        model.refresh()
+        for ((status, code) in listOf(401 to "unauthorized", 403 to "device_locked")) {
+            server.calls.clear()
+            server.error("GET /watch-together/5", status, code)
+            withTimeout(5_000) { model.run() }
+            assertEquals(code, 1, server.called("GET /watch-together/5").size)
+        }
     }
 
     @Test

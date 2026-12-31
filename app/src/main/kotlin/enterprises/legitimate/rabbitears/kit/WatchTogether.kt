@@ -50,6 +50,8 @@ class WatchTogetherModel(
     private val api: Api,
     private val profileId: String,
     val itemId: String,
+    /** Waits out a failed poll. */
+    private val pause: suspend (Long) -> Unit = { delay(it) },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     /** The one this device is in, alone or not. */
@@ -98,6 +100,9 @@ class WatchTogetherModel(
         private set
 
     private var output: VideoOutput? = null
+
+    /** The server refused this device (401 or device_locked), which polling cannot change. */
+    private var refused = false
 
     /** Whether this device is in one, for [run] to wait on. */
     private val joined = MutableStateFlow(false)
@@ -222,13 +227,15 @@ class WatchTogetherModel(
     /**
      * Asks once whether the title has one open, then idles until this profile is in one, hearing of
      * the others through [refresh] on the server's live events. In one it samples the clock and
-     * holds a poll for each change, in the player too, while a second loop corrects drift. Runs
-     * until cancelled. A second call waits for the first to end, as a screen of the title under the
-     * player does, so a model never has two loops racing on its fields.
+     * holds a poll for each change, in the player too, while a second loop corrects drift. A failed
+     * poll waits longer each time, up to [RETRY_AT_MOST_MS]. Runs until cancelled, or the server
+     * refuses this device. A second call waits for the first to end, as a screen of the title under
+     * the player does, so a model never has two loops racing on its fields.
      */
     suspend fun run() {
         running.withLock {
-            while (true) {
+            refused = false
+            while (!refused) {
                 if (current == null) {
                     refresh()
                     joined.first { it }
@@ -252,21 +259,23 @@ class WatchTogetherModel(
                 tick()
             }
         }
-        while (isActive && current != null) {
-            if (sampled < SAMPLES) {
-                sampled++
-                poll()
-            } else {
-                val version = current?.version
-                val began = now()
-                val answered = poll(held = true)
-                // A hold that ran out is asked again at once: a change in the gap would be
-                // heard late. A failure, or an answer that came back unchanged and quick,
-                // waits.
-                if (current?.version == version && !(answered && now() - began >= HELD_MS)) {
-                    delay(1_000)
+        var wait = Backoff.FIRST
+        while (isActive && current != null && !refused) {
+            val sampling = sampled < SAMPLES
+            if (sampling) sampled++
+            val version = current?.version
+            val began = now()
+            if (!poll(held = !sampling)) {
+                if (current != null && !refused) {
+                    pause(wait)
+                    wait = minOf(Backoff.next(wait), RETRY_AT_MOST_MS)
                 }
+                continue
             }
+            wait = Backoff.FIRST
+            // A hold that ran out is asked again at once: a change in the gap would be heard
+            // late. An answer that came back unchanged and quick waits.
+            if (!sampling && current?.version == version && now() - began < HELD_MS) delay(1_000)
         }
         corrections.cancel()
         ticks.cancel()
@@ -411,8 +420,12 @@ class WatchTogetherModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Gone means ended; any other failure waits for the next poll.
-            if (ApiError.from(e)?.status == 404) endedElsewhere(null)
+            // Gone means ended, and a refusal stops polling; any other failure waits for the next
+            // poll.
+            val error = ApiError.from(e)
+            if (error?.status == 404) endedElsewhere(null)
+            if (error != null && (error.status == 401 || error.code == "device_locked"))
+                refused = true
             false
         }
     }
@@ -629,6 +642,8 @@ class WatchTogetherModel(
         const val TRANSCODE_DRIFT_MS = 3_000L
         /** Quick answers sampled for the clock before polls are held. */
         const val SAMPLES = 3
+        /** A failed poll's wait doubles from [Backoff.FIRST] up to this. */
+        const val RETRY_AT_MOST_MS = 15_000L
         /** A held poll answered unchanged after at least this long ran out its hold. */
         const val HELD_MS = 1_000L
         /** After a change or a correcting seek, the player is left this long before the next. */
