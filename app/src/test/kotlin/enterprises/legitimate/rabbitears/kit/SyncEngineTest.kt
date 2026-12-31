@@ -744,18 +744,6 @@ class SyncEngineTest {
     }
 
     @Test
-    fun aQueuedErrorReportDropsNoPage() = runBlocking {
-        adopt(version = 5, titles = listOf("Antenna"))
-        replica.seed { it.execute(ReplicaFixture.enqueueReport("r")) }
-        changes { 200 to SyncFixture.diff(8, tables = listOf(movie(3, "Dish"))) }
-
-        engine().catchUp()
-
-        assertEquals("a report writes no row a page could overwrite", 1, flushes.get())
-        assertEquals(listOf("1", "3"), rows("SELECT id FROM item ORDER BY id"))
-    }
-
-    @Test
     fun aLocalResetSnapshotsAgainAndKeepsWhatTheQueueHolds() = runBlocking {
         adopt(version = 5, titles = listOf("Antenna"))
         replica.seed { it.execute(ReplicaFixture.keep("a")) }

@@ -48,10 +48,7 @@ class ActionQueue(
     private val now: () -> Instant = Instant::now,
 ) {
     sealed interface Flush {
-        /**
-         * Every action sent was answered and no change is queued; an error report may wait for the
-         * next flush.
-         */
+        /** Every action sent was answered and no change is queued. */
         data object Done : Flush
 
         /** Changes remain, to send again on reconnect. */
@@ -303,23 +300,12 @@ class ActionQueue(
             .toByteArray()
             .size > BODY_LIMIT
 
-    /**
-     * Whether the server stopped the batch, at its first failure, short of an action of it: the
-     * rest go again later. A report it stopped at is dropped instead, so no change waits behind it.
-     */
-    private suspend fun stopped(batch: List<SyncAction>, answered: Int): Boolean {
-        if (answered >= batch.size) return false
-        if (batch[answered].operationId != REPORT_OPERATION) return true
-        remove(listOf(batch[answered].seq))
-        return false
-    }
+    /** Whether the server stopped the batch, at its first failure, short of an action of it. */
+    private fun stopped(batch: List<SyncAction>, answered: Int): Boolean = answered < batch.size
 
-    /**
-     * A rejection goes to [notice] unless it is an error report's, which is dropped unheard, or a
-     * create's the server had made already.
-     */
+    /** A rejection goes to [notice] unless it is a create's the server had made already. */
     private fun tell(operationId: String, code: String?) {
-        if (operationId == REPORT_OPERATION || madeBefore(operationId, code)) return
+        if (madeBefore(operationId, code)) return
         notice(operationId, code)
     }
 
@@ -378,14 +364,8 @@ class ActionQueue(
         /** The largest request body replaySyncActions takes, an `x-upload` operation's. */
         const val BODY_LIMIT = 16 shl 20
 
-        /**
-         * Counts the queued changes, which every action but an error report is: a report writes no
-         * row.
-         */
-        const val CHANGES_QUEUED =
-            "SELECT count(*) FROM queue.action WHERE operation_id <> 'reportClientErrors'"
-
-        private const val REPORT_OPERATION = "reportClientErrors"
+        /** Counts the queued changes. */
+        const val CHANGES_QUEUED = "SELECT count(*) FROM queue.action"
 
         /** The real client's encoding with a transport that sends nothing. */
         private val recorder =

@@ -69,20 +69,6 @@ class ActionQueueLimitsTest : ActionQueueCase() {
     }
 
     @Test
-    fun anActionTooLargeToQueueGoesWhileOnlyAnErrorReportIsUnsent() = runBlocking {
-        val replica = replica()
-        val queue = queue(replica)
-        replica.seed { it.execute(ReplicaFixture.enqueueReport("r")) }
-        hold = { throw IOException("offline") }
-        server.on(batchRoute, 204)
-
-        mark(queue, ActionQueue.TOUCHED_LIMIT + 1)
-
-        assertEquals(listOf("POST /sync/actions", batchRoute), paths())
-        assertEquals("the report waits for the next flush", listOf("r"), queued(replica))
-    }
-
-    @Test
     fun largeActionsGoInBatchesThatFitTheRequestBodyLimit() = runBlocking {
         val replica = replica()
         val queue = queue(replica)

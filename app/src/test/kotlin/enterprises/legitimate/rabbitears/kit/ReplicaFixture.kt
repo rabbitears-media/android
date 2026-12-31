@@ -245,12 +245,6 @@ class ReplicaFixture {
                 "VALUES ('$uuid', 'putWatchState', 'PUT', '/profiles/${uid(1)}/watch-state/${uid(5)}', " +
                 "x'7b7d', ${sqlId(1)}, 1800000000000)"
 
-        /** A queued reportClientErrors, which writes no replica row. */
-        fun enqueueReport(uuid: String) =
-            "INSERT INTO queue.action(uuid, operation_id, method, path, body, profile_id, at) " +
-                "VALUES ('$uuid', 'reportClientErrors', 'POST', '/client-errors', x'7b7d', " +
-                "${sqlId(1)}, 1800000000000)"
-
         /** A value kept in the queue's `meta`, which outlives every snapshot. */
         fun keep(key: String) = "INSERT INTO queue.meta VALUES ('$key', 1)"
 

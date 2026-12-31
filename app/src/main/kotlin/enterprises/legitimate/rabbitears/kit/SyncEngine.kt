@@ -286,7 +286,7 @@ class SyncEngine(
 
     /**
      * Whether actions wait unsent whose writes a page would overwrite: the page is then dropped and
-     * the pass flushes again. Any change queued may be one, an error report never.
+     * the pass flushes again. Any change queued may be one.
      */
     private fun changesQueued(db: SQLiteConnection): Boolean =
         db.rows(ActionQueue.CHANGES_QUEUED) { it.getLong(0) }.single() > 0
