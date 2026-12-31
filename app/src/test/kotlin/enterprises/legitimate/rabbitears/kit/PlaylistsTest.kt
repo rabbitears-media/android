@@ -606,9 +606,9 @@ class PlaylistsTest {
         assertEquals("Dark Harbor · Season 2", parse(season).title)
         assertEquals("2 episodes", parse(season).caption(catalog))
         assertEquals("In Rainbows", parse(album).title)
-        assertEquals("9 songs", parse(album).caption(catalog))
+        assertEquals("Radiohead · 9 songs", parse(album).caption(catalog))
         assertEquals("Nude", parse(song).title)
-        assertEquals("Radiohead · 3:20", parse(song).caption(catalog))
+        assertEquals("Radiohead · In Rainbows · 3:20", parse(song).caption(catalog))
     }
 
     @Test

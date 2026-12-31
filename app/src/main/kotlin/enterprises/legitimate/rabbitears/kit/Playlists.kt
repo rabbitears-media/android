@@ -147,11 +147,13 @@ val PlaylistEntry.title: String
 fun PlaylistEntry.caption(catalog: Catalog): String =
     when (kind) {
         PlaylistEntryKind.artist,
-        PlaylistEntryKind.album,
         PlaylistEntryKind.collection,
         PlaylistEntryKind.channel -> Format.plural(itemCount, Nouns.held(kind)!!)
+        PlaylistEntryKind.album ->
+            listOfNotNull(album?.artistName, Format.plural(itemCount, Nouns.held(kind)!!))
+                .joinToString(" · ")
         PlaylistEntryKind.song ->
-            listOfNotNull(song?.artistName, song?.durationMs?.let(Format::length))
+            listOfNotNull(song?.artistName, song?.albumTitle, song?.durationMs?.let(Format::length))
                 .joinToString(" · ")
         PlaylistEntryKind.video ->
             listOfNotNull(video?.channelTitle, video?.durationMs?.let(Format::minutes))
