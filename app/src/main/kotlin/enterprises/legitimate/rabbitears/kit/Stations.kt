@@ -442,6 +442,8 @@ class StationTuner(
     private val scope: CoroutineScope,
     private val read: suspend () -> StationOnAir?,
     private val clock: () -> Instant = Instant::now,
+    /** Holds an ask back until a second has passed since the last. */
+    private val pause: suspend (Long) -> Unit = { delay(it) },
     private val sleep: suspend (Long) -> Unit = { delay(it) },
 ) {
     /** What is on, as the last answer said; off the air, why and what is next. */
@@ -455,6 +457,9 @@ class StationTuner(
     private var retrying = false
     private var failures = 0
     private var retryMs = RETRY_FIRST_MS
+
+    /** When the last ask was answered or failed. */
+    private var askedAt: Instant? = null
 
     /**
      * Whether the last [tune] failed again after a try this tuner scheduled, with another due: the
@@ -483,6 +488,10 @@ class StationTuner(
         val retry = retrying
         cancel()
         repeated = false
+        // Every client asks again a second after its last ask at the soonest, so a stream that ends
+        // at once cannot retune in a tight loop.
+        val gap = askedAt?.let { MIN_WAIT_MS + Duration.between(clock(), it).toMillis() } ?: 0
+        if (gap > 0) pause(minOf(gap, MIN_WAIT_MS))
         val request =
             StationPlaybackRequest(
                 snapshot,
@@ -527,6 +536,8 @@ class StationTuner(
                         ?: StationOnAir(StationStatus.off_schedule, emptyList())
                 error.resumesAt?.let { at(it, cue) }
                 return null
+            } finally {
+                askedAt = clock()
             }
         onAir = tuned.onAir
         if (tuned.stream.live == true) follow() else tuned.onAir.now?.let { at(it.endsAt, cue) }

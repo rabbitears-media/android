@@ -32,6 +32,9 @@ import org.junit.rules.Timeout
 class HeldTuner(server: FakeServer, station: Station, scope: CoroutineScope) {
     val waits = Channel<Long>(Channel.UNLIMITED)
     val wake = Channel<Unit>()
+
+    /** The waits that kept an ask a second from the last, which pass at once. */
+    val gaps = mutableListOf<Long>()
     val tuner =
         StationTuner(
             server.api(),
@@ -40,6 +43,7 @@ class HeldTuner(server: FakeServer, station: Station, scope: CoroutineScope) {
             // The replica's stand-in: what getStation answers.
             { server.api().call { stations.getStation(station.id) }.onAir },
             { Instant.parse("2025-01-03T20:20:00Z") },
+            { gaps += it },
         ) {
             waits.send(it)
             wake.receive()
@@ -583,6 +587,17 @@ class MusicStationTest {
         answers(10)
         player.songEnded()
         assertEquals(1, server.called("DELETE /playback/sessions/9").size)
+        assertEquals("10", player.stream?.sessionId)
+    }
+
+    @Test
+    fun aStationAsksAgainNoSoonerThanASecondAfterTheLastAsk() = runBlocking {
+        answers(9)
+        player.tune(station, held.tuner)
+        assertTrue(held.gaps.isEmpty())
+        answers(10)
+        player.songEnded()
+        assertEquals(listOf(1_000L), held.gaps)
         assertEquals("10", player.stream?.sessionId)
     }
 
