@@ -1,5 +1,6 @@
 package enterprises.legitimate.rabbitears
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.os.Handler
@@ -199,7 +200,8 @@ object Casting {
     /** The Cast session's player for every receiver, made once the SDK is up. */
     private var player: Player? = null
 
-    private var cast: CastContext? = null
+    // The SDK's own process-wide singleton, which holds only the application context.
+    @SuppressLint("StaticFieldLeak") private var cast: CastContext? = null
 
     /** A session whose receiver says nothing of what it plays is no Rabbit Ears receiver. */
     private val silence by lazy {
