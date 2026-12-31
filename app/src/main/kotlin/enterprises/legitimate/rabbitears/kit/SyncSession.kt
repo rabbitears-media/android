@@ -45,7 +45,7 @@ private constructor(
         scope.launch(start = CoroutineStart.UNDISPATCHED) { replica.changes.collect(live::changed) }
         if (replica.lostActions) live.notice = "Some changes made offline were lost."
         scope.launch {
-            runCatching { engine.catchUp() }
+            suspendRunCatching { engine.catchUp() }
             check()
         }
     }
@@ -78,7 +78,7 @@ private constructor(
 
     /** The device moved to another household: a new snapshot replaces the replica. */
     fun reset() {
-        scope.launch { runCatching { engine.reset() } }
+        scope.launch { suspendRunCatching { engine.reset() } }
     }
 
     /**
@@ -101,7 +101,7 @@ private constructor(
             }
         if (stopped == null) queue.stop()
         if (!wipe) return replica.close()
-        runCatching { replica.wipe() }
+        suspendRunCatching { replica.wipe() }
     }
 
     private fun check() {
@@ -167,7 +167,8 @@ private constructor(
             val replica = Replica(directory).also { it.profile = profile }
             // One that does not open stays empty, and every read finds nothing until a snapshot.
             val unopened =
-                runCatching { replica.open() }.exceptionOrNull()?.toString() ?: replica.unopened
+                suspendRunCatching { replica.open() }.exceptionOrNull()?.toString()
+                    ?: replica.unopened
             if (unopened != null)
                 ClientErrors.shared?.report(
                     "launch.replica",

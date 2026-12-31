@@ -199,7 +199,7 @@ class Replica(val directory: File) {
      */
     suspend fun dropOutdated(): Boolean {
         if (isEmpty) return false
-        val holds = runCatching {
+        val holds = suspendRunCatching {
             read(views = false) { db ->
                 shipped.all { (name, columns) ->
                     val held =
@@ -383,7 +383,7 @@ class Replica(val directory: File) {
             val held =
                 if (isEmpty) null
                 else
-                    runCatching {
+                    suspendRunCatching {
                         read { db ->
                             db.rows(
                                     "SELECT schema, COALESCE((SELECT version FROM sync_state), " +
