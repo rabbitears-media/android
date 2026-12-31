@@ -380,6 +380,8 @@ class PlaybackService : MediaLibraryService() {
         castWatch?.cancel()
         withdraw = null
         starWatch?.cancel()
+        library?.second?.close()
+        library = null
         session?.release()
         session = null
         super.onDestroy()
