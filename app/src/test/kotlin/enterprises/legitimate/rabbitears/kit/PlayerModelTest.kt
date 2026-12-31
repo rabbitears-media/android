@@ -635,6 +635,39 @@ class PlayerModelTest {
     }
 
     @Test
+    fun aSlowerFetchOfAnEarlierTrackDoesNotReplaceTheCuesOfALaterPick() = runBlocking {
+        val inFlight = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        server.before = {
+            if (it == "GET /streams/k7/subtitles/4.vtt") {
+                inFlight.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+        }
+        server.on(
+            "GET /streams/k7/subtitles/4.vtt",
+            body = "WEBVTT\n\n00:05.000 --> 00:06.000\nforced\n",
+        )
+        server.on(
+            "GET /streams/k7/subtitles/5.vtt",
+            body = "WEBVTT\n\n00:05.000 --> 00:06.000\nSDH\n",
+        )
+        server.on("PUT /playback/sessions/7/position", 204)
+        server.on(
+            "PUT /playback/sessions/7/tracks",
+            body = update("continue", stream(sidecars = sidecar("5"))),
+        )
+        server.on("POST /playback/sessions", 201, stream(sidecars = sidecar("4", forced = true)))
+        val start = scope.launch { model.start(0) }
+        eventually { inFlight.count == 0L }
+
+        model.selectSubtitles(SubtitleChoice.Track("5"))
+        release.countDown()
+        start.join()
+        assertEquals("SDH", model.cue(5_500))
+    }
+
+    @Test
     fun aCancelledPickIsNoFailure() = runBlocking {
         started()
         launch {

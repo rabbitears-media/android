@@ -210,6 +210,8 @@ class PlayerModel(
     var subtitle: String? = null
 
     private var cues by mutableStateOf(CueTrack())
+    /** Rises with every cue load, so text fetched for an older one is dropped. */
+    private var cueLoads = 0
     private var audioTrackId: String? = null
     private var audioPlayed: String? = null
     private var sent: CapabilitySnapshot? = null
@@ -775,6 +777,7 @@ class PlayerModel(
     }
 
     private suspend fun loadCues() {
+        val mine = ++cueLoads
         cues = CueTrack()
         val stream = stream ?: return
         val wanted =
@@ -792,7 +795,7 @@ class PlayerModel(
         }
         wanted ?: return
         val text = api.call { LocalPlayback.text(this, wanted.url) } ?: return
-        cues = CueTrack(SubtitleCue.parse(text))
+        if (mine == cueLoads) cues = CueTrack(SubtitleCue.parse(text))
     }
 
     private fun subtitleTrackId() = (subtitleChoice as? SubtitleChoice.Track)?.id
