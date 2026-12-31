@@ -602,6 +602,23 @@ class MusicStationTest {
     }
 
     @Test
+    fun aStationStreamThatFailsLeavesTheStationAndPlaysNoQueueUnderIt() = runBlocking {
+        server.on("POST /playback/sessions", 201, MusicJson.stream(7))
+        server.on("DELETE /playback/sessions/7", 204)
+        player.play(songs, source = "In Rainbows")
+        player.songEnded()
+        answers(9)
+        player.tune(station, held.tuner)
+        val starts = server.called("POST /playback/sessions").size
+        server.error("POST /playback/sessions/9/events", 500, "internal")
+        player.outputFailed("unsupported")
+        assertNull(player.station)
+        assertNull(player.stream)
+        assertEquals("“Paper Lanterns” can’t be played", player.alert)
+        assertEquals(starts, server.called("POST /playback/sessions").size)
+    }
+
+    @Test
     fun playingFromTheLibraryLeavesTheStation() = runBlocking {
         answers(9)
         player.tune(station, held.tuner)

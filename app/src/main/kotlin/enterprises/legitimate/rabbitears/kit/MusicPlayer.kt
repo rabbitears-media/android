@@ -307,19 +307,26 @@ class MusicPlayer(
             }
             if (stream?.sessionId != session) return
             if (update.action == PlaybackUpdate.Action.restart || api.endpoint.streamMoved) {
-                if (unplayable(update.stream)) {
-                    finish()
-                    return cannotPlay(song, queue, picked)
-                }
+                if (unplayable(update.stream)) return failed(song)
                 load(update.stream, song)
             } else stream = update.stream
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             if (stream?.sessionId != session) return
-            finish()
-            cannotPlay(song, queue, picked)
+            failed(song)
         }
+    }
+
+    /** Ends the song's session. A station's song alerts and ends the station, whose queue waits. */
+    private suspend fun failed(song: MusicSong) {
+        finish()
+        val onStation = station != null
+        if (onStation) {
+            attempt++
+            leaveStation()
+        }
+        cannotPlay(song, queue, picked || onStation)
     }
 
     /** Tunes in to a music station at its live position; the queue stays as it is. */
