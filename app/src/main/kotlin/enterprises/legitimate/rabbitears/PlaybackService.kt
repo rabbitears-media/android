@@ -467,8 +467,6 @@ private class ServerArt(
     private val other: DataSourceBitmapLoader,
     private val signedIn: () -> Api?,
 ) : BitmapLoader by other {
-    private val fetching = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor())
-
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
         val api =
             signedIn()?.takeIf { it.endpoint.serves(uri.toString()) }
@@ -478,4 +476,12 @@ private class ServerArt(
             other.decodeBitmap(bytes).get()
         }
     }
+}
+
+/**
+ * One for the process, apart from the bitmap loader's own, which a fetch waits on to decode; a
+ * service's own would outlive it.
+ */
+private val fetching by lazy {
+    MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor())
 }
