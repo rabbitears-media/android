@@ -15,10 +15,8 @@ class FormatPart(val icon: FormatIcon, val text: String)
 /** The details header's second line: what Play's file offers, each part only when known. */
 fun MediaSummary.formatLine(): List<FormatPart> =
     listOfNotNull(
-        video?.height?.let {
-            FormatPart(FormatIcon.Resolution, Format.resolution(video.width ?: 0, it))
-        },
-        video?.hdrFormat?.let { FormatPart(FormatIcon.Hdr, MediaSummary.HDR_NAMES.getValue(it)) },
+        resolution?.let { FormatPart(FormatIcon.Resolution, it) },
+        hdr?.let { FormatPart(FormatIcon.Hdr, it) },
         defaultAudio?.let { track ->
             val atmos = track.profile?.contains("Atmos", ignoreCase = true) == true
             FormatPart(FormatIcon.Audio, Subline.join(label(track), "Atmos".takeIf { atmos }))

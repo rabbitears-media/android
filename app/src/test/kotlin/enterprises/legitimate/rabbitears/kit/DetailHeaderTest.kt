@@ -32,6 +32,9 @@ class DetailHeaderTest {
     private fun subtitle(language: String, index: Int) =
         """{"id":"s$index","streamIndex":${index + 2},"kind":"subtitle","codec":"subrip","isDefault":false,"forced":false,"isForced":false,"language":"$language"}"""
 
+    private fun subtitleTitled(language: String, title: String) =
+        """{"id":"t","streamIndex":9,"kind":"subtitle","codec":"subrip","isDefault":false,"forced":false,"isForced":false,"language":"$language","title":"$title"}"""
+
     private fun line(media: MediaSummary) = media.formatLine().map { it.icon to it.text }
 
     @Test
@@ -74,6 +77,35 @@ class DetailHeaderTest {
         assertEquals(listOf(FormatIcon.Audio to "5.1"), line(media(audio(null, 6, codec = "ac3"))))
         val m = media(audio("und", null, codec = "aac"))
         assertEquals("AAC", m.label(m.defaultAudio!!))
+    }
+
+    @Test
+    fun anHdrFormatThisBuildLacksReadsAsPlainHdr() {
+        val m = media(video(2160, "future_hdr"))
+        assertEquals(listOf(FormatIcon.Resolution to "4K", FormatIcon.Hdr to "HDR"), line(m))
+        assertEquals("4K HDR · HEVC", m.videoLine)
+    }
+
+    @Test
+    fun aVideoWithNoProbedSizeNamesNoResolution() {
+        val m = media(video(0), audio("en", 6))
+        assertEquals(listOf(FormatIcon.Audio to "English · 5.1"), line(m))
+        assertEquals("HEVC", m.videoLine)
+        assertEquals("HDR10 · HEVC", media(video(0, "hdr10")).videoLine)
+    }
+
+    @Test
+    fun aSubtitleLabelNamesItsLanguageOnce() {
+        val m =
+            media(
+                subtitle("en", 0),
+                subtitleTitled("en", "English SDH"),
+                subtitleTitled("es", "SDH"),
+            )
+        assertEquals(
+            listOf("English", "English SDH", "Spanish SDH"),
+            m.subtitles.map(m::label),
+        )
     }
 
     private fun credit(person: String, name: String, job: String?) =

@@ -38,14 +38,20 @@ class MediaSummary(
     val chapters = Chapters(chapters)
     val chapterCount = chapters.size
 
+    /** Null for a video with no probed height. */
+    val resolution: String?
+        get() = video?.height?.takeIf { it > 0 }?.let { Format.resolution(video.width ?: 0, it) }
+
+    /** Plain `HDR` for a format this build lacks. */
+    val hdr: String?
+        get() = video?.hdrFormat?.let { HDR_NAMES[it] ?: "HDR" }
+
     /** Such as `4K HDR10 · HEVC · 38 Mb/s`. */
     val videoLine: String?
         get() {
             val video = video ?: return null
-            var quality = Format.resolution(video.width ?: 0, video.height ?: 0)
-            video.hdrFormat?.let { quality += " " + HDR_NAMES.getValue(it) }
             return listOfNotNull(
-                    quality,
+                    listOfNotNull(resolution, hdr).joinToString(" ").ifEmpty { null },
                     video.codec.uppercase(),
                     bitrate?.let(Format::bitrate),
                 )
@@ -58,7 +64,7 @@ class MediaSummary(
      */
     val subtitleLine: String
         get() {
-            val labels = subtitles.map(::lineLabel).distinct()
+            val labels = subtitles.map(::label).distinct()
             if (subtitles.size <= 3) return labels.joinToString(", ")
             val (english, rest) = subtitles.partition { isEnglish(it.language) }
             val others = rest.map { Format.language(it.language) }.distinct().size
@@ -70,21 +76,8 @@ class MediaSummary(
                     1 -> "+1 other language"
                     else -> "+$others other languages"
                 }
-            return (english.map(::lineLabel).distinct() + listOfNotNull(more)).joinToString(", ")
+            return (english.map(::label).distinct() + listOfNotNull(more)).joinToString(", ")
         }
-
-    /** As [label], without the language twice when the title names it: `English SDH`. */
-    private fun lineLabel(track: Track): String {
-        val language = Format.language(track.language)
-        val title = track.title?.takeIf { it.isNotBlank() }
-        val label =
-            when {
-                title == null -> language
-                title.contains(language, ignoreCase = true) -> title
-                else -> "$language $title"
-            }
-        return if (track.forced) "$label (forced)" else label
-    }
 
     private fun isEnglish(code: String?) =
         code?.lowercase()?.split('-', '_')?.first() in setOf("en", "eng")
@@ -104,7 +97,13 @@ class MediaSummary(
                     ?: track.codec.uppercase().ifEmpty { "Audio" }
             return if (Format.hasLanguage(track.language)) "$language · $sound" else sound
         }
-        val label = track.title?.let { "$language $it" } ?: language
+        val title = track.title?.takeIf { it.isNotBlank() }
+        val label =
+            when {
+                title == null -> language
+                title.contains(language, ignoreCase = true) -> title
+                else -> "$language $title"
+            }
         return if (track.forced) "$label (forced)" else label
     }
 
