@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -175,12 +175,12 @@ fun ImageDialog(request: ImageRequest, onDone: (Boolean) -> Unit) {
     )
 }
 
-/** The artwork to pick from in a grid of fixed height, which composes only the rows in view. */
+/** The artwork to pick from in a grid of bounded height, which composes only the rows in view. */
 @Composable
 internal fun ChoiceGrid(choices: List<ArtChoice>, enabled: Boolean, onPick: (ArtChoice) -> Unit) {
     LazyVerticalGrid(
         GridCells.Adaptive(56.dp),
-        Modifier.height(260.dp),
+        Modifier.heightIn(max = 260.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
