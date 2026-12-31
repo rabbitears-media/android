@@ -51,9 +51,9 @@ enum class SongSort(val label: String, val api: MusicSongSort) {
 }
 
 /**
- * The active profile's music, read from the replica as the server's views let it hear; what reads
- * the profile's plays asks the server. The Music tab's lists load once per profile and genre, and
- * the songs once per sort too, and are kept.
+ * The active profile's music, read from the replica as the server's views let it hear; an artist's
+ * Popular alone asks the server. The Music tab's lists load once per profile and genre, and the
+ * songs once per sort too, and are kept.
  */
 class MusicModel(
     val api: Api,
@@ -127,42 +127,25 @@ class MusicModel(
             }
     }
 
-    /** Popular reads plays, which the replica does not hold, so it alone asks the server. */
     suspend fun loadSongs(
         sort: SongSort = SongSort.Title,
         genreId: String? = null,
         watched: Int = 0,
     ) {
         if (songs != null && songsFor == Triple(sort, genreId, watched)) return
-        val read =
-            if (sort == SongSort.Popular)
-                call {
-                    pages { o ->
-                        api.call {
-                                music.listMusicSongs(
-                                    genreId = genreId,
-                                    sort = sort.api,
-                                    limit = Paging.PAGE,
-                                    offset = o ?: 0,
-                                )
-                            }
-                            .let { it.items to it.nextOffset }
-                    }
-                }
-            else
-                read { db, me ->
-                    MusicRows.songs(
-                            db,
-                            me,
-                            Filter(genreId = genreId, songSort = sort.api, limit = Filter.ALL),
-                        )
-                        .first
-                }
-        read?.let {
-            songs = it
-            songsFor = Triple(sort, genreId, watched)
-            if (genreId == null) songTotal = it.size
+        read { db, me ->
+            MusicRows.songs(
+                    db,
+                    me,
+                    Filter(genreId = genreId, songSort = sort.api, limit = Filter.ALL),
+                )
+                .first
         }
+            ?.let {
+                songs = it
+                songsFor = Triple(sort, genreId, watched)
+                if (genreId == null) songTotal = it.size
+            }
     }
 
     /** The genre menu's options: the genres of music libraries only, by name. */
@@ -256,7 +239,6 @@ class MusicModel(
             false
         }
 
-    /** Every song an artist plays, album by album, for Play and Shuffle on Artist. */
     /**
      * The artist's songs as their Play plays them: their albums oldest to newest, the undated last,
      * each in disc and track order; songs on others' albums after them.

@@ -958,8 +958,8 @@ class MusicModelTest {
     }
 
     @Test
-    fun aListIsReadAgainOnlyForAnotherGenreOrSortAndPopularAsksTheServer() = runBlocking {
-        val replica = library()
+    fun aListIsReadAgainOnlyForAnotherGenreOrSortAndPopularReadsTheReplicaToo() = runBlocking {
+        val replica = library { db -> db.watch(1, profile = 1, plays = 9) }
         val model = model(replica)
         model.loadAlbums(genreId = uid(5))
         replica.seed { it.genre(5, "Alternative", on = 52) }
@@ -968,15 +968,15 @@ class MusicModelTest {
         model.loadAlbums()
         assertEquals(5, model.albums!!.size)
 
-        server.on("GET /music/songs", body = Json.page(MusicJson.song("1")))
         model.loadSongs(SongSort.Popular, genreId = uid(6))
+        replica.seed { it.watch(2, profile = 1, plays = 20) }
         model.loadSongs(SongSort.Popular, genreId = uid(6))
-        val query = server.called("GET /music/songs").single().query!!
-        assertTrue(query, query.contains("sort=popular") && query.contains("genreId=${uid(6)}"))
-        assertEquals(listOf("1"), model.songs!!.map { it.id })
+        assertEquals("most played, then by title", ids(1, 3, 2), model.songs!!.map { it.id })
+        model.loadSongs(SongSort.Popular, genreId = uid(6), watched = 1)
+        assertEquals(ids(2, 1, 3), model.songs!!.map { it.id })
         model.loadSongs(SongSort.Added, genreId = uid(6))
         assertEquals("newest first, then by id", ids(3, 2, 1), model.songs!!.map { it.id })
-        assertEquals(1, server.called("GET /music/songs").size)
+        assertTrue("every list is read from the replica", server.calls.isEmpty())
     }
 
     @Test
