@@ -159,7 +159,7 @@ private fun PlaylistHoldMenu(p: Playlist, shown: Boolean, close: () -> Unit) {
 
 /** Plays a playlist from its place: music in the music player, the rest as a run that keeps it. */
 private suspend fun playPlaylist(nav: Navigator, playlist: Playlist, container: Container) {
-    if (playlist.kind == LibraryKind.music) playFrom(nav, playlist, null, false)
+    if (playlist.kind == LibraryKind.music) playMusicFrom(nav, playlist, null, false)
     else playContainer(nav, container, playlist.name)
 }
 
@@ -480,7 +480,7 @@ fun PlaylistScreen(id: String) {
             }
         }
     val play = { entryId: String?, shuffled: Boolean ->
-        playlist?.let { scope.launch { playFrom(nav, it, entryId, shuffled) } }
+        playlist?.let { scope.launch { playMusicFrom(nav, it, entryId, shuffled) } }
         Unit
     }
     val changed: () -> Unit = { version += 1 }
@@ -548,7 +548,7 @@ fun PlaylistScreen(id: String) {
                                     PlayButton(place?.resuming == true, together, playable) {
                                         scope.launch {
                                             if (video) playContainer(nav, container, playlist.name)
-                                            else playFrom(nav, playlist, null, false)
+                                            else playMusicFrom(nav, playlist, null, false)
                                         }
                                     }
                                 }
@@ -673,36 +673,27 @@ fun LazyListScope.entryRows(
     }
 }
 
-/** Plays the playlist's play order from the first row of [entryId], or the top. */
-private suspend fun playFrom(
+/** Plays a music playlist's songs from the first row of [entryId], or the top. */
+private suspend fun playMusicFrom(
     nav: Navigator,
     playlist: Playlist,
     entryId: String?,
     shuffled: Boolean,
 ) {
     val rows = nav.playlists.playOrder(playlist.id)?.takeIf { it.isNotEmpty() } ?: return
-    if (playlist.kind == LibraryKind.music) {
-        val songs = rows.filter { it.song != null }
-        val start = songs.indexOfFirst { it.entryId == entryId }.coerceAtLeast(0)
-        // On the music player's scope: a start outlives this screen.
-        nav.music?.let {
-            it.scope.launch {
-                it.play(
-                    songs.mapNotNull { row -> row.song },
-                    start,
-                    playlist.name,
-                    playlistId = playlist.id,
-                    shuffled = shuffled,
-                )
-            }
+    val songs = rows.filter { it.song != null }
+    val start = songs.indexOfFirst { it.entryId == entryId }.coerceAtLeast(0)
+    // On the music player's scope: a start outlives this screen.
+    nav.music?.let {
+        it.scope.launch {
+            it.play(
+                songs.mapNotNull { row -> row.song },
+                start,
+                playlist.name,
+                playlistId = playlist.id,
+                shuffled = shuffled,
+            )
         }
-    } else {
-        val start = rows.indexOfFirst { it.entryId == entryId }.coerceAtLeast(0)
-        nav.play(
-            rows[start].itemId,
-            title = rows[start].video?.title,
-            run = PlaylistRun(playlist.id, rows, start),
-        )
     }
 }
 
@@ -711,7 +702,7 @@ private suspend fun playFrom(
  * progress.
  */
 private suspend fun playEntry(nav: Navigator, playlist: Playlist, entry: PlaylistEntry) {
-    if (playlist.kind == LibraryKind.music) return playFrom(nav, playlist, entry.id, false)
+    if (playlist.kind == LibraryKind.music) return playMusicFrom(nav, playlist, entry.id, false)
     val rows = nav.playlists.playOrder(playlist.id)?.takeIf { it.isNotEmpty() } ?: return
     val (index, start) = nav.catalog.catalog.entryStart(rows, entry) ?: return
     nav.play(
