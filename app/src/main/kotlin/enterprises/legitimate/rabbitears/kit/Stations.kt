@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 /** The program's name: a movie with its edition, an episode after its show, a song, a video. */
 val StationProgram.title: String
     get() =
-        song?.title
+        song?.let { "${it.title} · ${it.artistName}" }
             ?: video?.title
             ?: Editions.titled(
                 listOfNotNull(show, item).joinToString(" · ") { Catalog.title(it) },
@@ -52,55 +52,58 @@ object Stations {
         Format.time(at.atZoneSameInstant(zone), locale)
 
     /**
-     * `On now: X` and `Next: Y at 4:00 PM`, `Up next at 4:00 PM: Y` between programs, or `Back
-     * Friday at 10:00 PM` off schedule. A music station's next has no time: songs follow at once.
+     * `On now: X` and `Next: Y at 4:00 PM`; otherwise one line: `Up next at 4:00 PM: Y`, `Back
+     * today at 10:00 PM` or `Back Friday at 10:00 PM` off schedule, `Off the air` with nothing
+     * next. A status this app lacks reads as between programs. A music station's next has no time:
+     * songs follow at once.
      */
     fun caption(
         onAir: StationOnAir,
         kind: LibraryKind,
         zone: ZoneId,
         locale: Locale = Locale.getDefault(),
+        now: Instant = Instant.now(),
     ): List<String> {
-        val next = onAir.next
-        val nextLine = next?.let {
-            if (kind == LibraryKind.music) "Next: ${it.title}"
-            else "Next: ${it.title} at ${time(it.startsAt, zone, locale)}"
+        if (onAir.status == StationStatus.on_air) {
+            val next = onAir.next
+            val lines =
+                listOfNotNull(
+                    onAir.now?.let { "On now: ${it.title}" },
+                    next?.let {
+                        if (kind == LibraryKind.music) "Next: ${it.title}"
+                        else "Next: ${it.title} at ${time(it.startsAt, zone, locale)}"
+                    },
+                )
+            if (lines.isNotEmpty()) return lines
         }
-        val lines =
-            when (onAir.status) {
-                StationStatus.on_air ->
-                    listOfNotNull(onAir.now?.let { "On now: ${it.title}" }, nextLine)
-                StationStatus.between_programs ->
-                    listOfNotNull(
-                        next?.let { "Up next at ${time(it.startsAt, zone, locale)}: ${it.title}" },
-                    )
-                StationStatus.off_schedule ->
-                    listOfNotNull(
-                        next?.let {
-                            val day =
-                                it.startsAt
-                                    .atZoneSameInstant(zone)
-                                    .dayOfWeek
-                                    .getDisplayName(TextStyle.FULL, locale)
-                            "Back $day at ${time(it.startsAt, zone, locale)}"
-                        },
-                    )
-                StationStatus.unknown_default_open_api -> return emptyList()
-            }
-        return lines.ifEmpty { listOf("Nothing scheduled") }
+        return listOf(waiting(onAir, zone, locale, now))
     }
+
+    private fun waiting(onAir: StationOnAir, zone: ZoneId, locale: Locale, now: Instant): String {
+        val next = onAir.next ?: return "Off the air"
+        val at = time(next.startsAt, zone, locale)
+        if (onAir.status != StationStatus.off_schedule) return "Up next at $at: ${next.title}"
+        val start = next.startsAt.atZoneSameInstant(zone)
+        val day =
+            if (start.toLocalDate() == now.atZone(zone).toLocalDate()) "today"
+            else start.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+        return "Back $day at $at"
+    }
+
+    /** `Movies`, `TV`, `Music` or `YouTube`; empty for a kind this app does not know. */
+    fun kindLabel(kind: LibraryKind): String =
+        when (kind) {
+            LibraryKind.movies -> "Movies"
+            LibraryKind.tv -> "TV"
+            LibraryKind.music -> "Music"
+            LibraryKind.youtube -> "YouTube"
+            LibraryKind.unknown_default_open_api -> ""
+        }
 
     /** Home's On now tile names a station with its kind: `Movies: Marvel`. */
     fun onNowName(station: Station): String {
-        val kind =
-            when (station.kind) {
-                LibraryKind.movies -> "Movies"
-                LibraryKind.tv -> "TV"
-                LibraryKind.music -> "Music"
-                LibraryKind.youtube -> "YouTube"
-                LibraryKind.unknown_default_open_api -> return station.name
-            }
-        return "$kind: ${station.name}"
+        val kind = kindLabel(station.kind)
+        return if (kind.isEmpty()) station.name else "$kind: ${station.name}"
     }
 
     /** What a screen reader says of that tile, which tunes in: `Watch Movies: Marvel`. */

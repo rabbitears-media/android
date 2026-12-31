@@ -123,14 +123,24 @@ object StationJson {
 class StationCaptionTest {
     private val york = ZoneId.of("America/New_York")
 
-    private fun lines(onAir: String, kind: LibraryKind = LibraryKind.movies, locale: Locale) =
-        Stations.caption(StationJson.decode<StationOnAir>(onAir), kind, york, locale)
+    private fun lines(
+        onAir: String,
+        kind: LibraryKind = LibraryKind.movies,
+        locale: Locale,
+        now: Instant = Instant.parse("2025-01-01T12:00:00Z"),
+    ) = Stations.caption(StationJson.decode<StationOnAir>(onAir), kind, york, locale, now)
 
     @Test
-    fun aStatusThisBuildLacksNamesNothing() {
+    fun aStatusThisBuildLacksReadsAsWaiting() {
+        val moon =
+            StationJson.program("9", "Moon Pie", StationJson.NOW_ENDS, "2025-01-03T22:30:00Z")
         assertEquals(
-            emptyList<String>(),
+            listOf("Off the air"),
             lines(StationJson.onAir("hologram"), locale = Locale.US),
+        )
+        assertEquals(
+            listOf("Up next at 16:00: Moon Pie"),
+            lines(StationJson.onAir("hologram", next = moon), locale = Locale.UK),
         )
     }
 
@@ -179,8 +189,33 @@ class StationCaptionTest {
             lines(StationJson.onAir("off_schedule", next = late), locale = Locale.UK),
         )
         assertEquals(
-            listOf("Nothing scheduled"),
+            listOf("Off the air"),
             lines(StationJson.onAir("off_schedule"), locale = Locale.UK),
+        )
+        assertEquals(
+            listOf("Off the air"),
+            lines(StationJson.onAir("between_programs"), locale = Locale.UK),
+        )
+    }
+
+    @Test
+    fun offScheduleSaysTodayWhenTheNextStartIsTodayInTheServersZone() {
+        // 22:00 on Friday in New York, 03:00 UTC on Saturday.
+        val late =
+            StationJson.program("9", "Moon Pie", "2025-01-04T03:00:00Z", "2025-01-04T04:30:00Z")
+        val offSchedule = StationJson.onAir("off_schedule", next = late)
+        assertEquals(
+            listOf("Back today at 22:00"),
+            lines(offSchedule, locale = Locale.UK, now = Instant.parse("2025-01-03T15:00:00Z")),
+        )
+        assertEquals(
+            "04:00 UTC on Saturday is still Friday's evening there",
+            listOf("Back today at 22:00"),
+            lines(offSchedule, locale = Locale.UK, now = Instant.parse("2025-01-04T02:00:00Z")),
+        )
+        assertEquals(
+            listOf("Back Friday at 22:00"),
+            lines(offSchedule, locale = Locale.UK, now = Instant.parse("2025-01-02T15:00:00Z")),
         )
     }
 
@@ -192,8 +227,13 @@ class StationCaptionTest {
         val onAir =
             StationJson.onAir("on_air", song("21", "Paper Lanterns"), song("22", "Slow Tide"), 1000)
         assertEquals(
-            listOf("On now: Paper Lanterns", "Next: Slow Tide"),
+            listOf("On now: Paper Lanterns · Radiohead", "Next: Slow Tide · Radiohead"),
             lines(onAir, LibraryKind.music, Locale.UK),
+        )
+        assertEquals(
+            "a song reads with its artist",
+            "Paper Lanterns · Radiohead",
+            StationJson.decode<StationProgram>(song("21", "Paper Lanterns")).title,
         )
         val episode =
             StationJson.program(

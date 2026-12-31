@@ -127,7 +127,7 @@ class AutoLibraryTest {
     fun stationsAreTheMusicStationsOnTheAirFromTheReplica() = runBlocking {
         val stations = library().children(AutoLibrary.STATIONS)
         assertEquals(listOf("Kitchen Radio"), stations.map { it.title })
-        assertEquals(listOf("On now: Paper Lanterns"), stations.map { it.subtitle })
+        assertEquals(listOf("On now: Paper Lanterns · Radiohead"), stations.map { it.subtitle })
         assertTrue(stations.single().playable)
         assertTrue(server.calls.isEmpty())
     }
