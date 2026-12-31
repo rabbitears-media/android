@@ -34,6 +34,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import com.google.common.util.concurrent.SettableFuture
 import enterprises.legitimate.rabbitears.kit.Api
+import enterprises.legitimate.rabbitears.kit.AppError
 import enterprises.legitimate.rabbitears.kit.AppModel
 import enterprises.legitimate.rabbitears.kit.AutoLibrary
 import enterprises.legitimate.rabbitears.kit.FavoritesModel
@@ -262,9 +263,9 @@ class PlaybackService : MediaLibraryService() {
                     answer.set(LibraryResult.ofError(error))
                     return@launch
                 }
-                val nodes = runCatching { library.children(parentId) }.getOrNull().orEmpty()
-                val shown = nodes.drop(page * pageSize).take(pageSize)
-                answer.set(LibraryResult.ofItemList(shown.map(::item), params))
+                answer.set(
+                    children(runCatching { library.children(parentId) }, page, pageSize, params),
+                )
             }
             return answer
         }
@@ -374,6 +375,25 @@ class PlaybackService : MediaLibraryService() {
         fun root(params: LibraryParams?): LibraryResult<MediaItem> =
             if (params?.isRecent == true) LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED)
             else LibraryResult.ofItem(item(AutoLibrary.Node(AutoLibrary.ROOT, "Music")), params)
+
+        /** A folder's page; a read that threw is an error in the car, never an empty folder. */
+        internal fun children(
+            read: Result<List<AutoLibrary.Node>>,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): LibraryResult<ImmutableList<MediaItem>> =
+            read.fold(
+                { nodes ->
+                    val shown = nodes.drop(page * pageSize).take(pageSize)
+                    LibraryResult.ofItemList(shown.map(::item), params)
+                },
+                {
+                    LibraryResult.ofError(
+                        SessionError(SessionError.ERROR_UNKNOWN, AppError.from(it).message),
+                    )
+                },
+            )
 
         internal fun item(node: AutoLibrary.Node): MediaItem =
             MediaItem.Builder()

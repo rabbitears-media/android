@@ -54,4 +54,24 @@ class PlaybackServiceTest {
         assertEquals(SessionError.ERROR_NOT_SUPPORTED, root.resultCode)
         assertEquals(null, root.value)
     }
+
+    @Test
+    fun aFolderThatReadsNothingIsEmptyAndOneThatCouldNotBeReadIsAnError() {
+        val none = PlaybackService.children(Result.success(emptyList()), 0, 10, null)
+        assertEquals(LibraryResult.RESULT_SUCCESS, none.resultCode)
+        assertEquals(emptyList<Any>(), none.value)
+
+        val failed =
+            PlaybackService.children(Result.failure(IllegalStateException("damaged")), 0, 10, null)
+        assertEquals(SessionError.ERROR_UNKNOWN, failed.resultCode)
+        assertEquals("Something went wrong.", failed.sessionError?.message)
+        assertEquals(null, failed.value)
+    }
+
+    @Test
+    fun aFolderIsAnsweredOnePageAtATime() {
+        val nodes = (1..5).map { AutoLibrary.Node("album:$it", "Album $it") }
+        val page = PlaybackService.children(Result.success(nodes), 1, 2, null)
+        assertEquals(listOf("album:3", "album:4"), page.value?.map { it.mediaId })
+    }
 }
