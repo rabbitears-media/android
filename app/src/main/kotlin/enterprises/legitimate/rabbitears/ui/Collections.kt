@@ -188,6 +188,8 @@ fun CollectionScreen(id: String) {
                 ?.takeIf { it.isNotBlank() }
                 ?.let { item { Text(it, color = Palette.secondary) } }
             model.error?.let { item { Text(it, color = Palette.accent) } }
+            if (movies?.isEmpty() == true)
+                item { Text("No movies in this collection yet.", color = Palette.dim) }
             itemsIndexed(movies.orEmpty(), key = { _, m -> m.id }) { index, movie ->
                 MediaRow(
                     Catalog.title(movie),
