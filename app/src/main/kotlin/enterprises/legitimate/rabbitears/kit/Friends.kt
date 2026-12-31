@@ -490,7 +490,7 @@ class FriendsModel(
         const val OFFERED = "If they’re on this server, they’ll get your offer."
         private const val NOT_FOUND = 404
         private const val CONFLICT = 409
-        private val EMAIL = Regex("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")
+        private val EMAIL = Regex("[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+")
         private const val INVALID_EMAIL = "Enter a valid email address."
 
         /** Whether [text] is shaped like an email; nothing else about it is checked. */

@@ -390,9 +390,18 @@ class FriendsTest {
 
     @Test
     fun aMalformedEmailIsRefusedHereAndByTheServerWithTheSameLine() = runBlocking {
-        listOf("", "pat", "pat@", "@example.test", "pat@example", "p at@example.test").forEach {
-            assertFalse(it, FriendsModel.isEmail(it))
-        }
+        listOf(
+                "",
+                "pat",
+                "pat@",
+                "@example.test",
+                "pat@example",
+                "p at@example.test",
+                "pat@example..test",
+                "pat@.example.test",
+                "pat@example.test.",
+            )
+            .forEach { assertFalse(it, FriendsModel.isEmail(it)) }
         assertTrue(FriendsModel.isEmail(" pat@example.test "))
         assertEquals("Enter a valid email address.", model.send("pat@"))
         assertTrue(posted().isEmpty())
