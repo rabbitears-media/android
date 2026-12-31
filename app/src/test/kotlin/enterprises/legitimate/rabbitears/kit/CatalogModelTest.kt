@@ -392,6 +392,35 @@ class CatalogModelTest {
     }
 
     @Test
+    fun aSongsWatchStateIsNeverTheCatalogsAndMovesNothingInIt() = runBlocking {
+        val replica = household { db ->
+            db.library(3, "music")
+            db.music(40, "artist", "Radiohead", library = 3)
+            db.music(50, "album", "In Rainbows", parent = 40, library = 3)
+            db.music(5, "song", "Nude", parent = 50, library = 3)
+            db.library(4, "youtube")
+            db.channel(60, "Workbench Weekly")
+            db.video(70, "Dishwasher", channel = 60)
+            db.watch(20, profile = 1, position = 60_000)
+            db.watch(70, profile = 1, position = 90_000)
+            db.watch(5, profile = 1, position = 1_000)
+        }
+        val model = loaded(replica, 1)
+        val held = model.catalog
+        assertNull("a song's state is the player's", held.watchState(uid(5)))
+        assertEquals("a video's is the catalog's", 90_000L, held.watchState(uid(70))?.positionMs)
+        assertEquals(60_000L, held.watchState(uid(20))?.positionMs)
+
+        replica.seed {
+            it.execute("UPDATE watch_state SET position_ms = 2000 WHERE item_id = ${sqlId(5)}")
+        }
+        model.watched(setOf(uid(5)))
+        model.watched(null)
+        model.refreshWatchState(uid(5))
+        assertSame("a song moves nothing for the screens", held, model.catalog)
+    }
+
+    @Test
     fun aWatchChangeThatMovesNothingShownLeavesTheCatalogItself() = runBlocking {
         val replica = household { db -> db.watch(20, profile = 1, position = 60_000) }
         val model = loaded(replica, 1)

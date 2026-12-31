@@ -419,16 +419,26 @@ class CatalogModel(
 
     companion object {
         /**
+         * The item in `ws.item_id` is one whose watch state the Catalog holds: a title it lists, or
+         * a video the YouTube screens overlay. Music's states are the player's, so a song's change
+         * moves nothing here.
+         */
+        private const val CATALOG_WATCH =
+            "EXISTS (SELECT 1 FROM item wk WHERE wk.id = ws.item_id " +
+                "AND wk.kind IN ('movie', 'show', 'season', 'episode', 'video'))"
+
+        /**
          * The watch state of one item, if the profile may open it. Binds profile, item, profile.
          */
         internal val OPEN_WATCH =
             "SELECT * FROM ${ReplicaRows.WATCH_STATE} ws WHERE ws.account_id = ? AND ws.item_id = ? " +
-                "AND ${seenBy("ws.item_id")}"
+                "AND ${seenBy("ws.item_id")} AND $CATALOG_WATCH"
 
         /** The watch states of named items the profile browses. Binds profile, profile, ids. */
         internal val NAMED_WATCH =
             "SELECT * FROM ${ReplicaRows.WATCH_STATE} ws WHERE ws.account_id = ? " +
-                "AND ${browsedBy("ws.item_id")} AND ${ReplicaRows.inIds("ws.item_id", "?")}"
+                "AND ${browsedBy("ws.item_id")} AND ${ReplicaRows.inIds("ws.item_id", "?")} " +
+                "AND $CATALOG_WATCH"
 
         const val SEARCH_LIMIT = 30
         const val SEARCH_PAUSE_MS = 300L
@@ -626,8 +636,8 @@ class CatalogModel(
         }
 
         /**
-         * The profile's watch states of what it browses, as listWatchStates answers them, of [ids]
-         * alone unless null.
+         * The profile's watch states of what it browses that the Catalog holds, as listWatchStates
+         * answers them, of [ids] alone unless null.
          */
         internal fun watch(
             profile: String,
@@ -646,8 +656,8 @@ class CatalogModel(
                     ReplicaRows.watchState(it.row())
                 }
             return db.rows(
-                "SELECT * FROM ${ReplicaRows.WATCH_STATE} WHERE account_id = ? " +
-                    "AND item_id $BROWSED_BY",
+                "SELECT * FROM ${ReplicaRows.WATCH_STATE} ws WHERE ws.account_id = ? " +
+                    "AND ws.item_id $BROWSED_BY AND $CATALOG_WATCH",
                 me,
                 me,
             ) {
