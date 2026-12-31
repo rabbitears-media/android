@@ -137,6 +137,30 @@ object Stations {
             StationTiming.unknown_default_open_api -> ""
         }
 
+    /**
+     * The server's refusal of the first range in which no program could start, word for word; null
+     * when every range holds a start, as the server's Range.Holds reads them: the first [timing]
+     * boundary at or after `from` falls before `to`, which at or before `from` is the next day's. A
+     * timing this app lacks is the server's to judge.
+     */
+    fun unaired(times: List<StationTimeRange>, timing: StationTiming?): String? {
+        val step =
+            when (timing) {
+                StationTiming.continuous -> 1
+                StationTiming.half_hour -> 30
+                StationTiming.hour -> 60
+                StationTiming.unknown_default_open_api,
+                null -> return null
+            }
+        return times
+            .firstOrNull {
+                val from = StationRows.minutes(it.from)
+                val to = StationRows.minutes(it.to)
+                (from + step - 1) / step * step >= if (to > from) to else to + 24 * 60
+            }
+            ?.let { "${it.from} to ${it.to} holds no ${timing.value} start, so nothing would air" }
+    }
+
     /** Asked once the owner saves a station or changes what it plays. */
     const val RESCHEDULE_ANSWERS =
         "Now: what is on finishes, then the new schedule starts. Later: what is scheduled " +
@@ -169,7 +193,7 @@ class StationsModel(
     var error by mutableStateOf<String?>(null)
         private set
 
-    /** A refused save's messages by the field each names, as `name`; only what is checked here. */
+    /** A refused save's messages by the field each names, as `times`; only what is checked here. */
     var fieldErrors by mutableStateOf<Map<String, String>>(emptyMap())
         private set
 
@@ -222,6 +246,10 @@ class StationsModel(
     suspend fun save(id: String?, input: StationInput): Station? {
         fieldErrors = emptyMap()
         if (input.name.isBlank()) return null
+        Stations.unaired(input.times.orEmpty(), input.timing)?.let {
+            fieldErrors = mapOf("times" to it)
+            return null
+        }
         val stored = id?.let { read(id = it)?.firstOrNull() }
         val saved = id ?: newId()
         val sent = input.copy(times = identified(input.times.orEmpty(), stored?.times.orEmpty()))
@@ -349,6 +377,16 @@ class StationForm(
     val ready: Boolean
         get() = name.isNotBlank()
 
+    /** The name trimmed and cut to the server's longest, 100 Unicode scalars. */
+    private val sentName: String
+        get() =
+            name.trim().let {
+                it.substring(
+                    0,
+                    it.offsetByCodePoints(0, minOf(100, it.codePointCount(0, it.length))),
+                )
+            }
+
     /** A new station's kind, with that kind's timing. */
     fun choose(kind: LibraryKind) {
         this.kind = kind
@@ -362,7 +400,7 @@ class StationForm(
     val input: StationInput
         get() =
             StationInput(
-                name.trim(),
+                sentName,
                 order = order.takeUnless { it == StationOrder.unknown_default_open_api },
                 visibility =
                     when (visibility) {

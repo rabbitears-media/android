@@ -799,6 +799,54 @@ class StationsModelWriteTest {
     }
 
     @Test
+    fun aRangeWithNoProgramStartIsRefusedBeforeItIsQueued() = runBlocking {
+        val replica = fixture.stationHousehold()
+        val model = stationsModel(replica, server = server)
+        fun form(timing: StationTiming, vararg ranges: Pair<String, String>) =
+            StationForm(kind = LibraryKind.tv).apply {
+                name = "Late show"
+                this.timing = timing
+                continuous = false
+                times = ranges.map { StationTimeRange(it.first, it.second) }
+            }
+        assertNull(
+            model.save(
+                null,
+                form(StationTiming.half_hour, "10:00" to "11:00", "01:10" to "01:20").input,
+            ),
+        )
+        assertEquals(
+            mapOf("times" to "01:10 to 01:20 holds no half_hour start, so nothing would air"),
+            model.fieldErrors,
+        )
+        assertNull(model.save(null, form(StationTiming.hour, "09:05" to "09:55").input))
+        assertEquals(
+            mapOf("times" to "09:05 to 09:55 holds no hour start, so nothing would air"),
+            model.fieldErrors,
+        )
+        assertEquals("nothing was queued", emptyList<String>(), queued(replica))
+        for (ok in
+            listOf(
+                form(StationTiming.hour, "09:05" to "10:01"),
+                form(StationTiming.half_hour, "22:00" to "02:00"),
+                form(StationTiming.hour, "10:30" to "10:30"),
+                form(StationTiming.continuous, "09:05" to "09:06"),
+            )) {
+            assertTrue("${ok.timing} ${ok.times}", model.save(null, ok.input) != null)
+            assertEquals(emptyMap<String, String>(), model.fieldErrors)
+        }
+    }
+
+    @Test
+    fun aStationNameIsCutAtAHundredCharacters() = runBlocking {
+        val model = stationsModel(fixture.stationHousehold(), server = server)
+        val form = StationForm(kind = LibraryKind.movies)
+        form.name = " " + "\uD83D\uDCFA".repeat(101) + " "
+        assertEquals("\uD83D\uDCFA".repeat(100), form.input.name)
+        assertEquals("\uD83D\uDCFA".repeat(100), model.save(null, form.input)?.name)
+    }
+
+    @Test
     fun aFormWithoutANameSavesNothing() = runBlocking {
         val replica = fixture.stationHousehold()
         val model = stationsModel(replica, server = server)
