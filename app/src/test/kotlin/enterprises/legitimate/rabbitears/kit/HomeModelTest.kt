@@ -223,6 +223,15 @@ class HomeModelTest {
     }
 
     @Test
+    fun aRowTheServerSendsEmptyIsDroppedWhileTheReplicaCannotBeRead() = runBlocking {
+        answer(1, home(row("continue_watching"), row("recently_added", entry(21))))
+        val model = model(Replica(fixture.directory))
+        model.load()
+
+        assertEquals(listOf(HomeRowKind.recently_added to listOf(uid(21))), shown(model))
+    }
+
+    @Test
     fun aVideoTheReplicaHasNoWatchStateForKeepsTheServersAndAWatchStateOfNoneIsUnwatched() =
         runBlocking {
             val replica = household()

@@ -171,7 +171,7 @@ class HomeModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                return home.rows
+                return home.rows.filter { it.propertyEntries.isNotEmpty() }
             }
         return HomeRows.arranged(home.rows, settings)
             .map { row ->
