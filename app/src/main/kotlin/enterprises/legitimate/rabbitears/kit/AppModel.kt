@@ -530,10 +530,10 @@ class AppModel(
     }
 
     /** What this device heard from the server and cached for it, none of which carries over. */
-    private suspend fun forgetServer() {
+    private fun forgetServer() {
         serverVersion = null
         features = emptySet()
-        withContext(Dispatchers.IO) { http.cache?.let { runCatching { it.evictAll() } } }
+        http.cache?.let { runCatching { it.evictAll() } }
     }
 
     /**
@@ -859,15 +859,15 @@ class AppModel(
         sync?.takeIf { !it.replica.isEmpty }?.queue?.flush()
 
     /**
-     * Whether [profile] has a PIN as the replica, kept current by sync, says, whomever the viewer
-     * sees; one it lacks has a PIN. Without a replica, as the household was last read.
+     * Whether [profile] has a PIN as the replica, kept current by sync, says; one it lacks has a
+     * PIN. Without a replica, as the household was last read.
      */
     private suspend fun hasPin(profile: Account): Boolean {
         val replica = sync?.replica?.takeIf { !it.isEmpty } ?: return profile.hasPin
         return runCatching {
             replica.read { db ->
                 db.rows(
-                        "SELECT has_pin FROM unfiltered_account WHERE id = ?",
+                        "SELECT has_pin FROM account WHERE id = ?",
                         ReplicaRows.id(profile.id),
                     ) {
                         it.isNull(0) || it.getLong(0) != 0L
