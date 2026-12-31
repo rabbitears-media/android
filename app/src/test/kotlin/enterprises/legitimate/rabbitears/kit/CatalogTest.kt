@@ -256,17 +256,6 @@ class CatalogTest {
     }
 
     @Test
-    fun anItemReplacedOrAddedKeepsTheRestAndTheWatchState() {
-        val c = catalog(Json.watch(1, position = 600_000))
-        val flagged = item(Json.item("2", "movie", "Flow").dropLast(1) + ""","kidsContent":true}""")
-        val fresh = c.with(flagged)
-        assertEquals(true, fresh.item("2")?.kidsContent)
-        assertTrue(fresh.isInProgress("1"))
-        val added = c.with(item(Json.item("99", "movie", "New")))
-        assertEquals("New", Catalog.title(added.item("99")!!))
-    }
-
-    @Test
     fun progressAndTimeLeftComeFromRuntime() {
         val c = catalog(Json.watch(1, position = 66 * 60_000L))
         assertEquals(100 * 60_000L, c.remainingMs("1"))
@@ -617,13 +606,14 @@ class CatalogTest {
     }
 
     @Test
-    fun aHeldTitleChangedInPlaceKeepsTheHeldOnesAndLeavesThePillWhenNoLongerKids() {
+    fun aTitleNoLongerForKidsLeavesThePillWhileTheHeldOnesStay() {
         val c = holding()
         assertEquals(
             listOf("5", "2"),
             c.grid(ItemKind.movie, Filters(audience = Audience.kids)).map { it.id },
         )
-        val off = c.with(item(Json.item("5", "movie", "Cars", kids = false)))
+        val off =
+            Catalog(items + item(Json.item("5", "movie", "Cars", kids = false)), emptyList(), held)
         assertEquals(
             listOf("2"),
             off.grid(ItemKind.movie, Filters(audience = Audience.kids)).map { it.id },

@@ -575,7 +575,6 @@ private fun Movie(item: Item, editions: List<Edition>) {
     val media = media(item.id, pick.fileId)
     val verdict = verdict(item.id)
     val progress = c.progress(item.id).takeIf { pick.resuming }
-    val scope = rememberCoroutineScope()
     val inCollections by
         produceState(emptyList(), item.id) { value = nav.collections.ofMovie(item.id) }
     val meta =
@@ -759,7 +758,6 @@ private fun Season(item: Item) {
     val show = c.show(item)
     val episodes = c.children(item.id)
     val target = c.resumeTarget(item.id)
-    val scope = rememberCoroutineScope()
     val twoPanes = LocalWidth.current == WidthClass.Expanded
     val heading =
         @Composable {

@@ -72,9 +72,6 @@ private constructor(
     /** A copy with other watch states; the items, and the order of their children, are shared. */
     private fun withWatch(watch: Map<String, WatchState>) = Catalog(items, kids, watch, childIds)
 
-    private fun copy(items: Collection<Item>, kids: Collection<Item>) =
-        Catalog(items.toList(), watch.values.toList(), kids.toList())
-
     val isEmpty: Boolean
         get() = items.isEmpty()
 
@@ -104,13 +101,6 @@ private constructor(
         val fresh = states.associateBy { it.itemId }
         return if (ids.all { watch[it] == fresh[it] }) this else withWatch(watch - ids + fresh)
     }
-
-    fun with(item: Item): Catalog =
-        copy(items.values.filter { it.id != item.id } + item, kids.values)
-
-    /** A copy whose kids' titles of [kinds] are [found], those of other kinds kept. */
-    fun holding(kinds: Collection<ItemKind>, found: List<Item>): Catalog =
-        copy(items.values, kids.values.filter { it.kind !in kinds } + found)
 
     fun item(id: String): Item? = items[id] ?: kids[id]
 
