@@ -754,10 +754,6 @@ class MusicModelTest {
         val first = albums(MusicRows.Filter(limit = 2))
         assertEquals(ids(52, 50), first.first.map { it.id })
         assertEquals(2, first.second)
-        assertEquals(
-            5,
-            rows(replica) { db, me -> MusicRows.countAlbums(db, me, MusicRows.Filter(limit = 2)) },
-        )
         val last = albums(MusicRows.Filter(offset = 4, limit = 2))
         assertEquals(ids(54), last.first.map { it.id })
         assertNull(last.second)
@@ -818,12 +814,6 @@ class MusicModelTest {
         suspend fun albums(filter: MusicRows.Filter) =
             rows(replica) { db, me -> MusicRows.albums(db, me, filter).first.map { it.id } }
         assertEquals(ids(50), albums(MusicRows.Filter(onDevice = here)))
-        assertEquals(
-            1,
-            rows(replica) { db, me ->
-                MusicRows.countAlbums(db, me, MusicRows.Filter(onDevice = here))
-            },
-        )
         assertEquals(
             ids(42, 40),
             rows(replica) { db, me ->

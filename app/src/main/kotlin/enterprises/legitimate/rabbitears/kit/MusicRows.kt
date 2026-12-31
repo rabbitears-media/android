@@ -171,9 +171,6 @@ object MusicRows {
         )
     }
 
-    fun countArtists(db: SQLiteConnection, profile: String, filter: Filter) =
-        count(db, profile, filter, artistsFrom(filter))
-
     /**
      * An album's `lastPlayedAt` column: the profile's latest watch_state play of any of its songs.
      * The server reads playback sessions, which the replica lacks; as for [recent], a song's last
@@ -248,9 +245,6 @@ object MusicRows {
             addedAt = ReplicaRows.instant(row["added_at"] as Long),
             posterUrl = row["poster_url"] as String?,
         )
-
-    fun countAlbums(db: SQLiteConnection, profile: String, filter: Filter) =
-        count(db, profile, filter, albumsFrom(filter))
 
     /**
      * listRecentlyPlayedMusic's albums and music playlists. The server ranks by playback sessions,
@@ -387,9 +381,6 @@ object MusicRows {
         )
     }
 
-    fun countSongs(db: SQLiteConnection, profile: String, filter: Filter) =
-        count(db, profile, filter, songsFrom(filter))
-
     /**
      * The genres the profile hears something of in a music library, as listGenres answers each
      * library's.
@@ -470,11 +461,6 @@ object MusicRows {
         if (rows.size <= filter.limit) return rows to null
         return rows.take(filter.limit) to filter.offset + filter.limit
     }
-
-    /** A count names ?11 but not ?8 or ?9, so binding all eleven stays in range. */
-    private fun count(db: SQLiteConnection, profile: String, filter: Filter, from: String): Int =
-        db.rows("SELECT COUNT(*) $from", *filter.arguments(profile)) { it.getLong(0).toInt() }
-            .single()
 
     class Extras(val overview: String? = null, val mbid: String? = null) {
         val genres = mutableListOf<Genre>()
