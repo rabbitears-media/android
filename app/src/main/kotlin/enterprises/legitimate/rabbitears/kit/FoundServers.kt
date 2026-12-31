@@ -60,6 +60,13 @@ class FoundServers(private val scope: CoroutineScope, private val http: OkHttpCl
             .also { probes[server] = it }
     }
 
+    /** Drops every server and probe, as when discovery stops and nothing says what is lost. */
+    fun clear() {
+        probes.values.forEach { it.cancel() }
+        probes.clear()
+        answered.clear()
+    }
+
     fun lost(name: String) {
         probes.keys.filter { it.name == name }.forEach { probes.remove(it)?.cancel() }
         answered.removeAll { it.name == name }

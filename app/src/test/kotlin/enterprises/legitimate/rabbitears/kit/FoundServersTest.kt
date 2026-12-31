@@ -95,6 +95,21 @@ class FoundServersTest {
     }
 
     @Test
+    fun clearingDropsWhatWasListedAndWhatIsStillBeingProbed() = runBlocking {
+        val upstairs = FoundServer("Upstairs", ServerEndpoint.of("192.168.1.21", 8477))
+        stands(home to health, upstairs to health)
+        val servers = FoundServers(this, server.http)
+        servers.found(home).join()
+        val probe = servers.found(upstairs)
+        servers.clear()
+        probe.join()
+        assertTrue(servers.listed.isEmpty())
+
+        servers.found(home).join()
+        assertEquals(listOf(home), servers.listed)
+    }
+
+    @Test
     fun aServiceLostWhileItsProbeRunsIsNeverListed() = runBlocking {
         stands(home to health)
         val servers = FoundServers(this, server.http)

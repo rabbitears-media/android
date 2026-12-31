@@ -29,7 +29,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import enterprises.legitimate.rabbitears.Discovery
 import enterprises.legitimate.rabbitears.R
 import enterprises.legitimate.rabbitears.kit.AppError
@@ -185,11 +185,15 @@ internal fun rememberNearbyServers(): NearbyServers {
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 37) ask.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
     }
+    // Out of view nothing is browsed; what was found is found again, and what went is not kept.
     if (allowed)
-        DisposableEffect(Unit) {
+        LifecycleStartEffect(Unit) {
             val discovery = Discovery(context, { found.found(it) }, found::lost)
             discovery.start()
-            onDispose { discovery.stop() }
+            onStopOrDispose {
+                discovery.stop()
+                found.clear()
+            }
         }
     return NearbyServers(found, allowed)
 }
