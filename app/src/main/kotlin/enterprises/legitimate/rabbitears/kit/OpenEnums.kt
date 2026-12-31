@@ -22,6 +22,14 @@ internal object OpenEnums {
     /** The unknown case of an integer enum. */
     const val UNKNOWN_INT = "11184809"
 
+    /**
+     * The request fields that hold an integer enum, which are the only numbers the unknown integer
+     * case is looked for in; any other number may be equal to it. A generated integer enum with
+     * another field is caught by OpenEnumsTest.
+     */
+    private val INTEGER_FIELDS =
+        setOf("skipForwardSeconds", "skipBackSeconds", "expiresInDays", "manifest")
+
     /** A request that carried an unknown case; nothing was sent. */
     class Unsent : IllegalStateException("A request carried a value this app does not know.")
 
@@ -44,15 +52,19 @@ internal object OpenEnums {
         }
     }
 
-    fun carries(element: JsonElement): Boolean =
+    /**
+     * Whether [element], the value of the object field [field] if it is one, holds an unknown case.
+     */
+    fun carries(element: JsonElement, field: String? = null): Boolean =
         when (element) {
             is JsonPrimitive ->
-                if (element.isString) element.content == UNKNOWN else element.content == UNKNOWN_INT
-            is JsonArray -> element.any(::carries)
-            is JsonObject -> element.values.any(::carries)
+                if (element.isString) element.content == UNKNOWN
+                else field in INTEGER_FIELDS && element.content == UNKNOWN_INT
+            is JsonArray -> element.any { carries(it, field) }
+            is JsonObject -> element.any { (name, value) -> carries(value, name) }
         }
 
-    private fun unknown(text: String?) = text == UNKNOWN || text == UNKNOWN_INT
+    private fun unknown(text: String?) = text == UNKNOWN
 
     /** Refuses a request that carries an unknown case, before it is made or recorded. */
     object Guard : Interceptor {

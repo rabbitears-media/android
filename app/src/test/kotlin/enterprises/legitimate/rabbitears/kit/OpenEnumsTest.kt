@@ -3,6 +3,9 @@ package enterprises.legitimate.rabbitears.kit
 import enterprises.legitimate.rabbitears.api.models.HomeRowSetting
 import enterprises.legitimate.rabbitears.api.models.ProfilePreferences
 import enterprises.legitimate.rabbitears.api.models.SkipSeconds
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.readText
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -52,6 +55,47 @@ class OpenEnumsTest : ActionQueueCase() {
             ),
         )
         assertFalse(OpenEnums.carries(request(path)))
+    }
+
+    @Test
+    fun aNumberEqualToTheIntegerSentinelOutsideAnEnumFieldIsSent() {
+        for (body in
+            listOf(
+                """{"positionMs":11184809}""",
+                """{"entries":[{"durationMs":11184809,"seq":1}]}""",
+            )) assertFalse(body, OpenEnums.carries(request(path, body)))
+        assertFalse(OpenEnums.carries(request("$path?offset=11184809")))
+        assertFalse(OpenEnums.carries(request("$path/11184809")))
+        for (field in
+            listOf(
+                "skipForwardSeconds",
+                "skipBackSeconds",
+                "expiresInDays",
+                "manifest",
+            )) assertTrue(
+            field,
+            OpenEnums.carries(request(path, """{"entries":[{"$field":11184809}]}""")),
+        )
+    }
+
+    @Test
+    fun everyGeneratedIntegerEnumHasItsFieldGuarded() {
+        val integer =
+            Files.walk(Path.of("../api/src/main/kotlin")).use { files ->
+                files
+                    .filter { it.toString().endsWith(".kt") }
+                    .filter {
+                        "unknown_default_open_api(${OpenEnums.UNKNOWN_INT})" in it.readText()
+                    }
+                    .map { it.fileName.toString().removeSuffix(".kt") }
+                    .toList()
+                    .sorted()
+            }
+        assertEquals(
+            "a new integer enum needs its field in OpenEnums.INTEGER_FIELDS",
+            listOf("ExtensionManifest", "JoinCodeExpiryDays", "SkipSeconds"),
+            integer,
+        )
     }
 
     @Test
