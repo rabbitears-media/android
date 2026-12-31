@@ -13,6 +13,7 @@ import enterprises.legitimate.rabbitears.api.models.PlaybackRequest
 import enterprises.legitimate.rabbitears.api.models.PlaybackStream
 import enterprises.legitimate.rabbitears.api.models.PlaybackUpdate
 import enterprises.legitimate.rabbitears.api.models.PositionReport
+import enterprises.legitimate.rabbitears.api.models.Sidecar
 import enterprises.legitimate.rabbitears.api.models.StationStatus
 import enterprises.legitimate.rabbitears.api.models.ThroughputTelemetry
 import enterprises.legitimate.rabbitears.api.models.TrackSelection
@@ -210,6 +211,8 @@ class PlayerModel(
     var subtitle: String? = null
 
     private var cues by mutableStateOf(CueTrack())
+    /** Whether the viewer chose subtitles, which a later stream then keeps. */
+    private var subtitlesPicked = false
     /** Rises with every cue load, so text fetched for an older one is dropped. */
     private var cueLoads = 0
     private var audioTrackId: String? = null
@@ -461,6 +464,7 @@ class PlayerModel(
 
     suspend fun selectSubtitles(choice: SubtitleChoice) {
         subtitleChoice = choice
+        subtitlesPicked = true
         if (isLocal) return loadCues()
         val session = stream?.sessionId ?: return
         val selection = TrackSelection(audioTrackId, (choice as? SubtitleChoice.Track)?.id)
@@ -583,7 +587,10 @@ class PlayerModel(
         }
         // A picked track is the ended file's; sent on, it would name nothing and turn the next
         // program's forced track off.
-        if (subtitleChoice is SubtitleChoice.Track) subtitleChoice = SubtitleChoice.ForcedOnly
+        if (subtitleChoice is SubtitleChoice.Track) {
+            subtitleChoice = SubtitleChoice.ForcedOnly
+            subtitlesPicked = false
+        }
         start(0, audioTrackId)
     }
 
@@ -680,6 +687,8 @@ class PlayerModel(
 
     private suspend fun load(stream: PlaybackStream, play: Boolean = true) {
         this.stream = stream
+        if (!subtitlesPicked)
+            subtitleChoice = drawn(stream)?.let(::choiceFor) ?: SubtitleChoice.ForcedOnly
         rungInUse = null
         output.receiver?.let { receiver ->
             val request =
@@ -783,10 +792,7 @@ class PlayerModel(
         val wanted =
             when (val choice = subtitleChoice) {
                 SubtitleChoice.Off -> null
-                SubtitleChoice.ForcedOnly ->
-                    // The server's own pick is the one sidecar of a stream it makes.
-                    if (isLocal) localPick()
-                    else stream.sidecars.firstOrNull { it.forced } ?: stream.sidecars.firstOrNull()
+                SubtitleChoice.ForcedOnly -> if (isLocal) localPick() else drawn(stream)
                 is SubtitleChoice.Track -> stream.sidecars.firstOrNull { it.trackId == choice.id }
             }
         // A receiver draws the sidecars as its own text tracks, in the stream's order.
@@ -797,6 +803,13 @@ class PlayerModel(
         val text = api.call { LocalPlayback.text(this, wanted.url) } ?: return
         if (mine == cueLoads) cues = CueTrack(SubtitleCue.parse(text))
     }
+
+    /** The server's own pick is the one sidecar of a stream it makes. */
+    private fun drawn(stream: PlaybackStream) =
+        stream.sidecars.firstOrNull { it.forced } ?: stream.sidecars.firstOrNull()
+
+    private fun choiceFor(sidecar: Sidecar) =
+        if (sidecar.forced) SubtitleChoice.ForcedOnly else SubtitleChoice.Track(sidecar.trackId)
 
     private fun subtitleTrackId() = (subtitleChoice as? SubtitleChoice.Track)?.id
 

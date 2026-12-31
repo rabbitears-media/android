@@ -668,6 +668,32 @@ class PlayerModelTest {
     }
 
     @Test
+    fun theMenuChecksTheTrackTheServerDrawsUntilThePickedOneSurvivesARestart() = runBlocking {
+        server.on("GET /streams/k7/subtitles/4.vtt", body = "WEBVTT\n")
+        started(stream(sidecars = sidecar("4")))
+        assertEquals(SubtitleChoice.Track("4"), model.subtitleChoice)
+
+        server.on("PUT /playback/sessions/7/position", 204)
+        server.on(
+            "PUT /playback/sessions/7/tracks",
+            body = update("continue", stream(sidecars = "[]")),
+        )
+        model.selectSubtitles(SubtitleChoice.Off)
+        server.on(
+            "PUT /playback/sessions/7/network",
+            body = update("restart", stream(sidecars = sidecar("4"))),
+        )
+        model.capabilitiesChanged(CapabilityGroup.Network)
+        assertEquals("a restart keeps the pick", SubtitleChoice.Off, model.subtitleChoice)
+
+        server.on("GET /streams/k7/subtitles/9.vtt", body = "WEBVTT\n")
+        server.on("POST /playback/sessions", 201, stream(sidecars = sidecar("9", forced = true)))
+        val fresh = PlayerModel(server.api(), "1", "101", output, capabilities, scope)
+        fresh.start(0)
+        assertEquals("a forced track", SubtitleChoice.ForcedOnly, fresh.subtitleChoice)
+    }
+
+    @Test
     fun aCancelledPickIsNoFailure() = runBlocking {
         started()
         launch {
