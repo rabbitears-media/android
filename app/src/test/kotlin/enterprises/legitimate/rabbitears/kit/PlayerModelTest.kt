@@ -133,6 +133,12 @@ class PlayerModelTest {
         assertEquals(PillText(listOf("4K", "HDR"), "Direct play", "38 Mb/s"), model.pill)
     }
 
+    @Test
+    fun aVerdictThisBuildLacksLeavesThePillItsQualityAndRate() = runBlocking {
+        started(stream(verdict = "a_verdict_from_a_newer_server"))
+        assertEquals(PillText(listOf("4K", "HDR"), "", "38 Mb/s"), model.pill)
+    }
+
     private fun withLanguages(audio: String?, subtitle: String? = null) =
         PlayerModel(
             server.api(),

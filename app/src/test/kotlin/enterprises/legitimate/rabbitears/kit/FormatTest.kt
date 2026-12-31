@@ -2,6 +2,7 @@ package enterprises.legitimate.rabbitears.kit
 
 import enterprises.legitimate.rabbitears.api.infrastructure.Serializer
 import enterprises.legitimate.rabbitears.api.models.MediaFile
+import enterprises.legitimate.rabbitears.api.models.Verdict
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -91,15 +92,34 @@ class FormatTest {
     }
 
     @Test
-    fun resolutionTakesTheServersBandsByWidthOrHeight() {
+    fun resolutionNamesTheNearestStandardRows() {
         assertEquals("4K", Format.resolution(3840, 2160))
         assertEquals("4K", Format.resolution(3840, 1600))
+        assertEquals("1440p", Format.resolution(2560, 1440))
+        assertEquals("1440p", Format.resolution(3200, 1350))
         assertEquals("1080p", Format.resolution(1920, 1080))
-        assertEquals("1080p", Format.resolution(1600, 900))
+        assertEquals("720p", Format.resolution(1600, 900))
         assertEquals("720p", Format.resolution(1280, 720))
-        assertEquals("720p", Format.resolution(1280, 536))
+        assertEquals("720p", Format.resolution(1280, 534))
         assertEquals("480p", Format.resolution(854, 480))
         assertEquals("360p", Format.resolution(640, 360))
+    }
+
+    @Test
+    fun qualityTakesTheServersBandsByWidthOrHeight() {
+        assertEquals("a wide, short frame", "1080p", Format.quality(1920, 804))
+        assertEquals("1080p", Format.quality(2560, 1440))
+        assertEquals("1080p", Format.quality(1600, 600))
+        assertEquals("1080p", Format.quality(1000, 1000))
+        assertEquals("720p", Format.quality(1280, 534))
+        assertEquals("SD", Format.quality(854, 480))
+        assertEquals("4K", Format.quality(3200, 1000))
+    }
+
+    @Test
+    fun aVerdictThisBuildLacksReadsAsNothing() {
+        assertEquals("Direct play", Format.verdict(Verdict.direct_play))
+        assertEquals("", Format.verdict(Verdict.unknown_default_open_api))
     }
 
     @Test

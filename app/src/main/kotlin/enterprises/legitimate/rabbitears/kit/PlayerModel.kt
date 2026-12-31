@@ -287,7 +287,9 @@ class PlayerModel(
             stream.rungs.forEachIndexed { index, rung ->
                 val choice =
                     if (index == 0) QualityChoice.Original else QualityChoice.Rung(rung.bitrate)
-                val label = Format.resolution(rung.width, rung.height)
+                val label =
+                    if (index == 0) Format.quality(rung.width, rung.height)
+                    else Format.resolution(rung.width, rung.height)
                 val rate = Format.bitrate(rung.bitrate)
                 options +=
                     QualityOption(

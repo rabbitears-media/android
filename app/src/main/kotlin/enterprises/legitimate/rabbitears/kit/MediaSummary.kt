@@ -40,7 +40,7 @@ class MediaSummary(
 
     /** Null for a video with no probed height. */
     val resolution: String?
-        get() = video?.height?.takeIf { it > 0 }?.let { Format.resolution(video.width ?: 0, it) }
+        get() = video?.height?.takeIf { it > 0 }?.let { Format.quality(video.width ?: 0, it) }
 
     /** Plain `HDR` for a format this build lacks. */
     val hdr: String?

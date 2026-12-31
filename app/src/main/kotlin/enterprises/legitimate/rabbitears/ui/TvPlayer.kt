@@ -757,7 +757,7 @@ private fun TvButtons(
                             style = MaterialTheme.typography.labelSmall,
                         )
                     }
-                    Text(pill.label)
+                    if (pill.label.isNotEmpty()) Text(pill.label)
                     if (pill.rate.isNotEmpty())
                         Text(
                             pill.rate,

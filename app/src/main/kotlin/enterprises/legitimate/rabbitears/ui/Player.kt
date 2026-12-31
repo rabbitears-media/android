@@ -1136,7 +1136,8 @@ private fun QualityPill(model: PlayerModel, modifier: Modifier, onClick: () -> U
         if (model.adjusting) Text("Adjusting…", fontSize = 13.sp, fontWeight = FontWeight.Medium)
         else {
             pill.tags.forEach { Tag(it) }
-            Text(pill.label, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            if (pill.label.isNotEmpty())
+                Text(pill.label, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             if (pill.rate.isNotEmpty()) Text(pill.rate, color = Palette.secondary, fontSize = 13.sp)
         }
         Icon(painterResource(R.drawable.ic_lucide_chevron_up), null, Modifier.size(14.dp))

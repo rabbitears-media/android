@@ -90,18 +90,19 @@ object Format {
         )
 
     /**
-     * `4K`, `1080p` or `720p` as the server names an edition's copy, by width or height, so a
-     * 2.39:1 1080p file reads 1080p; below that, `<rows>p` by the nearest standard row count.
+     * A stream's rows as the nearest standard count, the wider of its height and a 16:9 frame of
+     * its width, so a 2.39:1 1080p file reads 1080p: `4K` from 2000 rows, else `1440p` down to
+     * `240p`.
      */
     fun resolution(width: Int, height: Int): String {
-        Editions.quality(width, height)
-            ?.takeIf { it != "SD" }
-            ?.let {
-                return it
-            }
         val rows = maxOf(height, width * 9 / 16)
-        return "${listOf(576, 480, 360, 240).firstOrNull { rows >= it * 9 / 10 } ?: rows}p"
+        if (rows >= 2000) return "4K"
+        val standard = listOf(1440, 1080, 720, 576, 480, 360, 240)
+        return "${standard.firstOrNull { rows >= it * 9 / 10 } ?: rows}p"
     }
+
+    /** A file's quality by the server's bands of width or height: `4K`, `1080p`, `720p` or `SD`. */
+    fun quality(width: Int, height: Int): String = Editions.quality(width, height) ?: "SD"
 
     fun bitrate(bitsPerSecond: Long): String {
         if (bitsPerSecond < 1_000_000) return "${(bitsPerSecond + 500) / 1000} kb/s"
@@ -136,7 +137,7 @@ object Format {
             Verdict.remux -> "Remux"
             Verdict.audio_transcode -> "Audio transcode"
             Verdict.video_transcode -> "Transcode"
-            Verdict.unknown_default_open_api -> "Unknown"
+            Verdict.unknown_default_open_api -> ""
         }
 
     /** The quality menu's second line: what caps the stream, or where it plays. */
