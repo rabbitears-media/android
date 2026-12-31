@@ -202,8 +202,21 @@ class Api(
                 },
             )
 
+        /**
+         * With a disk cache for artwork. The server's JSON carries nothing to revalidate it by, so
+         * the cache would only write each answer and evict artwork for it.
+         */
         fun cached(dir: File, bytes: Long = CACHE_BYTES): OkHttpClient =
-            shared.newBuilder().cache(Cache(dir, bytes)).build()
+            shared
+                .newBuilder()
+                .cache(Cache(dir, bytes))
+                .addNetworkInterceptor { chain ->
+                    val response = chain.proceed(chain.request())
+                    if (response.body.contentType()?.subtype?.endsWith("json") == true)
+                        response.newBuilder().header("Cache-Control", "no-store").build()
+                    else response
+                }
+                .build()
 
         const val CACHE_BYTES = 256L * 1024 * 1024
     }
