@@ -109,6 +109,43 @@ class AudioQueueTest {
     }
 
     @Test
+    fun settleMovesToTheStartedEntryKeepingEditsMadeMeanwhile() {
+        val live = AudioQueue.of(songs, source = "x")
+        val started = live.next(auto = true)!!.current!!
+        val edited = live.remove(live.entries[4].id).copy(repeatMode = RepeatMode.All)
+        val settled = edited.settle(started, live)
+        assertEquals(listOf("1", "2", "3", "4"), ids(settled))
+        assertEquals("2", settled.current?.song?.id)
+        assertEquals(RepeatMode.All, settled.repeatMode)
+    }
+
+    @Test
+    fun settlePutsAnEntryTakenOutMeanwhileNextAfterTheCurrentSong() {
+        val live = AudioQueue.of(songs, source = "x")
+        val started = live.next(auto = true)!!.current!!
+        assertEquals(listOf("1", "2"), ids(live.clearUpNext().settle(started, live)))
+        val removed = live.remove(started.id).settle(started, live)
+        assertEquals(listOf("1", "2", "3", "4", "5"), ids(removed))
+        assertEquals("2", removed.current?.song?.id)
+    }
+
+    @Test
+    fun settleMakesAShuffleChangedMeanwhileAgainAroundTheStartedSong() {
+        val live = AudioQueue.of(songs, source = "x")
+        val started = live.next(auto = true)!!.current!!
+        val shuffled = live.shuffle(true, Random(1)).settle(started, live, Random(2))
+        assertTrue(shuffled.shuffled)
+        assertEquals(0, shuffled.index)
+        assertEquals("2", shuffled.current?.song?.id)
+        assertEquals(songs.map { it.id }.toSet(), ids(shuffled).toSet())
+        val off = AudioQueue.of(songs, source = "x", shuffled = true, random = Random(3))
+        val next = off.next(auto = true)!!
+        val ordered = off.shuffle(false).settle(next.current!!, off)
+        assertEquals(listOf("1", "2", "3", "4", "5"), ids(ordered))
+        assertEquals(next.current?.song?.id, ordered.current?.song?.id)
+    }
+
+    @Test
     fun repeatCyclesOffAllOneAndSaysWhichItIs() {
         assertEquals(RepeatMode.All, RepeatMode.Off.next)
         assertEquals(RepeatMode.One, RepeatMode.All.next)

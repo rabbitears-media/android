@@ -12,7 +12,10 @@ import enterprises.legitimate.rabbitears.api.models.Verdict
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -170,6 +173,111 @@ class MusicPlayerTest {
         assertEquals("“Song 2” can’t be played", player.alert)
         assertEquals("1", player.current?.id)
         assertTrue(player.playing)
+    }
+
+    /** Holds the next request for [route] until [release], once it has [entered] the server. */
+    private class Hold {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+
+        fun release() = release.countDown()
+    }
+
+    private fun hold(route: String): Hold {
+        val hold = Hold()
+        server.before = {
+            if (it == route) {
+                server.before = {}
+                hold.entered.countDown()
+                hold.release.await()
+            }
+        }
+        return hold
+    }
+
+    private fun Hold.awaitEntered() = assertTrue(entered.await(5, TimeUnit.SECONDS))
+
+    @Test
+    fun editsToTheQueueWhileASongStartsSurviveItsStart() = runBlocking {
+        answers(7)
+        player.play(songs, source = "x")
+        val start = hold("POST /playback/sessions")
+        answers(8)
+        val starting = launch(Dispatchers.Default) { player.next() }
+        start.awaitEntered()
+        player.remove(player.queue.entries[3].id)
+        player.setRepeat(RepeatMode.All)
+        start.release()
+        starting.join()
+        assertEquals("2", player.current?.id)
+        assertEquals(listOf("1", "2", "3"), player.queue.entries.map { it.song.id })
+        assertEquals(RepeatMode.All, player.queue.repeatMode)
+    }
+
+    @Test
+    fun aPauseWhileASongStartsLeavesTheNewSongPaused() = runBlocking {
+        answers(7)
+        player.play(songs, source = "x")
+        val start = hold("POST /playback/sessions")
+        answers(8)
+        val starting = launch(Dispatchers.Default) { player.next() }
+        start.awaitEntered()
+        player.pause()
+        start.release()
+        starting.join()
+        assertEquals("8", player.stream?.sessionId)
+        assertTrue(output.isPaused)
+        assertFalse(player.playing)
+        player.resume()
+        assertTrue(player.playing)
+    }
+
+    @Test
+    fun aPauseBetweenSongsLeavesTheNextSongPaused() = runBlocking {
+        answers(7)
+        player.play(songs, source = "x")
+        val start = hold("POST /playback/sessions")
+        answers(8)
+        val starting = launch(Dispatchers.Default) { player.songEnded() }
+        start.awaitEntered()
+        player.pause()
+        start.release()
+        starting.join()
+        assertEquals("2", player.current?.id)
+        assertTrue(output.isPaused)
+        assertFalse(player.playing)
+    }
+
+    @Test
+    fun aPlayAfterThatPauseWhileASongStartsPlaysIt() = runBlocking {
+        answers(7)
+        player.play(songs, source = "x")
+        val start = hold("POST /playback/sessions")
+        answers(8)
+        val starting = launch(Dispatchers.Default) { player.next() }
+        start.awaitEntered()
+        player.pause()
+        player.resume()
+        start.release()
+        starting.join()
+        assertTrue(player.playing)
+    }
+
+    @Test
+    fun aStopWhileTheOldSessionEndsLeavesNothingPlaying() = runBlocking {
+        answers(7)
+        player.play(songs, source = "x")
+        val ending = hold("DELETE /playback/sessions/7")
+        answers(8)
+        val starting = launch(Dispatchers.Default) { player.next() }
+        ending.awaitEntered()
+        player.stop()
+        ending.release()
+        starting.join()
+        assertNull(player.stream)
+        assertNull(player.current)
+        assertEquals(1, output.loads.size)
+        assertEquals(1, server.called("DELETE /playback/sessions/8").size)
     }
 
     @Test

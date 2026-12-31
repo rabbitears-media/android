@@ -105,6 +105,19 @@ data class AudioQueue(
     fun jump(id: Int): AudioQueue? =
         entries.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { copy(index = it) }
 
+    /**
+     * Moves to [entry], which a start made from [from], a copy of this queue taken before, has
+     * since started; edits made meanwhile stay. An entry taken out meanwhile plays next after the
+     * current song. A shuffle on or off made meanwhile is made again around it.
+     */
+    fun settle(entry: Entry, from: AudioQueue, random: Random = Random): AudioQueue {
+        val held =
+            if (entries.any { it.id == entry.id }) this
+            else copy(entries = entries.take(index + 1) + entry + upNext)
+        val moved = held.jump(entry.id)!!
+        return if (shuffled != from.shuffled) moved.shuffle(shuffled, random) else moved
+    }
+
     companion object {
         /**
          * Starts at [start]; shuffled, at a song picked at random, and the rest follow at random.

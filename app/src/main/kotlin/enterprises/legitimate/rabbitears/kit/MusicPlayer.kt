@@ -111,6 +111,8 @@ class MusicPlayer(
     private var attempt = 0
     /** Where the song stood when its session ended under it; its next start resumes there. */
     private var resumeAtMs = 0L
+    /** Whether Pause was pressed since the start in flight began, which then loads paused. */
+    private var pausedMeanwhile = false
 
     init {
         output.onFailure = { reason -> scope.launch { outputFailed(reason) } }
@@ -150,7 +152,7 @@ class MusicPlayer(
     ) {
         leaveStation()
         val next = AudioQueue.of(songs, start, source, playlistId, shuffled)
-        begin(next.copy(repeatMode = queue.repeatMode), picked = true)
+        begin(next.copy(repeatMode = queue.repeatMode), picked = true, replacing = true)
     }
 
     /** On a station this is Stop: the session ends, and Play joins again where it is then. */
@@ -160,6 +162,7 @@ class MusicPlayer(
             it.cancel()
             return finish()
         }
+        pausedMeanwhile = true
         if (!playing) return
         output.pause()
         reportPosition()
@@ -182,6 +185,7 @@ class MusicPlayer(
             if (queue.current != null) begin(queue, picked = true, fromMs = resumeAtMs)
             return
         }
+        pausedMeanwhile = false
         output.play()
     }
 
@@ -390,11 +394,20 @@ class MusicPlayer(
 
     /**
      * Starts the candidate's current song in a new session. The song playing now carries on until
-     * the new one has started, so a chosen song that cannot play leaves it playing.
+     * the new one has started, so a chosen song that cannot play leaves it playing. Unless
+     * [replacing], the queue only moves to the song, keeping edits made meanwhile; a Pause made
+     * meanwhile leaves it loaded paused.
      */
-    private suspend fun begin(candidate: AudioQueue, picked: Boolean, fromMs: Long = 0) {
-        val song = candidate.current?.song ?: return
+    private suspend fun begin(
+        candidate: AudioQueue,
+        picked: Boolean,
+        fromMs: Long = 0,
+        replacing: Boolean = false,
+    ) {
+        val entry = candidate.current ?: return
+        val song = entry.song
         val mine = ++attempt
+        pausedMeanwhile = false
         if (picked) failures = 0
         val copy = local(song.id)
         // A receiver cannot read this device's copy, so it plays the server's.
@@ -430,10 +443,12 @@ class MusicPlayer(
         started ?: return cannotPlay(song, candidate, picked)
         if (unplayable(started)) return cannotPlay(song, candidate, picked)
         endSession()
+        // A stop or a newer start while the old session ended wins.
+        if (mine != attempt) return end(started.sessionId, 0)
         resumeAtMs = 0
-        queue = candidate
+        queue = if (replacing) candidate else queue.settle(entry, candidate)
         this.picked = picked
-        load(started, song)
+        load(started, song, pausedMeanwhile)
     }
 
     /**
@@ -483,7 +498,7 @@ class MusicPlayer(
         begin(next, picked = false)
     }
 
-    private suspend fun load(started: PlaybackStream, song: MusicSong) {
+    private suspend fun load(started: PlaybackStream, song: MusicSong, paused: Boolean = false) {
         stream = started
         output.receiver?.let { receiver ->
             reporter.cancel()
@@ -505,7 +520,7 @@ class MusicPlayer(
             // Another start overtook this one while the request was built.
             if (stream !== started) return
             if (request == null) outputFailed(Cast.OFF_SERVER)
-            else receiver.load(request, play = true)
+            else receiver.load(request, play = !paused)
             return
         }
         output.load(
@@ -515,7 +530,7 @@ class MusicPlayer(
             song.posterUrl?.let(api.endpoint::resolve),
         )
         if (started.positionMs > 0) output.seek(started.positionMs)
-        output.play()
+        if (paused) output.pause() else output.play()
         // A copy on the device has no session on the server to report to.
         if (started.sessionId == LocalPlayback.SESSION) reporter.cancel() else reporter.start()
     }
