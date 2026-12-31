@@ -567,24 +567,10 @@ class CatalogModel(
             profile: String,
             db: SQLiteConnection,
         ): List<Pair<Collection, List<String>>> =
-            // As collection.seen.
-            db.rows(
-                    "$COLLECTION_SQL WHERE ${ReplicaRows.USES_REMOTE} " +
-                        "AND (SELECT COUNT(*) FROM collection_movie n WHERE n.collection_id = c.id) >= 2 " +
-                        "AND (a.browse_mode = 0 OR movie_count > 0) " +
-                        "AND EXISTS (SELECT 1 FROM collection_movie x WHERE x.collection_id = c.id " +
-                        "AND x.item_id = ?) ORDER BY c.name COLLATE NOCASE, c.id",
-                    ReplicaRows.id(profile),
-                    ReplicaRows.id(holding),
-                ) {
-                    it.row()
-                }
-                .mapNotNull { row ->
-                    val collection =
-                        CollectionRows.collection(row, (row["movie_count"] as Long).toInt())
-                    val movies = around(holding, collection.id, profile, db)
-                    if (movies.isEmpty()) null else collection to movies
-                }
+            CollectionRows.list(db, profile, holding = holding).mapNotNull { collection ->
+                val movies = around(holding, collection.id, profile, db)
+                if (movies.isEmpty()) null else collection to movies
+            }
 
         /**
          * collection.Repo.Around: the collection's other movies the profile browses nearest the

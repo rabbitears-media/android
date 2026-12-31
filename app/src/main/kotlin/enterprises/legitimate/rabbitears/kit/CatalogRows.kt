@@ -111,19 +111,6 @@ internal fun ReplicaRows.neighbors(
         }
         .firstOrNull() ?: (null to null)
 
-/**
- * A collection as the server answers it to the profile bound at the first parameter, over
- * `collection c`.
- */
-internal val COLLECTION_SQL =
-    "SELECT c.id, c.tmdb_id, c.name, c.overview, c.created_at, c.modified_at, " +
-        "(SELECT COUNT(*) FROM collection_movie cm WHERE cm.collection_id = c.id " +
-        "AND ${browsedBy("cm.item_id", "a.account_id")}) AS movie_count, " +
-        "${CollectionRows.watch("a.account_id")}, " +
-        "${CollectionRows.art("poster_url", "a.account_id")} AS poster_url, " +
-        "${CollectionRows.art("backdrop_url", "a.account_id")} AS backdrop_url " +
-        "FROM collection c JOIN profile_audience a ON a.account_id = ?"
-
 /** Catalog items in the order of [ids], each once. */
 fun ReplicaRows.items(db: SQLiteConnection, ids: List<String>, profile: String): List<Item> {
     val found =

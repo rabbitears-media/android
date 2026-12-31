@@ -8,7 +8,8 @@ import org.junit.Test
 
 /**
  * A collection's counts for a profile, decided by each movie's visibility, are what the
- * whole-library visibility list gave, to every kind of profile.
+ * whole-library visibility list gave, to every kind of profile; a collection it lists is one it
+ * sees.
  */
 class CollectionVisibilityTest {
     private val fixture = ReplicaFixture()
@@ -70,12 +71,19 @@ class CollectionVisibilityTest {
                     ) {
                         it.row().text()
                     }
-                val kept = setOf("id", "movie_count", "unwatched_count", "in_progress")
                 val now =
-                    db.rows("$COLLECTION_SQL ORDER BY c.id", me) {
-                        it.row().filterKeys { key -> key in kept }.text()
-                    }
-                assertEquals("profile $profile", old, now)
+                    CollectionRows.list(db, uid(profile))
+                        .sortedBy { it.id }
+                        .map {
+                            mapOf(
+                                "id" to it.id,
+                                "movie_count" to it.movieCount.toLong(),
+                                "unwatched_count" to it.unwatchedCount.toLong(),
+                                "in_progress" to if (it.inProgress) 1L else 0L,
+                            )
+                        }
+                val listed = now.map { it["id"] }
+                assertEquals("profile $profile", old.filter { it["id"] in listed }, now)
                 counts[profile] = now
             }
         }
