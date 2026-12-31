@@ -42,6 +42,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
+/** A profile that has joined the household and is not revoked. */
+private val Account.usable: Boolean
+    get() = !pending && revokedAt == null
+
+private fun Me.usable(id: String): Account? = profiles.firstOrNull { it.id == id && it.usable }
+
 /** The signed-in state of this device: which server, which household, which profile is watching. */
 class AppModel(
     private val store: CredentialStore,
@@ -222,7 +228,7 @@ class AppModel(
 
     /** Household members to choose from; invited adults appear once they join. */
     val profiles: List<Account>
-        get() = me?.profiles.orEmpty().filter { !it.pending && it.revokedAt == null }
+        get() = me?.profiles.orEmpty().filter { it.usable }
 
     /** The profile the server answers as, which differs from [activeProfile] on Who's watching. */
     val serverActiveProfile: Account?
@@ -395,8 +401,7 @@ class AppModel(
                 } else if (!browseOffline(api)) phase = Phase.Unreachable
                 return
             }
-            forget()
-            phase = Phase.SignedOut
+            endSession()
         }
     }
 
@@ -483,11 +488,7 @@ class AppModel(
                     offline = true
                     return
                 }
-                forget()
-                me = null
-                activeProfile = null
-                this.api = null
-                phase = Phase.SignedOut
+                endSession()
                 return
             }
         if (
@@ -497,10 +498,7 @@ class AppModel(
                 activeProfile?.id != shown.second
         )
             return
-        val active =
-            fresh.profiles.firstOrNull {
-                it.id == shown.second && !it.pending && it.revokedAt == null
-            }
+        val active = shown.second?.let(fresh::usable)
         if (
             phase == Phase.Browsing &&
                 (fresh.locked == true || fresh.activeProfileId != shown.second || active == null)
@@ -520,6 +518,15 @@ class AppModel(
         ClientErrors.shared?.clear()
         forgetServer()
         end(wipe = true)
+    }
+
+    /** The server no longer knows this device: [forget]s it and returns to sign-in. */
+    private suspend fun endSession() {
+        forget()
+        me = null
+        activeProfile = null
+        api = null
+        phase = Phase.SignedOut
     }
 
     /** What this device heard from the server and cached for it, none of which carries over. */
@@ -590,12 +597,7 @@ class AppModel(
                 return
             }
         refreshName(api)
-        val browsing =
-            activeProfile?.let { active ->
-                fresh.profiles.firstOrNull {
-                    it.id == active.id && !it.pending && it.revokedAt == null
-                }
-            } ?: return enter(api, fresh)
+        val browsing = activeProfile?.let { fresh.usable(it.id) } ?: return enter(api, fresh)
         if (fresh.activeProfileId != browsing.id || fresh.locked == true) {
             try {
                 unlockOnServer(api, browsing, null)
@@ -1164,19 +1166,11 @@ class AppModel(
                 try {
                     api.call { lenient.readMe() }
                 } catch (e: Exception) {
-                    if (ApiError.from(e)?.code == "unauthorized") {
-                        forget()
-                        me = null
-                        activeProfile = null
-                        this@AppModel.api = null
-                        phase = Phase.SignedOut
-                    } else phase = Phase.Unreachable
+                    if (ApiError.from(e)?.code == "unauthorized") endSession()
+                    else phase = Phase.Unreachable
                     return@withContext
                 }
-            val active =
-                fresh.profiles.firstOrNull {
-                    it.id == profile.id && !it.pending && it.revokedAt == null
-                }
+            val active = fresh.usable(profile.id)
             if (active == null || fresh.activeProfileId != profile.id || fresh.locked == true)
                 return@withContext enter(api, fresh)
             me = fresh.also(::heard)
