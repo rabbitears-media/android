@@ -854,6 +854,24 @@ class PlayerModelTest {
     }
 
     @Test
+    fun aPositionReportCancelledMidCallStopsInsteadOfAnswering() = runBlocking {
+        started()
+        server.on("PUT /playback/sessions/7/position", 204)
+        val held = CountDownLatch(1)
+        server.before = { if (it == "PUT /playback/sessions/7/position") held.await() }
+        var answered = false
+        val report = launch {
+            model.reportPosition()
+            answered = true
+        }
+        until { server.called("PUT /playback/sessions/7/position").isNotEmpty() }
+        report.cancel()
+        held.countDown()
+        report.join()
+        assertFalse("the cancelled report carried on", answered)
+    }
+
+    @Test
     fun playFindingItsSessionGoneStartsTheSessionAgainWhereItStopped() = runBlocking {
         started()
         server.on("PUT /playback/sessions/7/position", 204)

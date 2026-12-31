@@ -41,6 +41,7 @@ import enterprises.legitimate.rabbitears.kit.FavoritesModel
 import enterprises.legitimate.rabbitears.kit.HoldId
 import enterprises.legitimate.rabbitears.kit.MusicPlayer
 import enterprises.legitimate.rabbitears.kit.StationsModel
+import enterprises.legitimate.rabbitears.kit.suspendRunCatching
 import java.io.IOException
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Job
@@ -251,7 +252,7 @@ class PlaybackService : MediaLibraryService() {
             app.scope.launch {
                 val model = app.app
                 // A car can start the process before any activity has resumed the session.
-                if (model.phase == AppModel.Phase.Starting) runCatching { model.restore() }
+                if (model.phase == AppModel.Phase.Starting) suspendRunCatching { model.restore() }
                 val library = library()
                 if (library == null) {
                     // Media3 shows this error in Android Auto in place of the tree.
@@ -264,7 +265,12 @@ class PlaybackService : MediaLibraryService() {
                     return@launch
                 }
                 answer.set(
-                    children(runCatching { library.children(parentId) }, page, pageSize, params),
+                    children(
+                        suspendRunCatching { library.children(parentId) },
+                        page,
+                        pageSize,
+                        params,
+                    ),
                 )
             }
             return answer
@@ -286,7 +292,7 @@ class PlaybackService : MediaLibraryService() {
         val api = model.api ?: return
         val profileId = model.activeProfile?.id ?: return
         val player = app.music(api, profileId)
-        starting = app.scope.launch { runCatching { library.play(id, player) } }
+        starting = app.scope.launch { suspendRunCatching { library.play(id, player) } }
     }
 
     /**

@@ -313,6 +313,8 @@ class MusicPlayer(
                 }
                 load(update.stream, song)
             } else stream = update.stream
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             if (stream?.sessionId != session) return
             finish()
@@ -481,7 +483,7 @@ class MusicPlayer(
                     station != null,
                     art,
                 ) {
-                    runCatching { api.call { media.getMediaFile(started.mediaFileId) } }
+                    suspendRunCatching { api.call { media.getMediaFile(started.mediaFileId) } }
                         .getOrNull()
                         ?.container
                 }
@@ -525,7 +527,7 @@ class MusicPlayer(
 
     private suspend fun end(session: String, position: Long) {
         if (session == LocalPlayback.SESSION) return
-        runCatching {
+        suspendRunCatching {
             api.call { playback.endPlayback(sessionId = session, positionMs = position) }
         }
     }
@@ -536,7 +538,7 @@ class MusicPlayer(
         if (session == LocalPlayback.SESSION) return false
         val report = PositionReport(output.positionMs, output.isPaused)
         pausedReported = output.isPaused
-        val error = runCatching {
+        val error = suspendRunCatching {
             api.call {
                 playback.reportPlaybackPosition(sessionId = session, positionReport = report)
             }

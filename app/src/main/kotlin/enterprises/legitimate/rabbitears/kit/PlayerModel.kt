@@ -410,7 +410,7 @@ class PlayerModel(
             }
         // Closed, or asked again, while the server was starting it: end it, never play it.
         if (stopped || mine != attempt) {
-            runCatching {
+            suspendRunCatching {
                 api.call {
                     playback.endPlayback(sessionId = started.sessionId, positionMs = startMs)
                 }
@@ -547,7 +547,7 @@ class PlayerModel(
         if (isLocal) return false.also { recordLocal(output.positionMs) }
         val session = stream?.sessionId ?: return false
         val report = PositionReport(output.positionMs, paused)
-        val error = runCatching {
+        val error = suspendRunCatching {
             api.call {
                 playback.reportPlaybackPosition(sessionId = session, positionReport = report)
             }
@@ -596,7 +596,9 @@ class PlayerModel(
         // Read here: the player answers only on the main thread, and the call runs off it.
         val position = output.positionMs
         session?.let {
-            runCatching { api.call { playback.endPlayback(sessionId = it, positionMs = position) } }
+            suspendRunCatching {
+                api.call { playback.endPlayback(sessionId = it, positionMs = position) }
+            }
         }
         // A picked track is the ended file's; sent on, it would name nothing and turn the next
         // program's forced track off.
@@ -620,7 +622,7 @@ class PlayerModel(
         val position = output.positionMs
         val session = stream?.sessionId ?: return
         stream = null
-        runCatching {
+        suspendRunCatching {
             api.call { playback.endPlayback(sessionId = session, positionMs = position) }
         }
     }
@@ -651,7 +653,7 @@ class PlayerModel(
         }
         val session = stream?.sessionId ?: return false
         stream = null
-        runCatching {
+        suspendRunCatching {
             api.call { playback.endPlayback(sessionId = session, positionMs = position) }
         }
         return false
@@ -764,7 +766,7 @@ class PlayerModel(
         if (isLocal) recordLocal(position)
         else
             stream?.sessionId?.let { session ->
-                runCatching {
+                suspendRunCatching {
                     api.call { playback.endPlayback(sessionId = session, positionMs = position) }
                 }
             }
@@ -787,7 +789,8 @@ class PlayerModel(
         if (media?.id == fileId) return
         media = null
         mediaContainer = null
-        val file = runCatching { api.call { media.getMediaFile(fileId) } }.getOrNull() ?: return
+        val file =
+            suspendRunCatching { api.call { media.getMediaFile(fileId) } }.getOrNull() ?: return
         if (stream?.mediaFileId == fileId) {
             media = MediaSummary(file)
             mediaContainer = file.container
@@ -882,7 +885,7 @@ class PlayerModel(
         if (!finished && savedMs != positionMs && queue != null) {
             savedMs = positionMs
             finished = LocalPlayback.watched(positionMs, copy.runtimeMs)
-            runCatching {
+            suspendRunCatching {
                 if (finished) queue.recordPlay(itemId, copy.editionId, profileId, Instant.now())
                 else
                 // At most one position per title waits in the queue: the latest.
@@ -902,7 +905,7 @@ class PlayerModel(
     /** Ends a session whose stream this app cannot play, and says so; true when it did. */
     private suspend fun unplayable(started: PlaybackStream): Boolean {
         if (started.playable) return false
-        runCatching {
+        suspendRunCatching {
             api.call {
                 playback.endPlayback(sessionId = started.sessionId, positionMs = started.positionMs)
             }
