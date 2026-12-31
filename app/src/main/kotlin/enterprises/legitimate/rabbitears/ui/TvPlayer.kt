@@ -353,7 +353,7 @@ internal fun TvVideoControls(
         }
     }
     fun confirm(paused: Boolean) {
-        remote.target?.let { playFrom(it, paused) }
+        remote.confirm()?.let { playFrom(it, paused) }
     }
     val chapters = model.chapters.list.isNotEmpty()
     val at =
