@@ -345,7 +345,8 @@ class MusicPlayer(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (mine == attempt) alert = AppError.from(e, AppError.SignedOut).message
+                if (mine == attempt && !tuner.repeated)
+                    alert = AppError.from(e, AppError.SignedOut).message
                 return
             }
         if (mine != attempt) {
@@ -366,6 +367,8 @@ class MusicPlayer(
         // A receiver tunes the station again itself.
         if (output.receiver != null) return
         val tuner = station ?: return
+        // The system paused it, headphones out or focus lost: only Play joins it again.
+        if (stream != null && output.isPaused) return pause()
         if (stream == null && tuner.onAir.status == StationStatus.on_air) return
         endSession()
         tuneIn()

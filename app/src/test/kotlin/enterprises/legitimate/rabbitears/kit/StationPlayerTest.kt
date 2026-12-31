@@ -18,6 +18,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -505,6 +506,74 @@ class MusicStationTest {
         held.wake.send(Unit)
         eventually { player.stream?.sessionId == "9" }
         assertEquals(2, server.called("POST /stations/5/playback").size)
+    }
+
+    @Test
+    fun aStationTheSystemPausedStaysEndedAtTheNextSong() = runBlocking {
+        answers(9)
+        player.tune(station, held.tuner)
+        // The program's end, which the pause leaves nothing to wait for.
+        held.waits.receive()
+        // Headphones unplugged or focus lost: the output pauses, Stop is never pressed.
+        output.pause()
+        answers(10)
+        player.songEnded()
+        assertEquals(1, server.called("POST /stations/5/playback").size)
+        assertEquals(1, server.called("DELETE /playback/sessions/9").size)
+        assertFalse(player.playing)
+        assertTrue(held.waits.tryReceive().isFailure)
+    }
+
+    @Test
+    fun tuneInsTheServerCouldNotAnswerBackOffAndStopAfterTheLimit() = runBlocking {
+        server.before = { if (it == "POST /stations/5/playback") throw IOException("gone") }
+        player.tune(station, held.tuner)
+        val waits = mutableListOf<Long>()
+        repeat(6) {
+            waits += held.waits.receive()
+            held.wake.send(Unit)
+        }
+        assertEquals(listOf(5_000L, 10_000L, 20_000L, 30_000L, 30_000L, 30_000L), waits)
+        eventually { server.called("POST /stations/5/playback").size == 6 + 1 }
+        delay(50)
+        assertTrue(held.waits.tryReceive().isFailure)
+    }
+
+    @Test
+    fun aTuneInTriedAgainAlertsOnceAndAgainWhenItGivesUp() = runBlocking {
+        server.before = { if (it == "POST /stations/5/playback") throw IOException("gone") }
+        player.tune(station, held.tuner)
+        assertNotNull(player.alert)
+        player.alert = null
+        repeat(6 - 1) {
+            held.waits.receive()
+            held.wake.send(Unit)
+            eventually { server.called("POST /stations/5/playback").size == it + 2 }
+            delay(50)
+            assertNull(player.alert)
+        }
+        held.waits.receive()
+        held.wake.send(Unit)
+        eventually { player.alert != null }
+    }
+
+    @Test
+    fun aTuneInAnswerEndsTheBackoff() = runBlocking {
+        server.before = { if (it == "POST /stations/5/playback") throw IOException("gone") }
+        player.tune(station, held.tuner)
+        assertEquals(5_000L, held.waits.receive())
+        held.wake.send(Unit)
+        assertEquals(10_000L, held.waits.receive())
+        server.before = {}
+        answers(9)
+        held.wake.send(Unit)
+        eventually { player.stream?.sessionId == "9" }
+        // The program's end, then a later failure starts again from the first wait.
+        held.waits.receive()
+        server.before = { if (it == "POST /stations/5/playback") throw IOException("gone") }
+        player.pause()
+        player.resume()
+        assertEquals(5_000L, held.waits.receive())
     }
 
     @Test

@@ -407,12 +407,24 @@ class StationTuner(
     private var timer: Job? = null
     private var due: Pair<OffsetDateTime, suspend () -> Unit>? = null
 
+    /** Whether the try running is the one [again] was scheduled for by a failed one. */
+    private var retrying = false
+    private var failures = 0
+    private var retryMs = RETRY_FIRST_MS
+
+    /**
+     * Whether the last [tune] failed again after a try this tuner scheduled, with another due: the
+     * first failure was the one to tell the person about.
+     */
+    var repeated = false
+        private set
+
     /**
      * Asks for playback: the stream of what is on, or null when nothing is, with [onAir] saying
      * why. [cue] runs once at the program's end or, off the air, at resumesAt; with none scheduled,
      * never. [live] asks for the station's one continuous stream, which has no such end. Any other
-     * refusal throws; one from a server that failed or could not be reached runs [again] in a few
-     * seconds.
+     * refusal throws; one from a server that failed or could not be reached runs [again] after a
+     * wait that doubles from [RETRY_FIRST_MS] to [Backoff.LONGEST], at most [RETRIES] times.
      */
     suspend fun tune(
         snapshot: CapabilitySnapshot,
@@ -424,7 +436,9 @@ class StationTuner(
         again: suspend () -> Unit,
         cue: suspend () -> Unit,
     ): PlaybackStream? {
+        val retry = retrying
         cancel()
+        repeated = false
         val request =
             StationPlaybackRequest(
                 snapshot,
@@ -444,8 +458,21 @@ class StationTuner(
             } catch (e: Exception) {
                 val error = ApiError.from(e)
                 if (error?.code != "off_air") {
-                    if (e !is CancellationException && (error?.status ?: 500) >= 500)
-                        at(clock().plusSeconds(5).atOffset(ZoneOffset.UTC), again)
+                    if (e !is CancellationException && (error?.status ?: 500) >= 500) {
+                        failures = if (retry) failures + 1 else 0
+                        retryMs = if (retry) Backoff.next(retryMs) else RETRY_FIRST_MS
+                        if (failures < RETRIES) {
+                            repeated = retry
+                            at(clock().plusMillis(retryMs).atOffset(ZoneOffset.UTC)) {
+                                retrying = true
+                                try {
+                                    again()
+                                } finally {
+                                    retrying = false
+                                }
+                            }
+                        }
+                    }
                     throw e
                 }
                 // The refusal says only when; the station says whether between programs or off.
@@ -494,6 +521,7 @@ class StationTuner(
         timer?.cancel()
         timer = null
         due = null
+        retrying = false
     }
 
     /**
@@ -504,8 +532,11 @@ class StationTuner(
         due?.let { (time, cue) -> at(time, cue) }
     }
 
-    private companion object {
-        const val MIN_WAIT_MS = 1_000L
+    companion object {
+        /** The tries again of a tune-in the server could not answer, before it is given up. */
+        private const val RETRIES = 6
+        private const val RETRY_FIRST_MS = 5_000L
+        private const val MIN_WAIT_MS = 1_000L
     }
 
     private fun at(time: OffsetDateTime, cue: suspend () -> Unit) {
