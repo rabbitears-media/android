@@ -528,7 +528,7 @@ private fun ThisDevicePage(section: PreferenceSection) {
     Page(section.title, null) {
         Toggle(
             "Remember profile",
-            "Opens this phone as the profile last watching, without Who’s watching.",
+            "Opens this device as the profile last watching, without Who’s watching.",
             memory.remember,
         ) {
             app.rememberProfiles(memory.copy(remember = it))

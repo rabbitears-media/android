@@ -300,12 +300,12 @@ fun DownloadsPreferences(profileName: String) {
         store.setSettings(profileId, settings.copy(dontAskBig = !it))
     }
     ByLibrary(profileId)
-    Heading("On this phone, for every profile")
+    Heading("On this device, for every profile")
     Toggle("Wi-Fi only", null, device.wifiOnly) {
         store.setDevice(device.copy(wifiOnly = it))
         downloads.schedule()
     }
-    Text("Room on this phone", style = MaterialTheme.typography.titleMedium)
+    Text("Room on this device", style = MaterialTheme.typography.titleMedium)
     Text("${Format.bytes(store.usedBytes)} used", color = Palette.secondary)
     val requests = store.requests(profileId)
     Heading("Downloaded · ${requests.size}")
@@ -382,7 +382,7 @@ private fun RequestRow(request: DownloadRequest) {
             .groupBy { it.state }
             .map { (state, of) ->
                 when (state) {
-                    TitleState.OnDevice -> "${of.size} on this phone"
+                    TitleState.OnDevice -> "${of.size} on this device"
                     TitleState.Downloading ->
                         "downloading ${(downloads.store.progressOf(of.first()) * PERCENT).toInt()}%"
                     TitleState.Pending -> "${of.size} to download"
