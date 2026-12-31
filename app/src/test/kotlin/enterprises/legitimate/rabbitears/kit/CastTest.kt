@@ -117,18 +117,31 @@ class CastTest {
     }
 
     @Test
-    fun aRequestTakesThePublicAddressFromAHealthWhoseOtherFieldDoesNotRead() = runBlocking {
-        val server = FakeServer()
-        server.on(
-            "GET /health",
-            body =
-                """{"status":"ok","version":"1.0.0","setupRequired":"yes","passwordReset":false,""" +
-                    """"publicUrl":"https://media.example.com"}""",
-        )
-        val api = Api(ServerEndpoint("http://192.168.1.20:8477"), "t1", server.http)
-        val load = Cast.request(api, stream(kind = "hls"), "Heat", null)
+    fun aRequestIsGivenThePublicAddressNotAskedForIt() = runBlocking {
+        val own = ServerEndpoint("http://192.168.1.20:8477")
+        val load =
+            Cast.request(own, "https://media.example.com", stream(kind = "hls"), "Heat", null)
         val custom = json.parseToJsonElement(load.customData).jsonObject
         assertEquals("https://media.example.com", custom["server"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun aFilesContainerIsAskedOnlyWhenTheStreamDoesNotCarryIt() = runBlocking {
+        val own = ServerEndpoint("http://h:1")
+        var asked = 0
+        val file: suspend () -> String? = {
+            asked++
+            "mkv"
+        }
+        val video = Cast.request(own, null, stream(), "", null, fileContainer = file)
+        assertEquals("video/x-matroska", video.contentType)
+        val song =
+            """{"source":{"codec":"aac","container":"mp4","lossless":false},"delivered":{"verdict":"direct_play","codec":"aac","lossless":false}}"""
+        val audio = Cast.request(own, null, stream(audio = song), "", null, fileContainer = file)
+        assertEquals("audio/mp4", audio.contentType)
+        assertEquals(1, asked)
+        Cast.request(own, null, stream(kind = "hls"), "", null, fileContainer = file)
+        assertEquals("a playlist has no file container", 1, asked)
     }
 
     @Test
@@ -200,6 +213,8 @@ class CastOutput(val inner: PlayerModelTest.Output = PlayerModelTest.Output()) :
     override var onStream: ((PlaybackStream) -> Unit)? = null
 }
 
+private const val PUBLIC = "https://media.example.com"
+
 class CastPlayerModelTest {
     private val server = FakeServer()
     private val output = CastOutput()
@@ -222,7 +237,7 @@ class CastPlayerModelTest {
 
     @After fun cancel() = scope.cancel()
 
-    private fun model(local: LocalCopy? = null) =
+    private fun model(local: LocalCopy? = null, publicUrl: String? = null) =
         PlayerModel(
             server.api(),
             "1",
@@ -232,13 +247,14 @@ class CastPlayerModelTest {
             scope,
             local = local,
             preferLocal = local != null,
+            publicUrl = { publicUrl },
         )
 
-    private fun stream(session: Long, sidecars: String = "[]") =
+    private fun stream(session: Long, sidecars: String = "[]", kind: String = "hls") =
         """{"sessionId":"$session","entry":{"position":0,"verdict":"direct_play","videoAction":"copy",""" +
             """"audioAction":"copy","subtitleAction":"none","bad":false},""" +
             """"streamUrl":"/api/v2/streams/k$session/index","streamKey":"k$session","mediaFileId":"1",""" +
-            """"streamKind":"hls","positionMs":30000,"negotiated":{"verdict":"direct_play","width":1280,""" +
+            """"streamKind":"$kind","positionMs":30000,"negotiated":{"verdict":"direct_play","width":1280,""" +
             """"height":720,"bitrate":4000000},"rungs":[],"sidecars":$sidecars}"""
 
     @Test
@@ -258,6 +274,32 @@ class CastPlayerModelTest {
         assertEquals("http://media.example.com:8477/api/v2/streams/k7/index", load.contentId)
         assertEquals("Heat", load.title)
         assertTrue(load.customData.contains(""""sessionId":"7""""))
+    }
+
+    @Test
+    fun aLoadOnAReceiverUsesTheKnownPublicAddressAndOneMediaFile() = runBlocking {
+        output.cast = receiver
+        server.on("POST /playback/sessions", 201, stream(7, kind = "file"))
+        server.on("DELETE /playback/sessions/7", 204)
+        server.on(
+            "GET /media-files/1",
+            body =
+                """{"id":"1","itemId":"101","path":"/media/Heat.mkv","sizeBytes":1000,""" +
+                    """"container":"mkv","fileModifiedAt":"${Json.T}","createdAt":"${Json.T}",""" +
+                    """"modifiedAt":"${Json.T}","chapters":[],"tracks":[]}""",
+        )
+        val model = model(publicUrl = PUBLIC)
+        model.start(0)
+        val (load, _) = receiver.loads.single()
+        assertEquals("video/x-matroska", load.contentType)
+        assertTrue(load.contentId.startsWith("$PUBLIC/"))
+        assertTrue(server.called("GET /health").isEmpty())
+        // Restarting on the same file asks for nothing again.
+        server.on("POST /playback/sessions", 201, stream(8, kind = "file"))
+        model.moved { output.cast = receiver }
+        assertEquals(2, receiver.loads.size)
+        assertTrue(server.called("GET /health").isEmpty())
+        assertEquals(1, server.called("GET /media-files/1").size)
     }
 
     @Test
@@ -407,6 +449,7 @@ class CastMusicTest {
             },
             preferLocal = { true },
             retryMs = 0,
+            publicUrl = { PUBLIC },
         )
     private val songs = (1..2).map { song("$it") }
 
@@ -431,6 +474,8 @@ class CastMusicTest {
         assertTrue(play)
         assertEquals("Song 1", load.title)
         assertEquals("Radiohead", load.subtitle)
+        assertTrue(load.contentId.startsWith("$PUBLIC/"))
+        assertTrue(server.called("GET /health").isEmpty())
     }
 
     @Test

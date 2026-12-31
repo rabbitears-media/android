@@ -178,30 +178,32 @@ object Cast {
             URLEncoder.encode(streamKey, "UTF-8").replace("+", "%20") +
             "/artwork"
 
-    /** [load], with the server's public address and the file's container asked of [api]. */
+    /**
+     * [load], on [publicUrl] when it is https, else where this device reaches [own]. A file
+     * stream's container comes from its audio details, else from [fileContainer].
+     */
     suspend fun request(
-        api: Api,
+        own: ServerEndpoint,
+        publicUrl: String?,
         stream: PlaybackStream,
         title: String,
         subtitle: String?,
         live: Boolean = false,
         imageUrl: String? = null,
+        fileContainer: suspend () -> String? = { null },
     ): CastLoad {
-        val publicUrl = runCatching {
-            api.call { lenient.readHealth().first }
-        }
-            .getOrNull()
-            ?.publicUrl
-            ?.toString()
         val container =
             if (stream.streamKind != PlaybackStream.StreamKind.file) null
-            else
-                stream.audio?.source?.container
-                    ?: runCatching { api.call { media.getMediaFile(stream.mediaFileId) } }
-                        .getOrNull()
-                        ?.container
-        val own = api.endpoint.resolveStream("/").trimEnd('/')
-        return load(base(publicUrl, own), stream, container, title, subtitle, live, imageUrl)
+            else stream.audio?.source?.container ?: fileContainer()
+        return load(
+            base(publicUrl, own.resolveStream("/").trimEnd('/')),
+            stream,
+            container,
+            title,
+            subtitle,
+            live,
+            imageUrl,
+        )
     }
 }
 

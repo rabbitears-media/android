@@ -298,6 +298,7 @@ private fun PlayerScreen(route: Route.Player) {
             subtitleLanguage = nav.app.activeProfile?.subtitleLanguage,
             index = route.run?.index,
             collectionId = route.run?.collectionId,
+            publicUrl = { nav.app.serverPublicUrl },
         )
     }
     val catalog = nav.catalog.catalog
@@ -1554,6 +1555,7 @@ private fun StationPlayerScreen(station: Station) {
                 capabilities,
                 scope,
                 station = tuner,
+                publicUrl = { nav.app.serverPublicUrl },
             )
             .also { it.title = station.name }
     }

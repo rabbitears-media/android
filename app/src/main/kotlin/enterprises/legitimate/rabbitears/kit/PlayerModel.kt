@@ -177,6 +177,8 @@ class PlayerModel(
     /** How long a load may go without starting before it counts as a stall and a failure. */
     private val startWindowMs: Long = START_WINDOW_MS,
     private val reportMs: Long = REPORT_MS,
+    /** The server's address from outside its network, which a receiver reaches it at. */
+    private val publicUrl: () -> String? = { null },
 ) {
     var stream by mutableStateOf<PlaybackStream?>(null)
         private set
@@ -199,6 +201,9 @@ class PlayerModel(
     /** The tracks and chapters of the file in play, for the menus and the scrub card. */
     var media by mutableStateOf<MediaSummary?>(null)
         private set
+
+    /** What a receiver is told the file in play is, which [media] does not keep. */
+    private var mediaContainer: String? = null
 
     /** What a receiver shows of the title playing. */
     var title = ""
@@ -672,7 +677,18 @@ class PlayerModel(
         this.stream = stream
         rungInUse = null
         output.receiver?.let { receiver ->
-            val request = Cast.request(api, stream, title, subtitle, live = station != null)
+            val request =
+                Cast.request(
+                    api.endpoint,
+                    publicUrl(),
+                    stream,
+                    title,
+                    subtitle,
+                    live = station != null,
+                ) {
+                    loadMedia(stream.mediaFileId)
+                    mediaContainer
+                }
             // An answer that lands after close, or after another start, loads nothing.
             if (stopped || this.stream !== stream) return
             receiver.load(request, play)
@@ -742,8 +758,12 @@ class PlayerModel(
     private suspend fun loadMedia(fileId: String) {
         if (media?.id == fileId) return
         media = null
+        mediaContainer = null
         val file = runCatching { api.call { media.getMediaFile(fileId) } }.getOrNull() ?: return
-        if (stream?.mediaFileId == fileId) media = MediaSummary(file)
+        if (stream?.mediaFileId == fileId) {
+            media = MediaSummary(file)
+            mediaContainer = file.container
+        }
     }
 
     private fun localPick() = stream?.let {

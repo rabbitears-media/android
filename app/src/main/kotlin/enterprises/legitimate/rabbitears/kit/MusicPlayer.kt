@@ -81,6 +81,8 @@ class MusicPlayer(
     /** How long a queued song waits between tries while the server can't be reached. */
     private val retryMs: Long = RETRY_MS,
     private val reportMs: Long = PlayerModel.REPORT_MS,
+    /** The server's address from outside its network, which a receiver reaches it at. */
+    private val publicUrl: () -> String? = { null },
 ) {
     var queue by mutableStateOf(AudioQueue())
         private set
@@ -467,7 +469,19 @@ class MusicPlayer(
             reporter.cancel()
             val art = song.posterUrl?.let(api.endpoint::resolve)
             val request =
-                Cast.request(api, started, song.title, song.artistName, station != null, art)
+                Cast.request(
+                    api.endpoint,
+                    publicUrl(),
+                    started,
+                    song.title,
+                    song.artistName,
+                    station != null,
+                    art,
+                ) {
+                    runCatching { api.call { media.getMediaFile(started.mediaFileId) } }
+                        .getOrNull()
+                        ?.container
+                }
             // Another start overtook this one while the request was built.
             if (stream === started) receiver.load(request, play = true)
             return
