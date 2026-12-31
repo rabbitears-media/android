@@ -530,10 +530,13 @@ class AppModel(
     }
 
     /** What this device heard from the server and cached for it, none of which carries over. */
-    private fun forgetServer() {
+    private suspend fun forgetServer() {
         serverVersion = null
         features = emptySet()
-        http.cache?.let { runCatching { it.evictAll() } }
+        // Off the main thread, and never a point where a cancelled sign-out stops halfway.
+        withContext(NonCancellable) {
+            withContext(Dispatchers.IO) { http.cache?.let { runCatching { it.evictAll() } } }
+        }
     }
 
     /**
