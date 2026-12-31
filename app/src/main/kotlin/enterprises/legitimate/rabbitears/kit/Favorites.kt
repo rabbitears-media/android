@@ -34,13 +34,7 @@ class FavoritesModel(val replica: Replica, val queue: ActionQueue, val profileId
             runCatching {
                 replica.read { db ->
                     val items =
-                        db.rows(
-                            "SELECT f.item_id, i.kind, f.created_at FROM favorite f " +
-                                "JOIN item i ON i.id = f.item_id " +
-                                "WHERE f.account_id = ?1 AND f.item_id IN " +
-                                "(SELECT item_id FROM profile_item_open WHERE account_id = ?1)",
-                            me,
-                        ) {
+                        db.rows(STARS, me) {
                             val kind = it.getText(1)
                             FavoriteKind.entries
                                 .firstOrNull { k -> k.value == kind }
@@ -78,6 +72,14 @@ class FavoritesModel(val replica: Replica, val queue: ActionQueue, val profileId
                 .getOrNull()
                 .orEmpty()
                 .associate { it.id to it.kind }
+    }
+
+    internal companion object {
+        /** The item stars of the profile bound at ?1 that it may open, each looked up alone. */
+        val STARS =
+            "SELECT f.item_id, i.kind, f.created_at FROM favorite f " +
+                "JOIN item i ON i.id = f.item_id WHERE f.account_id = ?1 AND EXISTS " +
+                "(SELECT 1 FROM profile_item_open p WHERE p.account_id = ?1 AND p.item_id = f.item_id)"
     }
 
     private class Star(val id: String, val kind: FavoriteKind, val at: Long)

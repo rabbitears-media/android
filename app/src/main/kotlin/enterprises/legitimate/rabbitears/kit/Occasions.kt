@@ -145,6 +145,16 @@ class OccasionsModel(
                 "OR om.id IN (SELECT ik.item_id FROM shown_keyword ik JOIN occasion_keyword ok " +
                 "ON ok.keyword_id = ik.keyword_id WHERE ok.occasion_id = $occasion))"
 
+        /** [members]' condition, binding ?3 the occasion, ?4 the profile, then limit and offset. */
+        internal val MEMBERS =
+            "i.id IN (${memberIds("?3")}) AND ${browsedBy("i.id")} " +
+                "ORDER BY ${ReplicaSearch.TITLE_ORDER} LIMIT ? OFFSET ?"
+
+        /** Whether ?1's titles hold a title ?2, or any if null, that the profile at ?3 browses. */
+        internal val HELD =
+            "SELECT 1 FROM (${memberIds("?1")}) m WHERE (?2 IS NULL OR m.id = ?2) " +
+                "AND ${browsedBy("m.id")} LIMIT 1"
+
         /**
          * A row of each occasion's first titles the profile browses but [excluding], by title, in
          * the order given; one left with no title is left out.
@@ -177,8 +187,7 @@ class OccasionsModel(
             ReplicaRows.items(
                 db,
                 // ITEM_SQL binds the first two.
-                "i.id IN (${memberIds("?3")}) AND i.id $BROWSED_BY " +
-                    "ORDER BY ${ReplicaSearch.TITLE_ORDER} LIMIT ? OFFSET ?",
+                MEMBERS,
                 listOf(ReplicaRows.id(occasion), ReplicaRows.id(profile), limit, offset),
                 profile,
             )
@@ -218,8 +227,7 @@ class OccasionsModel(
                     } ?: continue
                 val held =
                     db.rows(
-                        "SELECT 1 FROM (${memberIds("?1")}) m WHERE (?2 IS NULL OR m.id = ?2) " +
-                            "AND m.id $BROWSED_BY LIMIT 1",
+                        HELD,
                         ReplicaRows.id(id),
                         holding?.let(ReplicaRows::id),
                         ReplicaRows.id(profile),

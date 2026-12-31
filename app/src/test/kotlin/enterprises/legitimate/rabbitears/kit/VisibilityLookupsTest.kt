@@ -1,6 +1,7 @@
 package enterprises.legitimate.rabbitears.kit
 
 import androidx.sqlite.SQLiteConnection
+import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,6 +24,8 @@ class VisibilityLookupsTest {
 
     private val items = listOf(1, 2, 10, 11, 12, 20, 30, 31, 32)
 
+    private val PICNIC = idBytes(40)
+
     private suspend fun household(): Replica = fixture.v1 { db ->
         db.account(1, "Avery")
         db.account(2, "Robin", hidingKids = true)
@@ -40,6 +43,23 @@ class VisibilityLookupsTest {
         db.item(31, "season", "Season 1", parent = 30, season = 1)
         db.item(32, "episode", "Hotel", parent = 31, season = 1, episode = 1)
         for (profile in profiles) for (item in items) db.watch(item, profile, position = 1_000)
+        for (profile in profiles) for (item in items) {
+            db.execute(
+                "INSERT INTO favorite(account_id, item_id, created_at) VALUES (?, ?, ?)",
+                idBytes(profile),
+                idBytes(item),
+                item,
+            )
+        }
+        db.occasion(
+            PICNIC,
+            "Picnic",
+            month = 6,
+            day = 1,
+            before = 1,
+            after = 1,
+            members = listOf(20, 1, 2, 10, 30).map(::idBytes),
+        )
     }
 
     private suspend fun Replica.each(check: (SQLiteConnection, Int) -> Unit) {
@@ -128,6 +148,78 @@ class VisibilityLookupsTest {
         assertTrue(read > 0)
     }
 
+    @Test
+    fun aProfilesStarsAreThoseItMayOpen() = runBlocking {
+        val replica = household()
+        var read = 0
+        replica.each { db, profile ->
+            val me = idBytes(profile)
+            val old =
+                db.ids(
+                    "SELECT f.item_id FROM favorite f JOIN item i ON i.id = f.item_id " +
+                        "WHERE f.account_id = ?1 AND f.item_id $SEEN_BY",
+                    me,
+                    me,
+                )
+            val now = db.ids(FavoritesModel.STARS, me)
+            assertEquals("profile $profile", old, now)
+            read += now.size
+        }
+        assertTrue(read > 0)
+    }
+
+    @Test
+    fun anOccasionsMembersAreThoseTheProfileBrowses() = runBlocking {
+        val replica = household()
+        var read = 0
+        replica.each { db, profile ->
+            val me = idBytes(profile)
+            val old =
+                db.ids(
+                    "SELECT id FROM item WHERE id IN (${OccasionsModel.memberIds("?1")}) " +
+                        "AND id $BROWSED_BY",
+                    PICNIC,
+                    me,
+                )
+            val now =
+                OccasionsModel.members(Uid.text(PICNIC), uid(profile), db, limit = 50, offset = 0)
+                    .map { it.id }
+                    .sorted()
+            assertEquals("profile $profile", old, now)
+            read += now.size
+        }
+        assertTrue(read > 0)
+    }
+
+    @Test
+    fun anOccasionIsActiveWhereTheProfileBrowsesAMember() = runBlocking {
+        val replica = household()
+        var held = 0
+        replica.each { db, profile ->
+            val me = idBytes(profile)
+            for (holding in items + null) {
+                val old =
+                    db.rows(
+                        "SELECT 1 FROM (${OccasionsModel.memberIds("?1")}) m " +
+                            "WHERE (?2 IS NULL OR m.id = ?2) AND m.id $BROWSED_BY LIMIT 1",
+                        PICNIC,
+                        holding?.let(::idBytes),
+                        me,
+                    ) {}
+                val now =
+                    OccasionsModel.active(
+                        LocalDate.of(2026, 6, 1),
+                        uid(profile),
+                        db,
+                        holding?.let(::uid),
+                    )
+                assertEquals("profile $profile, item $holding", old.size, now.size)
+                held += now.size
+            }
+        }
+        assertTrue(held > 0)
+    }
+
     private fun SQLiteConnection.plan(sql: String, vararg args: Any?): List<String> =
         rows("EXPLAIN QUERY PLAN $sql", *args) { it.getText(3) }
 
@@ -150,6 +242,35 @@ class VisibilityLookupsTest {
             for (plan in plans) {
                 val shown = plan.joinToString("\n")
                 assertFalse(shown, plan.any { it.startsWith("SCAN item") })
+                assertTrue(shown, "SEARCH item USING INDEX sqlite_autoindex_item_1 (id=?)" in plan)
+            }
+        }
+    }
+
+    @Test
+    fun starsAndOccasionsLeaveTheViewsUndecidedWhole() = runBlocking {
+        val replica = household()
+        replica.profile = uid(3)
+        replica.read { db ->
+            val me = idBytes(3)
+            val plans =
+                listOf(
+                    db.plan(FavoritesModel.STARS, me),
+                    db.plan(OccasionsModel.HELD, PICNIC, idBytes(20), me),
+                    db.plan(OccasionsModel.HELD, PICNIC, null, me),
+                    db.plan(
+                        "${ReplicaRows.ITEM_SQL} AND ${OccasionsModel.MEMBERS}",
+                        me,
+                        me,
+                        PICNIC,
+                        me,
+                        50,
+                        0,
+                    ),
+                )
+            for (plan in plans) {
+                val shown = plan.joinToString("\n")
+                assertFalse(shown, "SCAN item" in plan)
                 assertTrue(shown, "SEARCH item USING INDEX sqlite_autoindex_item_1 (id=?)" in plan)
             }
         }
