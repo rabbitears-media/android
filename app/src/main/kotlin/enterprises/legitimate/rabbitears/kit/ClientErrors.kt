@@ -9,6 +9,7 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +36,16 @@ class ClientErrors(
 ) {
     @Serializable private data class Queue(val entries: List<ClientError> = emptyList())
 
-    @Volatile private var queue = read()
+    /** Read on a thread of its own, as launch constructs this on the main thread. */
+    private val loading = CompletableFuture.supplyAsync(::read)
+
+    @Volatile private var loaded: Queue? = null
+
+    private var queue: Queue
+        get() = loaded ?: synchronized(this) { loaded ?: loading.join().also { loaded = it } }
+        set(value) {
+            loaded = value
+        }
 
     private var sending = false
 

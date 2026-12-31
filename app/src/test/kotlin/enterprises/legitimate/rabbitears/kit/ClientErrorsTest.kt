@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -188,6 +189,24 @@ class ClientErrorsTest {
         assertEquals("a refused one is not remembered", 51, errors.entries.size)
         assertEquals("error 50", errors.entries.last().message)
         assertEquals(1, errors.entries.count { it.message == "error 0" })
+    }
+
+    @Test
+    fun theQueueIsReadOffTheCallersThread() = runBlocking {
+        errors.report("home", "Something broke")
+        withTimeout(5_000) { while (!file.exists()) delay(5) }
+        val readers = ConcurrentLinkedQueue<Thread>()
+        val spy =
+            object : File(file.path) {
+                override fun getPath(): String {
+                    readers += Thread.currentThread()
+                    return super.getPath()
+                }
+            }
+        val reopened = errors(spy)
+        assertEquals(1, reopened.entries.size)
+        assertTrue(readers.isNotEmpty())
+        assertTrue("read on ${readers.first()}", Thread.currentThread() !in readers)
     }
 
     @Test
