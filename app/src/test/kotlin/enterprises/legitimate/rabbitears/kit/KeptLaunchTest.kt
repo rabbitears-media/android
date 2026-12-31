@@ -10,6 +10,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -293,5 +294,33 @@ class KeptLaunchTest {
         } finally {
             slow.countDown()
         }
+    }
+
+    @Test
+    fun aMeUnchangedSinceItWasKeptIsNotWrittenAgain() = runBlocking {
+        val next = relaunch()
+        next.restore()
+        next.reload()
+        withContext(AppModel.keeping) {}
+        val replica = next.sync!!.replica
+        val key = AppModel.keptMe(base)
+        // A write would replace this: it stands for the Me the queue holds.
+        replica.keep("held".toByteArray(), key)
+        next.reload()
+        withContext(AppModel.keeping) {}
+        assertEquals("held", replica.kept(key)?.decodeToString())
+    }
+
+    @Test
+    fun aMeThatChangedIsWritten() = runBlocking {
+        val next = relaunch(remembering = false)
+        next.restore()
+        withContext(AppModel.keeping) {}
+        val replica = next.sync!!.replica
+        val key = AppModel.keptMe(base)
+        replica.keep("held".toByteArray(), key)
+        next.lock()
+        withContext(AppModel.keeping) {}
+        assertTrue(replica.kept(key)!!.decodeToString().contains("\"locked\":true"))
     }
 }

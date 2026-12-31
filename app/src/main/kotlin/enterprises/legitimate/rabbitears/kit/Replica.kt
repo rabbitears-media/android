@@ -358,19 +358,18 @@ class Replica(val directory: File) {
     }
         .getOrNull()
 
-    /** Best effort, once opened. */
-    fun keep(value: ByteArray, key: String) {
-        runCatching {
-            driver.open(queueFile.path).use { db ->
-                db.execute("PRAGMA busy_timeout = $BUSY_MS")
-                db.execute(
-                    "INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-                    key,
-                    value,
-                )
-            }
+    /** Best effort, once opened; whether it was written. */
+    fun keep(value: ByteArray, key: String): Boolean = runCatching {
+        driver.open(queueFile.path).use { db ->
+            db.execute("PRAGMA busy_timeout = $BUSY_MS")
+            db.execute(
+                "INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                key,
+                value,
+            )
         }
     }
+        .isSuccess
 
     /**
      * What the replica holds: its sync schema and version, none while empty, and the directory's

@@ -1208,11 +1208,21 @@ class AppModel(
      */
     private fun keep(me: Me) {
         val json = DownloadStore.json.encodeToString(Me.serializer(), me)
-        downloads?.setMe(json)
+        downloads?.let { if (it.state.me != json) it.setMe(json) }
         val replica = sync?.replica ?: return
         val key = keptMe(store.server ?: return)
-        keeping.executor.execute { replica.keep(json.toByteArray(), key) }
+        keeping.executor.execute {
+            val written = Written(replica, key, json)
+            if (lastWritten != written && replica.keep(json.toByteArray(), key))
+                lastWritten = written
+        }
     }
+
+    /** What [keep] last wrote to a replica's queue, which an unchanged Me is not written over. */
+    private data class Written(val replica: Replica, val key: String, val json: String)
+
+    /** Read and written only on [keeping]. */
+    private var lastWritten: Written? = null
 
     /** Keeps the server's answer [me], whose household drops the downloads of profiles it lost. */
     private fun heard(me: Me) {
