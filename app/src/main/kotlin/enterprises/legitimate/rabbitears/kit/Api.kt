@@ -327,24 +327,33 @@ data class ApiError(
                 }
                     .getOrNull()
             }
+            val code = body?.let { text(it, "code") }
             return decoded?.let {
                 ApiError(
                     status,
-                    code(body) ?: it.code.value,
+                    code ?: it.code.value,
                     it.message,
                     retryAfter,
                     it.fields.orEmpty().associate { f -> f.field to f.message },
                     it.resumesAt,
                 )
-            } ?: ApiError(status, "internal", "The server answered $status.", retryAfter)
+            }
+                // An optional field that does not read costs the code and words nothing.
+                ?: ApiError(
+                    status,
+                    code ?: "internal",
+                    body?.let { text(it, "message") } ?: "The server answered $status.",
+                    retryAfter,
+                )
         }
 
-        /** The code as the server sent it, one this build's spec lacks included. */
-        private fun code(body: String): String? = runCatching {
+        /** A string field of [body] as the server sent it, one this build's spec lacks included. */
+        private fun text(body: String, name: String): String? = runCatching {
             Serializer.kotlinxSerializationJson
                 .parseToJsonElement(body)
-                .jsonObject["code"]
+                .jsonObject[name]
                 ?.jsonPrimitive
+                ?.takeIf { it.isString }
                 ?.content
         }
             .getOrNull()

@@ -242,6 +242,28 @@ class ApiTest {
         }
     }
 
+    @Test
+    fun anErrorWhoseOptionalFieldDoesNotReadKeepsItsCodeAndWords() {
+        val server = FakeServer()
+        server.on(
+            "GET /items",
+            409,
+            """{"code":"conflict","message":"Taken.","fields":"not a list"}""",
+        )
+        val error =
+            ApiError.from(runCatching { server.api().items.listItems() }.exceptionOrNull()!!)
+        assertEquals(409, error?.status)
+        assertEquals("conflict", error?.code)
+        assertEquals("Taken.", error?.message)
+        server.on("GET /items", 500, """{"code":"unheard_of","message":"Odd."}""")
+        val odd = ApiError.from(runCatching { server.api().items.listItems() }.exceptionOrNull()!!)
+        assertEquals("unheard_of", odd?.code)
+        server.on("GET /items", 502, """{"fields":[]}""")
+        val bare = ApiError.from(runCatching { server.api().items.listItems() }.exceptionOrNull()!!)
+        assertEquals("internal", bare?.code)
+        assertEquals("The server answered 502.", bare?.message)
+    }
+
     /** A request the server never answers, held open until [release]. */
     private fun silentServer(arrived: CountDownLatch, release: CountDownLatch): HttpServer =
         HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
