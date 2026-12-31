@@ -37,7 +37,6 @@ class ExoAudioOutput(context: Context, private val onPlay: () -> Unit) : AudioOu
                 true,
             )
             .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
     override var onFailure: ((String) -> Unit)? = null
@@ -96,6 +95,7 @@ class ExoAudioOutput(context: Context, private val onPlay: () -> Unit) : AudioOu
                 .setMediaMetadata(metadata)
                 .apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) }
                 .build()
+        player.setWakeMode(wakeMode(url))
         player.setMediaItem(item)
         player.prepare()
     }
@@ -122,4 +122,10 @@ class ExoAudioOutput(context: Context, private val onPlay: () -> Unit) : AudioOu
 
     val durationMs: Long
         get() = player.duration.takeIf { it != C.TIME_UNSET } ?: 0
+
+    companion object {
+        /** A song on the device's own files needs no Wi-Fi lock to play through. */
+        fun wakeMode(url: String): Int =
+            if (url.startsWith("file:")) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NETWORK
+    }
 }
