@@ -366,7 +366,7 @@ private fun Browse(app: AppModel) {
     // The first start is the one Browse shows on, which the effects below already cover; asking
     // again on it would fetch everything twice. The libraries are asked on each return, as the
     // server tells of a library's scan, not of its making or removal.
-    var started by remember(nav) { mutableStateOf(false) }
+    var started by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         if (!started) started = true
         else {
