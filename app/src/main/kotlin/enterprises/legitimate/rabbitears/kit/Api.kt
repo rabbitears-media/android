@@ -179,6 +179,7 @@ class Api(
         val request =
             Request.Builder()
                 .url(url)
+                .cacheControl(CacheControl.Builder().noStore().build())
                 .apply { config.headers.forEach { (name, value) -> header(name, value) } }
                 .build()
         try {

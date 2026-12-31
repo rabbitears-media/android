@@ -50,6 +50,17 @@ class ApiCacheTest {
     }
 
     @Test
+    fun aSnapshotIsNotWrittenToIt() {
+        serve("application/octet-stream", "a database")
+        val api =
+            Api(ServerEndpoint("http://127.0.0.1:${server.address.port}"), "tok", Api.cached(dir))
+        val file = dir.resolve("snapshot.part")
+        api.download(api.sync.getSyncSnapshotRequestConfig(1), file)
+        assertEquals("a database", file.readText())
+        assertEquals(0, api.http.cache!!.writeSuccessCount())
+    }
+
+    @Test
     fun anImageIsWrittenToIt() {
         serve("image/jpeg", "jpg")
         assertEquals(1, stored("/api/v2/artwork/w500/a.jpg"))
