@@ -707,7 +707,11 @@ class SyncEndToEndTest {
                         }
                         .let { it.items to it.nextOffset }
                 }
-                assertEquals("$sort", videos, model.videos(sort))
+                assertEquals(
+                    "$sort",
+                    VideoPage(videos, false, videos.size),
+                    model.videos(sort, limit = videos.size + 1),
+                )
             }
             app.signOut()
         } finally {
