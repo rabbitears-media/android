@@ -3,6 +3,7 @@ package enterprises.legitimate.rabbitears.kit
 import enterprises.legitimate.rabbitears.api.infrastructure.Serializer
 import enterprises.legitimate.rabbitears.api.models.CapabilitySnapshot
 import enterprises.legitimate.rabbitears.api.models.PlaybackStream
+import enterprises.legitimate.rabbitears.api.models.Sidecar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -121,8 +122,51 @@ class CastTest {
         val own = ServerEndpoint("http://192.168.1.20:8477")
         val load =
             Cast.request(own, "https://media.example.com", stream(kind = "hls"), "Heat", null)
-        val custom = json.parseToJsonElement(load.customData).jsonObject
+        val custom = json.parseToJsonElement(load!!.customData).jsonObject
         assertEquals("https://media.example.com", custom["server"]?.jsonPrimitive?.content)
+    }
+
+    private fun request(stream: PlaybackStream) = runBlocking {
+        Cast.request(ServerEndpoint("http://h:1"), "https://media.example.com", stream, "", null)
+    }
+
+    private fun sidecar(url: String) = Sidecar("20", Sidecar.Format.webvtt, false, url)
+
+    @Test
+    fun aStreamNamingAnAddressOffTheServerIsRefused() {
+        assertTrue(request(stream()) != null)
+        for (url in
+            listOf(
+                "https://evil.example/x",
+                "//evil.example/x",
+                "/\\evil.example/x",
+                "api/v2/streams/k7/index",
+                "",
+                "/a b",
+                "http://u@h/x",
+            )) {
+            assertNull(url, request(stream().copy(streamUrl = url)))
+        }
+    }
+
+    @Test
+    fun aSidecarOffTheServerRefusesTheStream() {
+        val ok = stream().copy(sidecars = listOf(sidecar("/api/v2/streams/k7/subtitles/20.vtt")))
+        assertTrue(request(ok) != null)
+        assertNull(request(ok.copy(sidecars = ok.sidecars + sidecar("https://evil.example/s.vtt"))))
+        assertNull(request(ok.copy(sidecars = ok.sidecars + sidecar("//evil.example/s.vtt"))))
+    }
+
+    @Test
+    fun aStreamKeyOfAnythingButAsciiLettersAndDigitsRefusesTheStream() {
+        for (key in listOf("", "k/7", "k 7", "k?7", "k\u00e97", "k..")) {
+            assertNull(key, request(stream().copy(streamKey = key)))
+        }
+        assertTrue(request(stream().copy(streamKey = "0aF9z")) != null)
+        assertTrue(
+            "a stream with no key is read as the server sent it",
+            request(stream().copy(streamKey = null)) != null,
+        )
     }
 
     @Test
@@ -134,11 +178,11 @@ class CastTest {
             "mkv"
         }
         val video = Cast.request(own, null, stream(), "", null, fileContainer = file)
-        assertEquals("video/x-matroska", video.contentType)
+        assertEquals("video/x-matroska", video!!.contentType)
         val song =
             """{"source":{"codec":"aac","container":"mp4","lossless":false},"delivered":{"verdict":"direct_play","codec":"aac","lossless":false}}"""
         val audio = Cast.request(own, null, stream(audio = song), "", null, fileContainer = file)
-        assertEquals("audio/mp4", audio.contentType)
+        assertEquals("audio/mp4", audio!!.contentType)
         assertEquals(1, asked)
         Cast.request(own, null, stream(kind = "hls"), "", null, fileContainer = file)
         assertEquals("a playlist has no file container", 1, asked)
@@ -300,6 +344,20 @@ class CastPlayerModelTest {
         assertEquals(2, receiver.loads.size)
         assertTrue(server.called("GET /health").isEmpty())
         assertEquals(1, server.called("GET /media-files/1").size)
+    }
+
+    @Test
+    fun aStreamOffTheServerLoadsNothingOnAReceiverAndFailsLikeAReceiverFailure() = runBlocking {
+        output.cast = receiver
+        server.on(
+            "POST /playback/sessions",
+            201,
+            stream(7).replace("/api/v2/streams/k7/index", "https://evil.example/x"),
+        )
+        val model = model()
+        model.start(0)
+        assertTrue(receiver.loads.isEmpty())
+        assertEquals("This title can’t play on the Cast device.", model.error)
     }
 
     @Test
@@ -476,6 +534,27 @@ class CastMusicTest {
         assertEquals("Radiohead", load.subtitle)
         assertTrue(load.contentId.startsWith("$PUBLIC/"))
         assertTrue(server.called("GET /health").isEmpty())
+    }
+
+    @Test
+    fun aSongOffTheServerLoadsNothingOnAReceiver() = runBlocking {
+        output.cast = receiver
+        server.on(
+            "POST /playback/sessions",
+            201,
+            MusicJson.stream(7).replace("/api/v2/streams/a7/file", "//evil.example/x"),
+        )
+        server.on("DELETE /playback/sessions/7", 204)
+        server.on("POST /playback/sessions/7/events", 200, "")
+        player.play(songs, source = "In Rainbows")
+        assertTrue(receiver.loads.isEmpty())
+        assertTrue(
+            server
+                .called("POST /playback/sessions/7/events")
+                .single()
+                .body
+                .contains(Cast.OFF_SERVER),
+        )
     }
 
     @Test

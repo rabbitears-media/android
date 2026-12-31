@@ -486,7 +486,9 @@ class MusicPlayer(
                         ?.container
                 }
             // Another start overtook this one while the request was built.
-            if (stream === started) receiver.load(request, play = true)
+            if (stream !== started) return
+            if (request == null) outputFailed(Cast.OFF_SERVER)
+            else receiver.load(request, play = true)
             return
         }
         output.load(

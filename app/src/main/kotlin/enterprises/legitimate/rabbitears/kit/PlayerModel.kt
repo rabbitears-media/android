@@ -691,6 +691,7 @@ class PlayerModel(
                 }
             // An answer that lands after close, or after another start, loads nothing.
             if (stopped || this.stream !== stream) return
+            if (request == null) return playerFailed(Cast.OFF_SERVER)
             receiver.load(request, play)
             loadCues()
             loadMedia(stream.mediaFileId)

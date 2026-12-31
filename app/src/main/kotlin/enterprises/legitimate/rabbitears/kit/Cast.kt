@@ -178,9 +178,31 @@ object Cast {
             URLEncoder.encode(streamKey, "UTF-8").replace("+", "%20") +
             "/artwork"
 
+    const val OFF_SERVER = "The stream names an address off the server"
+
+    /** A path beneath the server, naming no scheme, host or user of its own. */
+    private fun onServer(path: String): Boolean {
+        if (!path.startsWith("/") || path.startsWith("//")) return false
+        val uri = runCatching { URI(path) }.getOrNull() ?: return false
+        return uri.scheme == null && uri.host == null && uri.userInfo == null
+    }
+
     /**
-     * [load], on [publicUrl] when it is https, else where this device reaches [own]. A file
-     * stream's container comes from its audio details, else from [fileContainer].
+     * Whether [stream] names only paths beneath the server and a key the receiver can put in a
+     * path, which a receiver must otherwise not fetch.
+     */
+    private fun onServer(stream: PlaybackStream) =
+        onServer(stream.streamUrl) &&
+            stream.sidecars.all { onServer(it.url) } &&
+            stream.streamKey?.let { key -> key.isNotEmpty() && key.all { it in KEY_CHARS } } !=
+                false
+
+    private val KEY_CHARS = ('a'..'z') + ('A'..'Z') + ('0'..'9')
+
+    /**
+     * [load], on [publicUrl] when it is https, else where this device reaches [own]; null for a
+     * [stream] that names anything off the server ([OFF_SERVER]). A file stream's container comes
+     * from its audio details, else from [fileContainer].
      */
     suspend fun request(
         own: ServerEndpoint,
@@ -191,7 +213,8 @@ object Cast {
         live: Boolean = false,
         imageUrl: String? = null,
         fileContainer: suspend () -> String? = { null },
-    ): CastLoad {
+    ): CastLoad? {
+        if (!onServer(stream)) return null
         val container =
             if (stream.streamKind != PlaybackStream.StreamKind.file) null
             else stream.audio?.source?.container ?: fileContainer()
