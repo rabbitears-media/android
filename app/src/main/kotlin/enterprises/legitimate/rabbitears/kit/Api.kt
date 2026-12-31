@@ -19,6 +19,7 @@ import enterprises.legitimate.rabbitears.api.apis.TogetherApi
 import enterprises.legitimate.rabbitears.api.apis.YoutubeApi
 import enterprises.legitimate.rabbitears.api.infrastructure.ClientError
 import enterprises.legitimate.rabbitears.api.infrastructure.ClientException
+import enterprises.legitimate.rabbitears.api.infrastructure.RequestConfig
 import enterprises.legitimate.rabbitears.api.infrastructure.Serializer
 import enterprises.legitimate.rabbitears.api.infrastructure.ServerError
 import enterprises.legitimate.rabbitears.api.infrastructure.ServerException
@@ -36,9 +37,13 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Cache
 import okhttp3.CacheControl
 import okhttp3.Call
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
+import okio.buffer
+import okio.sink
 
 /**
  * The generated client for one server, signed in as the device when [token] is given. Calls block,
@@ -154,6 +159,56 @@ class Api(
             if (token != null && ClientErrors.undecoded(e)) ClientErrors.shared?.unread(e)
             throw e
         }
+
+    /**
+     * Writes the answer to a generated operation's request [config] into [file], deleting it on any
+     * failure; a refusal throws what the operation would. A body this large would be copied whole
+     * to a temp file by the generated client, left behind when the copy fails.
+     */
+    fun download(config: RequestConfig<*>, file: File) {
+        val url =
+            (endpoint.api + config.path)
+                .toHttpUrl()
+                .newBuilder()
+                .apply {
+                    config.query.forEach { (name, values) ->
+                        values.forEach { addQueryParameter(name, it) }
+                    }
+                }
+                .build()
+        val request =
+            Request.Builder()
+                .url(url)
+                .apply { config.headers.forEach { (name, value) -> header(name, value) } }
+                .build()
+        try {
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw refusal(response)
+                file.sink().buffer().use { it.writeAll(response.body.source()) }
+            }
+        } catch (e: Throwable) {
+            file.delete()
+            throw e
+        }
+    }
+
+    private fun refusal(response: Response): Exception {
+        val body = response.body.string()
+        val code = response.code
+        val headers = response.headers.toMultimap()
+        return if (code in 400..499)
+            ClientException(
+                "Client error : $code ${response.message}",
+                code,
+                ClientError<Any?>(response.message, body, code, headers),
+            )
+        else
+            ServerException(
+                "Server error : $code ${response.message} $body",
+                code,
+                ServerError<Any?>(response.message, body, code, headers),
+            )
+    }
 
     /**
      * The bytes at a server path, such as `/api/v2/artwork/w500/abc.jpg`, with the status; when

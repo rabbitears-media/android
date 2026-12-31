@@ -1,5 +1,7 @@
 package enterprises.legitimate.rabbitears.kit
 
+import java.io.File
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -14,6 +16,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.Buffer
+import okio.ForwardingSource
+import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -439,6 +447,51 @@ class SyncEngineTest {
 
         assertTrue(replica.isEmpty)
         assertEquals(emptyList<String>(), fixture.strays())
+    }
+
+    /** Passes a snapshot's body through for its first 100 bytes, then resets the connection. */
+    private val cutOff = Interceptor { chain ->
+        val response = chain.proceed(chain.request())
+        if (!chain.request().url.encodedPath.endsWith("/sync/snapshot")) return@Interceptor response
+        val cut =
+            object : ForwardingSource(response.body.source()) {
+                var read = false
+
+                override fun read(sink: Buffer, byteCount: Long): Long {
+                    if (read) throw IOException("connection reset")
+                    read = true
+                    return super.read(sink, minOf(byteCount, 100))
+                }
+            }
+        response
+            .newBuilder()
+            .body(cut.buffer().asResponseBody(response.body.contentType(), -1))
+            .build()
+    }
+
+    private fun downloads(): Set<String> =
+        File(System.getProperty("java.io.tmpdir"))
+            .list { _, name -> name.startsWith("download") && name.endsWith(".tmp") }
+            .orEmpty()
+            .toSet()
+
+    @Test
+    fun aSnapshotCutOffMidBodyLeavesNoFileBehind() = runBlocking {
+        val cutting = FakeServer(OkHttpClient.Builder().addInterceptor(cutOff).build())
+        val file = SyncFixture.snapshot(fixture.downloads, 9, List(50) { "Title $it" })
+        cutting.file = { if (it.url.encodedPath.endsWith("/sync/snapshot")) file else null }
+        cutting.respond = {
+            if (it.url.encodedPath.endsWith("/sync/changes")) 200 to SyncFixture.mode("snapshot")
+            else null
+        }
+        val before = downloads()
+
+        val failed = runCatching { SyncEngine(replica, cutting.api("tok"), {}, {}).catchUp() }
+
+        assertTrue("the body was cut", failed.exceptionOrNull() is IOException)
+        assertTrue(replica.isEmpty)
+        assertEquals(emptyList<String>(), fixture.strays())
+        assertEquals("a temp file was left", before, downloads())
     }
 
     @Test

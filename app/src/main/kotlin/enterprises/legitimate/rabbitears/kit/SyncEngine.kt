@@ -4,8 +4,6 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteStatement
 import enterprises.legitimate.rabbitears.api.models.SyncChanges
 import enterprises.legitimate.rabbitears.api.models.SyncRanges
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -269,15 +267,14 @@ class SyncEngine(
 
     /** Downloads a snapshot into the replica's directory and adopts it, its search index built. */
     private suspend fun adopt(schema: Long) {
-        val download = api.call { sync.getSyncSnapshot(schema.toInt()) }
+        val file = replica.partFile()
+        replica.directory.mkdirs()
+        api.call { download(sync.getSyncSnapshotRequestConfig(schema.toInt()), file) }
         adopting.withLock {
-            val file = replica.partFile()
             try {
                 currentCoroutineContext().ensureActive()
-                replica.directory.mkdirs()
-                Files.move(download.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
             } catch (e: Exception) {
-                download.delete()
+                file.delete()
                 throw e
             }
             replica.adopt(file, ReplicaSearch::build)
