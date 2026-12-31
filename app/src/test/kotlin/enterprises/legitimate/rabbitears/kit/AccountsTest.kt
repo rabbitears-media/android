@@ -77,6 +77,26 @@ class AccountsTest {
     }
 
     @Test
+    fun aJoinLinkWithATrailingSlashIsReadAsWithout() {
+        for (link in
+            listOf(
+                "https://media.example.com/join/7KQ4-MNP2/",
+                " https://media.example.com/join/7kq4-mnp2/ ",
+            )) {
+            val (server, code) = JoinCode.parseLink(link)!!
+            assertEquals(link, "https://media.example.com", server.base)
+            assertEquals(link, "7KQ4-MNP2", code)
+        }
+        for (link in
+            listOf(
+                "https://media.example.com/join/",
+                "https://media.example.com/join//7KQ4-MNP2",
+                "https://media.example.com/join/7KQ4-MNP2//",
+                "https://media.example.com/join/7KQ4-MNP2/extra",
+            )) assertNull(link, JoinCode.parseLink(link))
+    }
+
+    @Test
     fun aJoinCodeNamesWhoIsInvitedAndByWhom() = runBlocking {
         server.on(
             "GET /join/7KQ4-MNP2",

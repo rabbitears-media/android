@@ -16,7 +16,9 @@ object JoinCode {
     /** The server and code of a join link such as `https://host/join/7KQ4-MNP2`. */
     fun parseLink(text: String): Pair<ServerEndpoint, String>? {
         if ("://" !in text) return null
-        val parts = runCatching { URI(text.trim()).path }.getOrNull()?.split('/') ?: return null
+        val parts =
+            runCatching { URI(text.trim()).path }.getOrNull()?.removeSuffix("/")?.split('/')
+                ?: return null
         if (parts.size != 3 || parts[1] != "join") return null
         val code = normalize(parts[2]) ?: return null
         return (ServerEndpoint.parse(text) ?: return null) to code
