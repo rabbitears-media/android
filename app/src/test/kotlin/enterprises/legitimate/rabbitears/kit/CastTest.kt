@@ -574,6 +574,33 @@ class CastMusicTest {
     }
 
     @Test
+    fun aSongStartingAsTheReceiverGoesPlaysOnThisDevice() = runBlocking {
+        output.cast = receiver
+        answers(7)
+        // The session ends while the home check is still ahead of the start's request.
+        val endsCast =
+            object : CapabilitySource {
+                override fun facts() = facts.also { output.cast = null }
+
+                override val changes = kotlinx.coroutines.flow.emptyFlow<CapabilityGroup>()
+            }
+        val player =
+            MusicPlayer(
+                server.api(),
+                "1",
+                output,
+                endsCast,
+                scope,
+                retryMs = 0,
+                publicUrl = { PUBLIC },
+            )
+        player.play(songs, source = "In Rainbows")
+        assertFalse(server.called("POST /playback/sessions").single().body.contains("chromecast"))
+        assertTrue(receiver.loads.isEmpty())
+        assertEquals(1, output.inner.loads.size)
+    }
+
+    @Test
     fun aPausedSongMovesWithoutPlaying() = runBlocking {
         output.cast = receiver
         answers(7)

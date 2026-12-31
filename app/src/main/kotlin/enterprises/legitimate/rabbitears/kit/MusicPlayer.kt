@@ -389,14 +389,16 @@ class MusicPlayer(
         val song = candidate.current?.song ?: return
         val mine = ++attempt
         if (picked) failures = 0
-        val receiver = output.receiver
+        val copy = local(song.id)
         // A receiver cannot read this device's copy, so it plays the server's.
-        val copy = local(song.id).takeIf { receiver == null }
         val started =
-            if (copy != null && (preferLocal() || unreachable())) LocalPlayback.stream(copy, fromMs)
+            if (copy != null && output.receiver == null && (preferLocal() || unreachable()))
+                LocalPlayback.stream(copy, fromMs)
             else {
                 val facts = capabilities.facts()
                 api.endpoint.confirmHome(api, facts.path)
+                // Read after the check: the Cast session may end while it runs.
+                val receiver = output.receiver
                 val request =
                     PlaybackRequest(
                         profileId,
@@ -406,7 +408,13 @@ class MusicPlayer(
                         playlistId = candidate.playlistId,
                         platform = Cast.platform(receiver),
                     )
-                startSession(request, copy, fromMs, mine, patient = !picked)
+                startSession(
+                    request,
+                    copy.takeIf { receiver == null },
+                    fromMs,
+                    mine,
+                    patient = !picked,
+                )
             }
         if (mine != attempt) {
             started?.let { end(it.sessionId, 0) }
