@@ -87,6 +87,7 @@ import enterprises.legitimate.rabbitears.kit.TitleState
 import enterprises.legitimate.rabbitears.kit.VersionMismatch
 import enterprises.legitimate.rabbitears.kit.downloadExpansion
 import enterprises.legitimate.rabbitears.kit.keepArt
+import enterprises.legitimate.rabbitears.kit.suspendRunCatching
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -139,7 +140,7 @@ fun Root(app: AppModel) {
         val step = link?.step(app.phase, app.profiles, null) { false }
         if (step !is DeepLink.Step.Choose) return@LaunchedEffect
         app.link = link.copy(profileId = null)
-        runCatching { app.choose(step.profile) }
+        suspendRunCatching { app.choose(step.profile) }
     }
     val launching = app.launching
     val covering = launching.covering

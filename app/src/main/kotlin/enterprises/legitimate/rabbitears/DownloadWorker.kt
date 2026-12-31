@@ -26,6 +26,7 @@ import enterprises.legitimate.rabbitears.api.models.AccountKind
 import enterprises.legitimate.rabbitears.kit.DownloadScheduler
 import enterprises.legitimate.rabbitears.kit.DownloadStore
 import enterprises.legitimate.rabbitears.kit.Downloads
+import enterprises.legitimate.rabbitears.kit.suspendRunCatching
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -69,14 +70,14 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                 ) {
                     // The foreground service starts once there is a title to fetch.
                     var shown = store.notice()
-                    runCatching { setForeground(foregroundInfo(shown)) }
+                    suspendRunCatching { setForeground(foregroundInfo(shown)) }
                     notifying = launch {
                         while (isActive) {
                             delay(NOTIFY_MS)
                             val now = store.notice()
                             if (now == shown) continue
                             shown = now
-                            runCatching { setForeground(foregroundInfo(now)) }
+                            suspendRunCatching { setForeground(foregroundInfo(now)) }
                         }
                     }
                 }

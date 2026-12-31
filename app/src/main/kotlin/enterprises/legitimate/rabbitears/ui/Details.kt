@@ -77,6 +77,7 @@ import enterprises.legitimate.rabbitears.kit.mergeCrew
 import enterprises.legitimate.rabbitears.kit.neighborSections
 import enterprises.legitimate.rabbitears.kit.placeholderKind
 import enterprises.legitimate.rabbitears.kit.playable
+import enterprises.legitimate.rabbitears.kit.suspendRunCatching
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -91,7 +92,8 @@ fun Details(id: String) {
     // server. Null until the server answers, then the item or why not.
     val answer by
         produceState<Result<Item>?>(null, id, known == null) {
-            if (known == null) value = runCatching { nav.catalog.api.call { items.getItem(id) } }
+            if (known == null)
+                value = suspendRunCatching { nav.catalog.api.call { items.getItem(id) } }
         }
     val editions by
         produceState(emptyList<Edition>(), id, nav.app.live.library, nav.app.live.files) {

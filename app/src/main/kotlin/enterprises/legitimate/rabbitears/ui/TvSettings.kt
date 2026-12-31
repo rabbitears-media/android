@@ -72,6 +72,7 @@ import enterprises.legitimate.rabbitears.kit.Skips
 import enterprises.legitimate.rabbitears.kit.UP_NEXT_SECONDS
 import enterprises.legitimate.rabbitears.kit.householdMembers
 import enterprises.legitimate.rabbitears.kit.languageChoices
+import enterprises.legitimate.rabbitears.kit.suspendRunCatching
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -172,7 +173,7 @@ internal fun TvSettings() {
     val save: (suspend () -> Unit) -> Unit = { block ->
         scope.launch {
             error.value =
-                runCatching { block() }.exceptionOrNull()?.let { AppError.from(it).message }
+                suspendRunCatching { block() }.exceptionOrNull()?.let { AppError.from(it).message }
         }
     }
     val groups =

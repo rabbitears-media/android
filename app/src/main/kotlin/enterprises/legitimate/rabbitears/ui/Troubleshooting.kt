@@ -35,6 +35,7 @@ import enterprises.legitimate.rabbitears.kit.Sizes
 import enterprises.legitimate.rabbitears.kit.TitleState
 import enterprises.legitimate.rabbitears.kit.Troubleshooting
 import enterprises.legitimate.rabbitears.kit.TroubleshootingFacts
+import enterprises.legitimate.rabbitears.kit.suspendRunCatching
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import java.time.Instant
 import java.time.ZoneId
@@ -106,7 +107,7 @@ fun TroubleshootingPage() {
                             message = null
                             error = null
                             val api = app.api
-                            runCatching {
+                            suspendRunCatching {
                                 if (api == null) throw AppError.SignedOut
                                 ClientErrors.shared?.sendReport(
                                     api,
@@ -151,7 +152,7 @@ fun TroubleshootingPage() {
                                 scope.launch {
                                     nav.home()
                                     artwork?.clear()
-                                    runCatching { app.clear(clearing) }
+                                    suspendRunCatching { app.clear(clearing) }
                                         .onFailure {
                                             error = AppError.from(it, AppError.SignedOut).message
                                             refresh++

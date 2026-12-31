@@ -165,6 +165,7 @@ import enterprises.legitimate.rabbitears.kit.WatchTogetherModel
 import enterprises.legitimate.rabbitears.kit.local
 import enterprises.legitimate.rabbitears.kit.nextEpisode
 import enterprises.legitimate.rabbitears.kit.plays
+import enterprises.legitimate.rabbitears.kit.suspendRunCatching
 import enterprises.legitimate.rabbitears.kit.upNext
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import enterprises.legitimate.rabbitears.ui.theme.PillShape
@@ -438,7 +439,7 @@ private fun PlayerScreen(route: Route.Player) {
     val setAutoplay: (Boolean) -> Unit = { on ->
         autoplay = on
         nav.app.activeProfile?.let { me ->
-            scope.launch { runCatching { nav.app.setPreferences(me, autoplay = on) } }
+            scope.launch { suspendRunCatching { nav.app.setPreferences(me, autoplay = on) } }
         }
     }
     val playUpNext = { next: UpNextPlay ->

@@ -23,6 +23,7 @@ import enterprises.legitimate.rabbitears.kit.accountDeletion
 import enterprises.legitimate.rabbitears.kit.allowed
 import enterprises.legitimate.rabbitears.kit.deleteAccount
 import enterprises.legitimate.rabbitears.kit.summary
+import enterprises.legitimate.rabbitears.kit.suspendRunCatching
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.launch
 
@@ -50,7 +51,7 @@ private fun Confirm(close: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        runCatching { app.accountDeletion() }
+        suspendRunCatching { app.accountDeletion() }
             .onSuccess { deletion = it }
             .onFailure { error = AppError.from(it, AppError.SignedOut).message }
     }
@@ -63,7 +64,7 @@ private fun Confirm(close: () -> Unit) {
                     {
                         busy = true
                         scope.launch {
-                            runCatching { app.deleteAccount(password) }
+                            suspendRunCatching { app.deleteAccount(password) }
                                 .onFailure { error = AppError.from(it, AppError.SignedOut).message }
                             busy = false
                         }

@@ -29,6 +29,7 @@ import enterprises.legitimate.rabbitears.kit.FriendsModel
 import enterprises.legitimate.rabbitears.kit.householdMembers
 import enterprises.legitimate.rabbitears.kit.householdWebUrl
 import enterprises.legitimate.rabbitears.kit.renameHousehold
+import enterprises.legitimate.rabbitears.kit.suspendRunCatching
 import enterprises.legitimate.rabbitears.kit.visiting
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.launch
@@ -64,7 +65,7 @@ internal fun HouseholdPage() {
     Page(PreferenceSection.Household.title, error ?: model.error.takeIf { owns }) {
         if (owns)
             HouseholdName(app.householdName.orEmpty(), !app.offline) { name ->
-                error = runCatching { app.renameHousehold(name) }.exceptionOrNull()?.message
+                error = suspendRunCatching { app.renameHousehold(name) }.exceptionOrNull()?.message
             }
         else Text(app.householdName.orEmpty(), style = MaterialTheme.typography.titleMedium)
         Heading("Adults")

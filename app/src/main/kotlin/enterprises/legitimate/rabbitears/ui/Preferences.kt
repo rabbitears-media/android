@@ -72,6 +72,7 @@ import enterprises.legitimate.rabbitears.kit.adminUrl
 import enterprises.legitimate.rabbitears.kit.downloadExpansion
 import enterprises.legitimate.rabbitears.kit.languageChoices
 import enterprises.legitimate.rabbitears.kit.listLanguages
+import enterprises.legitimate.rabbitears.kit.suspendRunCatching
 import enterprises.legitimate.rabbitears.kit.visiting
 import enterprises.legitimate.rabbitears.ui.theme.Palette
 import kotlinx.coroutines.launch
@@ -153,7 +154,7 @@ fun Preferences(section: PreferenceSection?) {
 }
 
 /** The message of what [block] threw, or null once it succeeds. */
-private suspend fun failure(block: suspend () -> Unit): String? = runCatching {
+private suspend fun failure(block: suspend () -> Unit): String? = suspendRunCatching {
     block()
 }
     .exceptionOrNull()
