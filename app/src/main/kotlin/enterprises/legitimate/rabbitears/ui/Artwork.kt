@@ -260,14 +260,16 @@ fun Art(
         remember(path, store, preview) {
             path?.let { if (preview) store?.peekPreview(it) else store?.peek(it) }
         }
-    val image by
-        produceState(held, path, store, preview, ArtworkSize.bucket(slot)) {
+    // produceState keeps its value across a key change, so each is tagged with its path.
+    val loaded by
+        produceState(path to held, path, store, preview, ArtworkSize.bucket(slot)) {
             val bucket = ArtworkSize.bucket(slot)
             if (path != null && store != null && (preview || bucket > 0))
                 (if (preview) store.loadPreview(path) else store.load(path, bucket))?.let {
-                    value = it
+                    value = path to it
                 }
         }
+    val image = if (loaded.first == path) loaded.second else held
     // The system's animation scale applies, so a phone set to remove animations shows it at once.
     val shown = remember(path, store) { Animatable(if (held != null) 1f else 0f) }
     LaunchedEffect(image) { if (image != null) shown.animateTo(1f, tween(IMAGE_FADE_MS)) }
