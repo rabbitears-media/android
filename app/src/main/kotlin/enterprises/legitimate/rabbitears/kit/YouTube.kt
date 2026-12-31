@@ -13,6 +13,9 @@ import enterprises.legitimate.rabbitears.api.models.YouTubeVideoSort
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
+/** One read of the Videos list: its first rows, whether more match, and how many match in all. */
+data class VideoPage(val videos: List<YouTubeVideo>, val more: Boolean, val total: Int)
+
 /** Channel: the header and every video newest first. */
 data class ChannelDetail(val channel: YouTubeChannel, val videos: List<YouTubeVideo>) {
     val step
@@ -53,48 +56,52 @@ class YouTubeModel(
     var error by mutableStateOf<String?>(null)
         private set
 
+    /** The first [limit] videos of the list in view, as filtered; null after an error. */
     suspend fun videos(
         sort: VideoSort,
         reversed: Boolean = false,
         unwatched: Boolean = false,
         channelId: String? = null,
-        limit: Int = ALL,
-    ): List<YouTubeVideo> = read { db, me ->
-        YouTubeRows.videos(
-                db,
-                me,
-                YouTubeRows.VideoFilter(
-                    channelId = channelId,
-                    unwatched = unwatched,
-                    sort = sort.api,
-                    reversed = reversed,
-                    limit = limit,
-                ),
-            )
-            .first
-    }
-        .orEmpty()
+        favorites: Boolean = false,
+        onDevice: Set<String>? = null,
+        limit: Int = Paging.PAGE,
+    ): VideoPage? =
+        page(
+            YouTubeRows.VideoFilter(
+                channelId = channelId,
+                unwatched = unwatched,
+                favorites = favorites,
+                onDevice = onDevice,
+                sort = sort.api,
+                reversed = reversed,
+                limit = limit,
+            ),
+        )
 
-    /** Videos whose title holds [query], newest first. A blank query asks nothing. */
-    suspend fun search(query: String): List<YouTubeVideo> {
+    /**
+     * The first [limit] videos whose title holds [query], newest first; null after an error. A
+     * blank query asks nothing.
+     */
+    suspend fun search(query: String, limit: Int = Paging.PAGE): VideoPage? {
         val q =
             query.trim().take(QUERY).ifEmpty {
-                return emptyList()
+                return VideoPage(emptyList(), false, 0)
             }
-        return read { db, me ->
-            YouTubeRows.videos(db, me, YouTubeRows.VideoFilter(query = q, limit = ALL)).first
-        }
-            .orEmpty()
+        return page(YouTubeRows.VideoFilter(query = q, limit = limit))
+    }
+
+    private suspend fun page(filter: YouTubeRows.VideoFilter): VideoPage? = read { db, me ->
+        val (rows, next) = YouTubeRows.videos(db, me, filter)
+        VideoPage(rows, next != null, YouTubeRows.countVideos(db, me, filter))
     }
 
     suspend fun loadChannels(sort: ChannelSort = ChannelSort.Title, reversed: Boolean = false) {
         read { db, me ->
-            YouTubeRows.channels(db, me, sort = sort.api, reversed = reversed) to
-                YouTubeRows.steps(db, me)
+            YouTubeRows.channels(db, me, sort = sort.api, reversed = reversed)
         }
-            ?.let { (found, step) ->
+            ?.let { found ->
                 channels = found
-                steps = step
+                steps = found.mapNotNull { c -> c.watchStep?.let { c.id to WatchStep(it) } }.toMap()
             }
     }
 
@@ -110,6 +117,37 @@ class YouTubeModel(
                 .first
         ChannelDetail(channel, videos)
     }
+
+    /** What [channelTarget] picks of the channel's videos, read without the rest; null for none. */
+    suspend fun target(channelId: String): YouTubeVideo? = read { db, me ->
+        fun first(inProgress: Boolean) =
+            YouTubeRows.videos(
+                    db,
+                    me,
+                    YouTubeRows.VideoFilter(
+                        channelId = channelId,
+                        inProgress = inProgress,
+                        limit = 1,
+                    ),
+                )
+                .first
+                .firstOrNull()
+        first(inProgress = true) ?: first(inProgress = false)
+    }
+
+    /** Up to [limit] of the channel's newest videos other than [except]. */
+    suspend fun moreFrom(channelId: String, except: String, limit: Int): List<YouTubeVideo> =
+        read { db, me ->
+            YouTubeRows.videos(
+                    db,
+                    me,
+                    YouTubeRows.VideoFilter(channelId = channelId, limit = limit + 1),
+                )
+                .first
+                .filter { it.id != except }
+                .take(limit)
+        }
+        .orEmpty()
 
     suspend fun video(id: String): YouTubeVideo? = read { db, me ->
         found(

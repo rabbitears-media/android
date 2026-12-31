@@ -58,6 +58,7 @@ import enterprises.legitimate.rabbitears.kit.ChannelSort
 import enterprises.legitimate.rabbitears.kit.Format
 import enterprises.legitimate.rabbitears.kit.ListFilter
 import enterprises.legitimate.rabbitears.kit.MediaSummary
+import enterprises.legitimate.rabbitears.kit.Paging
 import enterprises.legitimate.rabbitears.kit.PlaceholderKind
 import enterprises.legitimate.rabbitears.kit.PlaylistRun
 import enterprises.legitimate.rabbitears.kit.Rereads
@@ -65,6 +66,7 @@ import enterprises.legitimate.rabbitears.kit.SelectKind
 import enterprises.legitimate.rabbitears.kit.Selection
 import enterprises.legitimate.rabbitears.kit.Subject
 import enterprises.legitimate.rabbitears.kit.Subline
+import enterprises.legitimate.rabbitears.kit.VideoPage
 import enterprises.legitimate.rabbitears.kit.VideoSort
 import enterprises.legitimate.rabbitears.kit.caption
 import enterprises.legitimate.rabbitears.kit.channelParts
@@ -133,36 +135,56 @@ fun YouTubeTab() {
     // A list in an order or of a filter of watch state reads again; any other takes the catalog's.
     val derived = view == YouTubeView.Videos && Rereads.watchDerived(sort, filters.on)
     val watched = rememberWatchRevision(aggregate = derived, key = listOf(view, sort, filters.on))
-    // A failed read is null, so the list keeps what it showed.
-    val loaded =
-        rememberLoaded(view, sort, reversed.value, filters, revision, watched) {
-            if (view != YouTubeView.Videos) return@rememberLoaded null
-            model
-                .videos(
-                    sort,
-                    reversed.value,
-                    unwatched = ListFilter.Unwatched in filters.on,
-                    channelId = filters.pick,
-                )
-                .takeIf { model.error == null }
-        }
     val downloadedOnly = nav.downloadedFilter.on
     val playable = rememberPlayable(downloadedOnly)
     // Favorites keeps only the videos starred themselves.
-    val starred = nav.favorites.of(FavoriteKind.video).toSet()
+    val starred =
+        if (ListFilter.Favorites in filters.on) nav.favorites.of(FavoriteKind.video) else null
+    // The rows read grow a page at a time as the grid reaches its end, and start over with the
+    // list.
+    var limit by remember(view, sort, reversed.value, filters) { mutableIntStateOf(Paging.PAGE) }
+    // A failed read is null, so the list keeps what it showed.
+    val loaded =
+        rememberLoaded(
+            view,
+            sort,
+            reversed.value,
+            filters,
+            revision,
+            watched,
+            limit,
+            playable,
+            starred,
+        ) {
+            if (view != YouTubeView.Videos) return@rememberLoaded null
+            model.videos(
+                sort,
+                reversed.value,
+                unwatched = ListFilter.Unwatched in filters.on,
+                channelId = filters.pick,
+                favorites = starred != null,
+                onDevice = playable,
+                limit = limit,
+            )
+        }
+    val page = loaded.value
     val catalog = nav.catalog.catalog.takeIf { nav.catalog.loaded && nav.catalog.error == null }
     val videos =
-        loaded.value
-            ?.filter {
-                (playable == null || it.id in playable) &&
-                    (ListFilter.Favorites !in filters.on || it.id in starred)
+        remember(page, catalog, derived) {
+            page?.videos?.map {
+                if (derived || catalog == null) it else it.watching(catalog.watchState(it.id))
             }
-            ?.map { if (derived || catalog == null) it else it.watching(catalog.watchState(it.id)) }
-    val starredChannels = nav.favorites.of(FavoriteKind.channel).toSet()
+        }
+    val starredChannels =
+        if (ListFilter.Favorites in filters.on) nav.favorites.of(FavoriteKind.channel)
+        else emptyList()
     val channels =
-        model.channels?.filter {
-            (ListFilter.Unwatched !in filters.on || it.unwatchedCount > 0) &&
-                (ListFilter.Favorites !in filters.on || it.id in starredChannels)
+        remember(model.channels, filters.on, starredChannels) {
+            val starredIds = starredChannels.toSet()
+            model.channels?.filter {
+                (ListFilter.Unwatched !in filters.on || it.unwatchedCount > 0) &&
+                    (ListFilter.Favorites !in filters.on || it.id in starredIds)
+            }
         }
     val reload: suspend () -> Unit = {
         coroutineScope {
@@ -189,7 +211,7 @@ fun YouTubeTab() {
                 list,
                 VideoSort.entries.map { Option(it.label, it == sort) { sort = it } },
                 listOf(ListFilter.Unwatched, ListFilter.Favorites),
-                "Show ${Format.plural(videos?.size ?: 0, "video")}",
+                "Show ${Format.plural(page?.total ?: 0, "video")}",
                 pickName = "Channel",
                 options = model.channels.orEmpty().map { it.id to it.title },
                 reverse = reversed,
@@ -233,6 +255,9 @@ fun YouTubeTab() {
                     if (videos?.isEmpty() == true) row { Text(none, color = Palette.dim) }
                     items(videos.orEmpty(), key = { it.id }) {
                         VideoTile(it, channel = true, selection = selection) { revision++ }
+                        // The last tile composing is the grid reaching the end of what is read.
+                        if (page?.more == true && it === videos?.last())
+                            LaunchedEffect(videos.size) { limit += Paging.PAGE }
                     }
                 }
                 YouTubeView.Playlists -> playlistCells(LibraryKind.youtube, nav) { creating = true }
@@ -283,17 +308,19 @@ fun YouTubeTab() {
 fun YouTubeSearch() {
     val nav = LocalNav.current
     var query by rememberSaveable { mutableStateOf("") }
-    var found by remember { mutableStateOf<List<YouTubeVideo>?>(null) }
+    var found by remember { mutableStateOf<VideoPage?>(null) }
+    var limit by remember(query) { mutableIntStateOf(Paging.PAGE) }
     var revision by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
     val tv = LocalTv.current
     // Back from one of its results, a search keeps the keyboard down; a television waits for Down
     // or a click to reach the field, and Back is the remote's.
     LaunchedEffect(Unit) { if (query.isEmpty() && !tv) focus.requestFocus() }
-    LaunchedEffect(query, revision) {
+    LaunchedEffect(query, revision, limit) {
         if (query.isBlank()) return@LaunchedEffect run { found = null }
-        delay(CatalogModel.SEARCH_PAUSE_MS)
-        found = nav.youtube.search(query)
+        // Typing waits for a pause; the page after a page of results does not.
+        if (limit == Paging.PAGE) delay(CatalogModel.SEARCH_PAUSE_MS)
+        found = nav.youtube.search(query, limit)
     }
     TileGrid(TileSizes.videoGrid(Wide), tvColumns = 4) {
         row {
@@ -315,10 +342,13 @@ fun YouTubeSearch() {
             }
         }
         nav.youtube.error?.let { row { Text(it, color = Palette.accent) } }
-        if (found?.isEmpty() == true) row { Text("No videos yet.", color = Palette.dim) }
+        if (found?.videos?.isEmpty() == true) row { Text("No videos yet.", color = Palette.dim) }
         // A result plays alone, never going on to the channel's next video.
-        items(found.orEmpty(), key = { it.id }) {
+        val results = found?.videos.orEmpty()
+        items(results, key = { it.id }) {
             PlaysAlone { VideoTile(it, channel = true) { revision++ } }
+            if (found?.more == true && it === results.last())
+                LaunchedEffect(results.size) { limit += Paging.PAGE }
         }
         row { Box(Modifier.height(80.dp)) }
     }
@@ -365,9 +395,17 @@ private fun VideoTile(
  * a channel it cannot read.
  */
 internal suspend fun playChannel(nav: Navigator, id: String, alone: Boolean = false) {
-    val video = nav.youtube.channel(id)?.videos?.let(::channelTarget) ?: return
+    val video = nav.youtube.target(id) ?: return
     nav.play(video.id, video.positionMs, title = video.title, alone = alone)
 }
+
+private fun shuffledRun(videos: List<YouTubeVideo>) =
+    PlaylistRun(
+        null,
+        videos.shuffled().map {
+            PlaylistPlayOrderItem(it.id, it.id, PlaylistEntryKind.video, video = it)
+        },
+    )
 
 @Composable
 fun ChannelScreen(id: String) {
@@ -409,16 +447,8 @@ fun ChannelScreen(id: String) {
                 }
             }
             row {
-                val target = channelTarget(d.videos)
+                val target = remember(d.videos) { channelTarget(d.videos) }
                 val resuming = target?.positionMs?.let { it > 0 } == true
-                val shuffled =
-                    d.videos
-                        .takeIf { it.isNotEmpty() }
-                        ?.shuffled()
-                        ?.map {
-                            PlaylistPlayOrderItem(it.id, it.id, PlaylistEntryKind.video, video = it)
-                        }
-                        ?.let { PlaylistRun(null, it) }
                 val menu = channelMenu(channel) { version++ }
                 ControlRow(
                     Subject.Channel,
@@ -439,19 +469,22 @@ fun ChannelScreen(id: String) {
                         },
                     span = target?.title,
                     shuffle =
-                        shuffled?.let { run ->
-                            {
-                                ShuffleButton(
-                                    {
-                                        nav.play(
-                                            run.itemId,
-                                            title = run.rows[run.index].video?.title,
-                                            run = run,
-                                        )
-                                    },
-                                )
-                            }
-                        },
+                        d.videos
+                            .takeIf { it.isNotEmpty() }
+                            ?.let { videos ->
+                                {
+                                    ShuffleButton(
+                                        {
+                                            val run = shuffledRun(videos)
+                                            nav.play(
+                                                run.itemId,
+                                                title = run.rows[run.index].video?.title,
+                                                run = run,
+                                            )
+                                        },
+                                    )
+                                }
+                            },
                     watched = {
                         WatchedButton(d.step) {
                             scope.launch { if (model.setWatched(channel.id, it)) version++ }
@@ -486,9 +519,9 @@ fun VideoScreen(id: String) {
     val verdict = verdict(id)
     val together = rememberTogether(id, video?.title)
     val more by
-        produceState(emptyList<YouTubeVideo>(), video?.channelId) {
+        produceState(emptyList<YouTubeVideo>(), id, video?.channelId) {
             val channel = video?.channelId ?: return@produceState
-            value = model.channel(channel)?.videos.orEmpty().filter { it.id != id }.take(MORE)
+            value = model.moreFrom(channel, id, MORE)
         }
     val around by
         produceState<Pair<YouTubeVideo?, YouTubeVideo?>>(null to null, id, version) {

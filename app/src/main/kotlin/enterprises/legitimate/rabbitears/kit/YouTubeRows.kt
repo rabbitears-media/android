@@ -99,28 +99,6 @@ object YouTubeRows {
             }
     }
 
-    /** The [WatchStep] of each channel's videos the profile browses, by channel id. */
-    fun steps(db: SQLiteConnection, profile: String): Map<String, WatchStep> =
-        db.rows(
-                "SELECT v.parent_id, COUNT(*), " +
-                    "COALESCE(SUM(w.watched = 1), 0), " +
-                    "COALESCE(MAX(w.position_ms > 0), 0) " +
-                    "FROM item v LEFT JOIN watch_state w ON w.item_id = v.id AND w.account_id = ?1 " +
-                    "WHERE v.kind = 'video' " +
-                    "AND v.parent_id IN (SELECT id FROM item WHERE kind = 'channel') " +
-                    "AND v.id IN (SELECT item_id FROM profile_item WHERE account_id = ?1) " +
-                    "GROUP BY v.parent_id",
-                ReplicaRows.id(profile),
-            ) {
-                Uid.text(it.getBlob(0)) to
-                    WatchStep.container(
-                        it.getLong(1).toInt(),
-                        it.getLong(2).toInt(),
-                        it.getLong(3) == 1L,
-                    )
-            }
-            .toMap()
-
     /** youtube.VideoFilter; null is no constraint and [sort] null is newest. */
     data class VideoFilter(
         val channelId: String? = null,
@@ -130,6 +108,8 @@ object YouTubeRows {
         val favorites: Boolean = false,
         /** Only these, as the Downloaded filter keeps; null is no constraint. */
         val onDevice: Set<String>? = null,
+        /** Only those with a resume position, unwatched. */
+        val inProgress: Boolean = false,
         val query: String? = null,
         val sort: YouTubeVideoSort? = null,
         /** A title starting with the query first; not one of the API sorts. */
@@ -177,7 +157,7 @@ object YouTubeRows {
                         "JOIN media_file uf ON uf.id = ux.media_file_id WHERE ux.item_id = v.id) AS unavailable " +
                         "${videosFrom(filter)} " +
                         "ORDER BY ${if (filter.reversed) ReplicaRows.reversed(by) else by} " +
-                        "LIMIT ?8 OFFSET ?9",
+                        "LIMIT ?9 OFFSET ?10",
                     *arguments(profile, filter),
                     filter.limit + 1,
                     filter.offset,
@@ -230,8 +210,8 @@ object YouTubeRows {
             .single()
 
     /**
-     * Binds ?1 me, ?2 channel, ?3 id, ?4 unwatched, ?5 q, ?6 favorites, ?7 onDevice, each of which
-     * it names.
+     * Binds ?1 me, ?2 channel, ?3 id, ?4 unwatched, ?5 q, ?6 favorites, ?7 onDevice, ?8 inProgress,
+     * each of which it names.
      */
     private fun videosFrom(filter: VideoFilter) =
         "FROM item v JOIN item c ON c.id = v.parent_id " +
@@ -243,9 +223,10 @@ object YouTubeRows {
             "AND (NOT ?4 OR COALESCE(w.watched, 0) = 0) " +
             "AND (?5 IS NULL OR instr(lower(v.parsed_title), lower(?5)) > 0) " +
             "AND (NOT ?6 OR v.id IN (SELECT item_id FROM favorite WHERE account_id = ?1)) " +
-            "AND (?7 IS NULL OR ${ReplicaRows.inIds("v.id", "?7")})"
+            "AND (?7 IS NULL OR ${ReplicaRows.inIds("v.id", "?7")}) " +
+            "AND (NOT ?8 OR COALESCE(w.position_ms, 0) > 0 AND COALESCE(w.watched, 0) = 0)"
 
-    /** A page's limit and offset follow at ?8 and ?9. */
+    /** A page's limit and offset follow at ?9 and ?10. */
     private fun arguments(profile: String, filter: VideoFilter): Array<Any?> =
         arrayOf(
             ReplicaRows.id(profile),
@@ -255,6 +236,7 @@ object YouTubeRows {
             filter.query,
             filter.favorites,
             filter.onDevice?.let { ReplicaRows.json(it.toList()) },
+            filter.inProgress,
         )
 
     /** The YouTube page of a channel id (UC...) or playlist id (PL...). */

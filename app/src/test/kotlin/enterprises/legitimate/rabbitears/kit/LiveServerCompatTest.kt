@@ -63,7 +63,7 @@ class LiveServerCompatTest {
             youTube.loadChannels()
             assertNull(youTube.error)
             assertTrue("channels", youTube.channels.orEmpty().isNotEmpty())
-            assertTrue("videos", youTube.videos(VideoSort.Newest).isNotEmpty())
+            assertTrue("videos", youTube.videos(VideoSort.Newest)!!.videos.isNotEmpty())
             assertNull(youTube.error)
 
             app.signOut()

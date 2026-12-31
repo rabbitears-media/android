@@ -143,22 +143,24 @@ class YouTubeTest {
         for ((sort, expected) in orders) assertEquals(
             "$sort",
             expected,
-            model.videos(sort).map { it.id },
+            model.videos(sort)!!.videos.map { it.id },
         )
         assertEquals(
             "reversed, the unpublished still last",
             ids(74, 71, 73, 70, 72),
-            model.videos(VideoSort.Newest, reversed = true).map { it.id },
+            model.videos(VideoSort.Newest, reversed = true)!!.videos.map { it.id },
         )
         assertEquals(
             ids(72, 70, 74, 71, 73),
-            model.videos(VideoSort.Title, reversed = true).map { it.id },
+            model.videos(VideoSort.Title, reversed = true)!!.videos.map { it.id },
         )
         assertEquals(
             ids(70, 72),
-            model.videos(VideoSort.Oldest, unwatched = true, channelId = uid(60)).map { it.id },
+            model.videos(VideoSort.Oldest, unwatched = true, channelId = uid(60))!!.videos.map {
+                it.id
+            },
         )
-        assertEquals(ids(71), model.search(" crt ").map { it.id })
+        assertEquals(ids(71), model.search(" crt ")!!.videos.map { it.id })
         val first = videos(replica, YouTubeRows.VideoFilter(limit = 2))
         assertEquals(ids(70, 73), first.first.map { it.id })
         assertEquals(2, first.second)
@@ -168,30 +170,117 @@ class YouTubeTest {
     }
 
     @Test
-    fun theVideosViewReachesEveryVideoPastTheFirstPage() = runBlocking {
+    fun theVideosViewReadsAPageAndGrowsToTheRest() = runBlocking {
         val model =
             model(
                 library { db -> for (n in 1000 until 1250) db.video(n, "Extra $n", channel = 60) },
             )
-        val shown = model.videos(VideoSort.Newest).map { it.id }
-        assertEquals(255, shown.size)
-        assertEquals(uid(1000), shown.last())
+        val first = model.videos(VideoSort.Newest)!!
+        assertEquals(Paging.PAGE, first.videos.size)
+        assertEquals(listOf(true, 255), listOf(first.more, first.total))
+        val all = model.videos(VideoSort.Newest, limit = first.videos.size + Paging.PAGE)!!
+        assertEquals(255, all.videos.size)
+        assertEquals(uid(1000), all.videos.last().id)
+        assertFalse(all.more)
+        assertEquals(255, all.total)
     }
 
     @Test
-    fun aSearchFindsEveryMatchPastTheFirstPage() = runBlocking {
+    fun aSearchReadsAPageAndGrowsToTheRest() = runBlocking {
         val model =
             model(
                 library { db -> for (n in 1000 until 1250) db.video(n, "Extra $n", channel = 60) },
             )
-        assertEquals(250, model.search("extra").size)
+        val first = model.search("extra")!!
+        assertEquals(
+            listOf(Paging.PAGE, true, 250),
+            listOf(first.videos.size, first.more, first.total),
+        )
+        val all = model.search("extra", limit = 2 * Paging.PAGE)!!
+        assertEquals(listOf(250, false, 250), listOf(all.videos.size, all.more, all.total))
+    }
+
+    @Test
+    fun theVideosViewFiltersByStarAndByWhatIsOnTheDevice() = runBlocking {
+        val model =
+            model(
+                library { db ->
+                    db.execute(
+                        "INSERT INTO favorite VALUES (?, ?, ?)",
+                        idBytes(1),
+                        idBytes(73),
+                        1_800_000_000_000,
+                    )
+                },
+            )
+        val starred = model.videos(VideoSort.Newest, favorites = true)!!
+        assertEquals(listOf(ids(73), 1), listOf(starred.videos.map { it.id }, starred.total))
+        val kept = model.videos(VideoSort.Newest, onDevice = ids(70, 71, 60).toSet())!!
+        assertEquals(listOf(ids(70, 71), 2), listOf(kept.videos.map { it.id }, kept.total))
+        assertEquals(0, model.videos(VideoSort.Newest, onDevice = emptySet())!!.total)
+    }
+
+    @Test
+    fun moreFromAChannelReadsTheNewestOthersAndNoMore() = runBlocking {
+        val model =
+            model(
+                library { db ->
+                    for (n in 1000 until 1030) db.video(
+                        n,
+                        "Extra $n",
+                        channel = 60,
+                        published = "2026-12-01T00:00:00Z",
+                        added = "2026-12-01T00:00:00Z",
+                    )
+                },
+            )
+        val newest = model.channel(uid(60))!!.videos.map { it.id }
+        assertEquals(33, newest.size)
+        assertEquals(
+            "the first twelve but the current video, in the channel's order",
+            newest.filter { it != newest[3] }.take(12),
+            model.moreFrom(uid(60), newest[3], 12).map { it.id },
+        )
+        assertEquals(
+            "a current video past the first page leaves twelve of the first thirteen",
+            newest.take(12),
+            model.moreFrom(uid(60), newest.last(), 12).map { it.id },
+        )
+        assertEquals(emptyList<YouTubeVideo>(), model.moreFrom(uid(62), uid(1), 12))
+    }
+
+    @Test
+    fun aChannelsTargetIsTheNewestInProgressElseTheNewestAndReadsAlone() = runBlocking {
+        val model =
+            model(
+                library { db ->
+                    db.video(
+                        75,
+                        "Newer, untouched",
+                        channel = 60,
+                        published = "2026-11-15T00:00:00Z",
+                    )
+                    db.video(76, "Older, started", channel = 60, published = "2026-11-05T00:00:00Z")
+                    db.watch(76, 1, position = 1_000)
+                    db.video(77, "Finished", channel = 63, published = "2026-11-02T00:00:00Z")
+                    db.watch(77, 1, position = 2_000, watched = true)
+                },
+            )
+        for (channel in listOf(60, 61, 62, 63)) assertEquals(
+            "$channel",
+            channelTarget(model.channel(uid(channel))!!.videos)?.id,
+            model.target(uid(channel))?.id,
+        )
+        assertEquals("70 is started, 75 is newer", uid(70), model.target(uid(60))?.id)
+        assertEquals("a finished video resumes nothing", uid(77), model.target(uid(63))?.id)
+        assertNull(model.target(uid(62)))
     }
 
     @Test
     fun aSearchCutsItsQueryAndABlankOneFindsNothing() = runBlocking {
         val model = model(library { it.video(75, "x".repeat(200) + "tail", channel = 60) })
-        assertEquals(emptyList<String>(), model.search("   ").map { it.id })
-        assertEquals(ids(75), model.search("x".repeat(250)).map { it.id })
+        assertEquals(emptyList<String>(), model.search("   ")!!.videos.map { it.id })
+        assertEquals(ids(75), model.search("x".repeat(250))!!.videos.map { it.id })
     }
 
     @Test
@@ -372,7 +461,7 @@ class YouTubeTest {
         val kid = model(replica, profile = 3)
         kid.loadChannels()
         assertEquals(ids(61), kid.channels!!.map { it.id })
-        assertEquals(ids(73), kid.videos(VideoSort.Newest).map { it.id })
+        assertEquals(ids(73), kid.videos(VideoSort.Newest)!!.videos.map { it.id })
         assertNull("a video the kid may not see is not found", kid.video(uid(70)))
         assertEquals("not found", kid.error)
         val robin = model(replica, profile = 2)
@@ -382,7 +471,7 @@ class YouTubeTest {
         assertEquals(
             "but not browsed",
             emptyList<String>(),
-            robin.videos(VideoSort.Newest, channelId = uid(61)),
+            robin.videos(VideoSort.Newest, channelId = uid(61))!!.videos,
         )
     }
 

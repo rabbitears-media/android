@@ -83,7 +83,7 @@ class MusicOfflineTest {
         val model = YouTubeModel(app.api!!, session.replica, session.queue, app.activeProfile!!.id)
         model.loadChannels()
         assertEquals(listOf(uid(60)), model.channels?.map { it.id })
-        val video = model.videos(VideoSort.Newest).single()
+        val video = model.videos(VideoSort.Newest)!!.videos.single()
 
         assertTrue(model.setWatched(video, true))
 
