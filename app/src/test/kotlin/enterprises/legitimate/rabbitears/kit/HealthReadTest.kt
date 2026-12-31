@@ -20,6 +20,7 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -201,6 +202,27 @@ class HealthReadTest {
         app.restore()
         assertEquals("0.61.1", app.serverVersion)
         assertTrue(errors.recent.isEmpty())
+    }
+
+    @Test
+    fun aServersVersionDoesNotOutliveItsSignIn() = runBlocking {
+        answers(recorded)
+        server.on("GET /me", body = Json.me())
+        server.on("POST /auth/sign-out", 204)
+        app.restore()
+        assertEquals("0.61.1", app.serverVersion)
+        app.signOut()
+        assertNull(app.serverVersion)
+
+        store.server = "http://192.168.1.20:8477"
+        store.token = "t1"
+        app.restore()
+        assertEquals("0.61.1", app.serverVersion)
+        server.respond = { if (it.url.encodedPath.endsWith("/health")) 503 to "" else null }
+        server.error("GET /me", 401, "unauthorized")
+        app.restore()
+        assertEquals("the server forgot the device", Phase.SignedOut, app.phase)
+        assertNull(app.serverVersion)
     }
 
     @Test

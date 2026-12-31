@@ -518,7 +518,15 @@ class AppModel(
         store.token = null
         downloads?.wipe()
         ClientErrors.shared?.clear()
+        forgetServer()
         end(wipe = true)
+    }
+
+    /** What this device heard from the server and cached for it, none of which carries over. */
+    private fun forgetServer() {
+        serverVersion = null
+        features = emptySet()
+        http.cache?.let { runCatching { it.evictAll() } }
     }
 
     /**
@@ -581,6 +589,7 @@ class AppModel(
                 if (ApiError.from(e)?.code == "unauthorized") signOut()
                 return
             }
+        refreshName(api)
         val browsing =
             activeProfile?.let { active ->
                 fresh.profiles.firstOrNull {
@@ -1087,6 +1096,7 @@ class AppModel(
         store.token = null
         downloads?.wipe(settings = reset)
         ClientErrors.shared?.clear()
+        forgetServer()
         offline = false
         me = null
         activeProfile = null
@@ -1101,10 +1111,7 @@ class AppModel(
             profileMemory = blankMemory
             pinFor = null
             link = null
-            http.cache?.let { runCatching { it.evictAll() } }
             serverName = null
-            serverVersion = null
-            features = emptySet()
         }
         if (!reset || reachable) runCatching { signedIn?.call { auth.signOut() } }
     }
@@ -1140,7 +1147,7 @@ class AppModel(
         withContext(NonCancellable) {
             launching.start(listOf(LaunchStage.Updating, LaunchStage.Loading, LaunchStage.Home))
             phase = Phase.Starting
-            http.cache?.let { runCatching { it.evictAll() } }
+            withContext(Dispatchers.IO) { http.cache?.let { runCatching { it.evictAll() } } }
             if (clearing == Clearing.All) downloads?.removeAll()
             connect(endpoint, token, fresh = true, flush = false, refreshed = true)
             val fresh =

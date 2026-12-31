@@ -172,6 +172,19 @@ class KeptLaunchTest {
         assertEquals(listOf("/profiles/${uid(1)}/unlock"), posts)
     }
 
+    @Test
+    fun reconnectingReadsTheServersHealthAgain() = runBlocking {
+        val next = relaunch()
+        server.before = { throw IOException("connection refused") }
+        next.restore()
+        assertTrue(next.offline)
+        assertNull("no Health read while out of reach", next.serverVersion)
+        server.before = {}
+        next.reconnect()
+        assertFalse(next.offline)
+        assertEquals("1.0.0", next.serverVersion)
+    }
+
     /** Zed is seen by Gary alone; the server answers as Avery, who is at Who's watching. */
     @Test
     fun whosWatchingShowsOnlyWhomTheServersActiveProfileSees() = runBlocking {

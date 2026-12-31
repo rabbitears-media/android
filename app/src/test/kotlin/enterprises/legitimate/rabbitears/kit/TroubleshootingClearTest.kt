@@ -49,7 +49,7 @@ class TroubleshootingClearTest {
      * Browsing as Avery with a kept library, a download, a choice, an HTTP cache and one unsent
      * change.
      */
-    private suspend fun browsing(): AppModel {
+    private suspend fun browsing(revoked: Boolean = false): AppModel {
         fixture
             .v1 { db ->
                 db.account(1, "Avery")
@@ -102,6 +102,11 @@ class TroubleshootingClearTest {
                 forgetChoices = { chosen = 0 },
             )
         chosen = 1
+        if (revoked) {
+            prime()
+            server.error("GET /me", 401, "unauthorized")
+            return app.also { it.restore() }
+        }
         app.restore()
         assertEquals(Phase.Browsing, app.phase)
         app.sync!!.replica.seed { it.execute(ReplicaFixture.enqueue("a1")) }
@@ -181,6 +186,21 @@ class TroubleshootingClearTest {
         val app = browsing()
         prime()
         app.clear(Clearing.Cache)
+        assertEquals(0L, cache.size())
+    }
+
+    @Test
+    fun signingOutEmptiesTheHttpCache() = runBlocking {
+        val app = browsing()
+        prime()
+        app.signOut()
+        assertEquals(0L, cache.size())
+    }
+
+    @Test
+    fun aServerForgettingTheDeviceEmptiesTheHttpCache() = runBlocking {
+        val app = browsing(revoked = true)
+        assertEquals(Phase.SignedOut, app.phase)
         assertEquals(0L, cache.size())
     }
 
