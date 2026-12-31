@@ -1249,7 +1249,15 @@ internal fun PreviewCard(
     Column(
         modifier.width(width).clip(MaterialTheme.shapes.small).background(Palette.raised),
     ) {
-        path?.let { Art(it, Palette.ground, Modifier.fillMaxWidth().aspectRatio(Aspect.WIDE)) }
+        path?.let {
+            Art(
+                it,
+                Palette.ground,
+                Modifier.fillMaxWidth().aspectRatio(Aspect.WIDE),
+                null,
+                preview = true,
+            )
+        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
             Text(time, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
