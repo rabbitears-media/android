@@ -13,13 +13,15 @@ import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -46,6 +48,7 @@ import androidx.exifinterface.media.ExifInterface
 import enterprises.legitimate.rabbitears.api.models.ArtworkKind
 import enterprises.legitimate.rabbitears.api.models.Station
 import enterprises.legitimate.rabbitears.kit.ArtChoice
+import enterprises.legitimate.rabbitears.kit.ArtworkSize
 import enterprises.legitimate.rabbitears.kit.CustomImageModel
 import enterprises.legitimate.rabbitears.kit.ImageOrientation
 import enterprises.legitimate.rabbitears.kit.ImageRequest
@@ -147,30 +150,8 @@ fun ImageDialog(request: ImageRequest, onDone: (Boolean) -> Unit) {
                     choices.orEmpty().isEmpty() ->
                         Text("Nothing in it has artwork to pick.", color = Palette.dim)
                     else ->
-                        FlowRow(
-                            Modifier.heightIn(max = 260.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            choices.orEmpty().forEach { choice ->
-                                Art(
-                                    choice.path,
-                                    artColor(choice.itemId),
-                                    Modifier.width(
-                                            if (choice.kind == ArtworkKind.backdrop) 112.dp
-                                            else 56.dp,
-                                        )
-                                        .aspectRatio(
-                                            if (choice.kind == ArtworkKind.backdrop) Aspect.WIDE
-                                            else Aspect.POSTER,
-                                        )
-                                        .clip(MaterialTheme.shapes.small)
-                                        .semantics { contentDescription = choice.label }
-                                        .clickable(enabled = !model.busy) {
-                                            run { ImageSource.Artwork(choice.itemId, choice.kind) }
-                                        },
-                                )
-                            }
+                        ChoiceGrid(choices.orEmpty(), !model.busy) {
+                            run { ImageSource.Artwork(it.itemId, it.kind) }
                         }
                 }
                 OutlinedTextField(
@@ -194,9 +175,38 @@ fun ImageDialog(request: ImageRequest, onDone: (Boolean) -> Unit) {
     )
 }
 
+/** The artwork to pick from in a grid of fixed height, which composes only the rows in view. */
+@Composable
+internal fun ChoiceGrid(choices: List<ArtChoice>, enabled: Boolean, onPick: (ArtChoice) -> Unit) {
+    LazyVerticalGrid(
+        GridCells.Adaptive(56.dp),
+        Modifier.height(260.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(
+            choices,
+            span = { GridItemSpan(if (it.kind == ArtworkKind.backdrop) 2 else 1) },
+        ) { choice ->
+            Art(
+                choice.path,
+                artColor(choice.itemId),
+                Modifier.fillMaxWidth()
+                    .aspectRatio(
+                        if (choice.kind == ArtworkKind.backdrop) Aspect.WIDE else Aspect.POSTER,
+                    )
+                    .clip(MaterialTheme.shapes.small)
+                    .semantics { contentDescription = choice.label }
+                    .clickable(enabled = enabled) { onPick(choice) },
+            )
+        }
+    }
+}
+
 /**
- * The picked image as an upright JPEG no larger than [MAX_SIDE] on its long side, a format the
- * server takes whatever the photo's own; null when it cannot be read.
+ * The picked image as an upright JPEG scaled down to [MAX_SIDE] on its long side (before API 28, to
+ * within a factor of two of it), a format the server takes whatever the photo's own; null when it
+ * cannot be read.
  */
 private suspend fun jpeg(context: Context, uri: Uri): ByteArray? =
     withContext(Dispatchers.IO) {
@@ -206,13 +216,8 @@ private suspend fun jpeg(context: Context, uri: Uri): ByteArray? =
                     ImageDecoder.decodeBitmap(
                         ImageDecoder.createSource(context.contentResolver, uri),
                     ) { decoder, info, _ ->
-                        val side = maxOf(info.size.width, info.size.height)
-                        if (side > MAX_SIDE) {
-                            val scale = MAX_SIDE.toFloat() / side
-                            decoder.setTargetSize(
-                                (info.size.width * scale).toInt().coerceAtLeast(1),
-                                (info.size.height * scale).toInt().coerceAtLeast(1),
-                            )
+                        ArtworkSize.fit(info.size.width, info.size.height, MAX_SIDE)?.let {
+                            decoder.setTargetSize(it.first, it.second)
                         }
                     }
                 else
@@ -222,7 +227,9 @@ private suspend fun jpeg(context: Context, uri: Uri): ByteArray? =
                             BitmapFactory.decodeStream(
                                 it,
                                 null,
-                                BitmapFactory.Options().apply { inSampleSize = 2 },
+                                BitmapFactory.Options().apply {
+                                    inSampleSize = sampleOf(context, uri)
+                                },
                             )
                         }
                         ?.let { upright(it, context, uri) }
@@ -234,6 +241,17 @@ private suspend fun jpeg(context: Context, uri: Uri): ByteArray? =
         }
             .getOrNull()
     }
+
+/**
+ * The `inSampleSize` that leaves the photo at [uri] no smaller than [MAX_SIDE] on its long side.
+ */
+private fun sampleOf(context: Context, uri: Uri): Int {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, bounds)
+    }
+    return ArtworkSize.sampleSize(bounds.outWidth, bounds.outHeight, MAX_SIDE)
+}
 
 /** [bitmap] turned as the photo's EXIF orientation says, which BitmapFactory ignores. */
 private fun upright(bitmap: Bitmap, context: Context, uri: Uri): Bitmap {
@@ -249,4 +267,4 @@ private fun upright(bitmap: Bitmap, context: Context, uri: Uri): Bitmap {
     return Bitmap.createBitmap(turned.argb, turned.width, turned.height, Bitmap.Config.ARGB_8888)
 }
 
-private const val MAX_SIDE = 3200
+private const val MAX_SIDE = 1600
