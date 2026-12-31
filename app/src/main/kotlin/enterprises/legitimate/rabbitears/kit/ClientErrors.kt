@@ -52,17 +52,30 @@ class ClientErrors(
     var recent: List<ClientError> = emptyList()
         private set
 
-    /** Takes one error as written, the server's minimum length aside. */
+    /** Each context and message taken since sign-in. */
+    private val taken = mutableSetOf<String>()
+
+    /** When the errors taken in the last hour were. */
+    private val takenAt = ArrayDeque<Long>()
+
+    /**
+     * Takes one error as written, the server's minimum length aside, unless it repeats one taken
+     * since sign-in or [HOURLY] have been taken in the last hour, as the server stores no more.
+     */
     @Synchronized
     fun report(context: String, message: String, detail: String? = null) {
         if (!signedIn()) return
+        val at = now()
         val entry =
             ClientError(
-                at = OffsetDateTime.ofInstant(Instant.ofEpochMilli(now()), ZoneOffset.UTC),
+                at = OffsetDateTime.ofInstant(Instant.ofEpochMilli(at), ZoneOffset.UTC),
                 message = message.ifEmpty { "Unknown error" },
                 context = context.ifEmpty { "app" },
                 detail = detail?.ifEmpty { null },
             )
+        while (takenAt.firstOrNull()?.let { at - it >= HOUR_MS } == true) takenAt.removeFirst()
+        if (takenAt.size >= HOURLY || !taken.add(entry.context + "\n" + entry.message)) return
+        takenAt.addLast(at)
         queue = Queue((queue.entries + entry).takeLast(LIMIT))
         recent = (recent + entry).takeLast(RECENT)
         scope.launch(Dispatchers.IO) { save() }
@@ -146,6 +159,8 @@ class ClientErrors(
             queue = Queue()
             recent = emptyList()
             unreadIn.clear()
+            taken.clear()
+            takenAt.clear()
         }
         save()
     }
@@ -198,6 +213,11 @@ class ClientErrors(
 
         /** The most entries the server stores from one device in an hour; it refuses more. */
         const val LIMIT = 100
+
+        /** The most this device takes in an hour, well under [LIMIT]. */
+        const val HOURLY = 50
+
+        private const val HOUR_MS = 3_600_000L
 
         /** How many of the errors this device took Troubleshooting lists. */
         const val RECENT = 10

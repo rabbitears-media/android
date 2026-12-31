@@ -112,7 +112,10 @@ class ClientErrorsTest {
 
     @Test
     fun theQueueKeepsTheNewestHundredTheServerTakesInAnHour() {
-        repeat(ClientErrors.LIMIT + 1) { errors.report("home", "error $it") }
+        repeat(ClientErrors.LIMIT + 1) {
+            if (it % 50 == 0) clock += 3_600_000
+            errors.report("home", "error $it")
+        }
         assertEquals(100, errors.entries.size)
         assertEquals("error 1", errors.entries.first().message)
     }
@@ -160,6 +163,31 @@ class ClientErrorsTest {
         assertTrue(errors.entries.isEmpty())
         val sent = bodies().drop(1).flatMap { b -> b.entries().map { it.text("message") } }
         assertEquals((0 until 30).map { "error $it" } + "later", sent)
+    }
+
+    @Test
+    fun theSameErrorIsQueuedOncePerSessionAndAtMostFiftyAnHour() {
+        errors.report("home", "Something broke", "first")
+        errors.report("home", "Something broke", "again")
+        errors.report("player", "Something broke")
+        errors.report("home", "Another")
+        assertEquals(listOf("home", "player", "home"), errors.entries.map { it.context })
+        errors.clear()
+        errors.report("home", "Something broke")
+        assertEquals(1, errors.entries.size)
+
+        errors.clear()
+        repeat(60) { errors.report("home", "error $it") }
+        assertEquals((0 until 50).map { "error $it" }, errors.entries.map { it.message })
+        clock += 3_599_000
+        errors.report("home", "still the hour")
+        assertEquals(50, errors.entries.size)
+        clock += 1_000
+        errors.report("home", "error 0")
+        errors.report("home", "error 50")
+        assertEquals("a refused one is not remembered", 51, errors.entries.size)
+        assertEquals("error 50", errors.entries.last().message)
+        assertEquals(1, errors.entries.count { it.message == "error 0" })
     }
 
     @Test
