@@ -142,14 +142,24 @@ class ClientErrorsTest {
             errors.flush(server.api())
             assertTrue("$answer", errors.entries.isEmpty())
         }
-        errors.report("home", "no network")
+        assertEquals(3, server.called("POST /client-errors").size)
+    }
+
+    @Test
+    fun aBatchThatNeverReachedTheServerStaysQueuedInOrder() = runBlocking {
+        repeat(30) { errors.report("home", "error $it") }
         server.respond = { throw IOException("no route") }
         errors.flush(server.api())
-        assertTrue(errors.entries.isEmpty())
+        assertEquals("one try, then the rest wait", 1, server.called("POST /client-errors").size)
+        assertEquals((0 until 30).map { "error $it" }, errors.entries.map { it.message })
+        assertEquals("kept on disk too", 30, errors().entries.size)
+        errors.report("home", "later")
         server.respond = { null }
         server.on("POST /client-errors", 204)
         errors.flush(server.api())
-        assertEquals(4, server.called("POST /client-errors").size)
+        assertTrue(errors.entries.isEmpty())
+        val sent = bodies().drop(1).flatMap { b -> b.entries().map { it.text("message") } }
+        assertEquals((0 until 30).map { "error $it" } + "later", sent)
     }
 
     @Test

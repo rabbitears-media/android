@@ -116,7 +116,9 @@ class ClientErrors(
 
     /**
      * Sends the queue oldest first, [BATCH] at a time. Each batch leaves the queue before it goes,
-     * so none is sent twice, whatever the server answers or if the process dies meanwhile.
+     * so none is sent twice, whatever the server answers or if the process dies meanwhile. One that
+     * never reached the server, with no answer at all, goes back to the head of the queue and ends
+     * the send.
      */
     suspend fun flush(api: Api) {
         while (true) {
@@ -131,6 +133,9 @@ class ClientErrors(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: IOException) {
+                putBack(batch)
+                return
             } catch (_: Exception) {}
         }
     }
@@ -163,6 +168,11 @@ class ClientErrors(
     @Synchronized
     private fun take(): List<ClientError> =
         queue.entries.take(BATCH).also { queue = Queue(queue.entries.drop(it.size)) }
+
+    private fun putBack(batch: List<ClientError>) {
+        synchronized(this) { queue = Queue((batch + queue.entries).takeLast(LIMIT)) }
+        save()
+    }
 
     private fun read(): Queue = runCatching {
         json.decodeFromString(Queue.serializer(), file.readText())
