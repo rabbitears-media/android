@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -283,6 +284,8 @@ fun AddTo(
     LaunchedEffect(model) {
         if (target == AddTarget.Playlist) model.load() else stations.load(kind)
     }
+    // A prompt left by a dismissed question must not greet the next add.
+    DisposableEffect(model) { onDispose { model.forgetEditions() } }
     val choices =
         if (target == AddTarget.Playlist)
             model.editable(kind).map { AddOption(it.name, playlistCaption(it), it.id) }

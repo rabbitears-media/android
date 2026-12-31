@@ -235,6 +235,11 @@ class PlaylistsModel(
     var editions by mutableStateOf<List<Edition>>(emptyList())
         private set
 
+    /** Drops [editions], once the question they belong to is over. */
+    fun forgetEditions() {
+        editions = emptyList()
+    }
+
     private val me by lazy { ReplicaRows.id(profileId) }
 
     fun shares(playlistId: String) = PlaylistSharesModel(api, replica, queue, profileId, playlistId)

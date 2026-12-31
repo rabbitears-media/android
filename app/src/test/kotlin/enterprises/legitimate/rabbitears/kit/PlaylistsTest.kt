@@ -531,6 +531,19 @@ class PlaylistsTest {
     }
 
     @Test
+    fun aDismissedQuestionLeavesNoEditionsForTheNextAdd() = runBlocking {
+        synced.replica.seed { db ->
+            db.item(20, "movie", "Ferrous Tide")
+            db.edition(5, of = 20, ms = 6_000_000, tag = "Standard")
+            db.edition(6, of = 20, ms = 7_000_000, tag = "Extended")
+        }
+        assertFalse(model.add(uid(20), uid(4)))
+        assertEquals(2, model.editions.size)
+        model.forgetEditions()
+        assertTrue(model.editions.isEmpty())
+    }
+
+    @Test
     fun anItemTheReplicaLacksIsNotFoundNotAQuestion() = runBlocking {
         assertFalse(model.add(uid(20), uid(4)))
         assertTrue(model.editions.isEmpty())
