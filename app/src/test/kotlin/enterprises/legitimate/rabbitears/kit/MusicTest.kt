@@ -152,6 +152,17 @@ class MusicPlayerTest {
     }
 
     @Test
+    fun nextPastTheLastSongEndsTheQueue() = runBlocking {
+        answers(7)
+        player.play(songs, start = 3, source = "x")
+        player.next()
+        assertEquals(1, server.called("DELETE /playback/sessions/7").size)
+        assertEquals(1, output.stopped)
+        assertNull(player.current)
+        assertFalse(player.showing)
+    }
+
+    @Test
     fun stopEndsTheSessionClearsTheQueueAndHidesThePlayer() = runBlocking {
         answers(7)
         player.play(songs, start = 1, source = "x")

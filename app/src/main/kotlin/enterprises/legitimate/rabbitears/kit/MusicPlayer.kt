@@ -227,7 +227,7 @@ class MusicPlayer(
 
     suspend fun next() {
         if (station != null) return
-        val next = queue.next(auto = false) ?: return finish()
+        val next = queue.next(auto = false) ?: return stop()
         begin(next, picked = true)
     }
 
