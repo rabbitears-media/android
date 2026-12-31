@@ -6,6 +6,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -366,6 +367,42 @@ class ActionQueueTest : ActionQueueCase() {
         offline = false
         assertEquals(ActionQueue.Flush.Done, queue.flush())
         assertEquals(listOf(ids), batches().map { b -> b.actions.map { it.id } })
+    }
+
+    @Test
+    fun scheduledFlushesHoldAfterAnOfflineResultUntilOneIsAsked() = runBlocking {
+        val replica = replica()
+        val queue = queue(replica)
+        val sent = AtomicInteger()
+        replay = {
+            sent.incrementAndGet()
+            503 to """{"code":"internal","message":"down"}"""
+        }
+        watch(queue, uid(40))
+        gate.trySend(Unit)
+        until { sent.get() == 1 }
+        // The drain that met the failure has ended.
+        delay(100)
+
+        watch(queue, uid(41))
+        gate.trySend(Unit)
+        delay(100)
+        assertEquals("the next scheduled flush is not sent", 1, sent.get())
+
+        assertEquals(ActionQueue.Flush.Offline, queue.flush())
+        assertEquals("one asked for is", 2, sent.get())
+        watch(queue, uid(42))
+        gate.trySend(Unit)
+        delay(100)
+        assertEquals("and an offline answer holds again", 2, sent.get())
+
+        replay = { answer(it) }
+        assertEquals(ActionQueue.Flush.Done, queue.flush())
+        assertEquals(emptyList<String>(), queued(replica))
+        watch(queue, uid(43))
+        gate.trySend(Unit)
+        until { queued(replica).isEmpty() }
+        assertEquals("an answer ends the hold", 0, queued(replica).size)
     }
 
     @Test

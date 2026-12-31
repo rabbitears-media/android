@@ -77,6 +77,12 @@ class ActionQueue(
     /** Counts flushes asked, so one asked while a drain runs gets a pass that starts after it. */
     private var asked = 0
 
+    /**
+     * Whether the last drain left changes unsent for want of the server: a scheduled flush then
+     * waits for one asked for, which a catch-up does when the connection returns.
+     */
+    @Volatile private var held = false
+
     /** Whether the drain running removed an action; only one drain runs at a time. */
     private var removed = false
     @Volatile private var unsupported = false
@@ -170,6 +176,11 @@ class ActionQueue(
      * one runs joins it, and that one goes on to send what was queued before the second was asked.
      */
     suspend fun flush(): Flush {
+        held = false
+        return send()
+    }
+
+    private suspend fun send(): Flush {
         val task =
             synchronized(this) {
                 asked++
@@ -191,7 +202,7 @@ class ActionQueue(
             pending = scope.launch {
                 debounce()
                 synchronized(this@ActionQueue) { pending = null }
-                flush()
+                if (!held) send()
             }
         }
 
@@ -219,6 +230,7 @@ class ActionQueue(
                 }
             if (!more) break
         }
+        held = outcome == Flush.Offline
         if (removed) afterFlush()
         return outcome
     }
