@@ -87,7 +87,7 @@ class Api(
                                     ?: chain.proceed(chain.request())
                             },
                         )
-                    sslSocketFactory(routeTrust.context.socketFactory, routeTrust)
+                    sslSocketFactory(routeSockets, routeTrust)
                     hostnameVerifier(routeTrust.hosts)
                 }
             }
@@ -195,12 +195,24 @@ class Api(
                 .build()
 
         /** The signed-in server's key where its route pins it, the platform's trust elsewhere. */
-        private val routeTrust =
+        private val routeTrust by lazy {
             PinnedTrust(
                 KeyCheck { host, port, pin ->
                     ServerRoute.current?.pinFor(host, port)?.let { it == pin }
                 },
             )
+        }
+
+        /**
+         * The one factory of every token-carrying client, which pools connections only with a
+         * client of the same factory: the context makes a new one at each ask.
+         */
+        private val routeSockets by lazy { routeTrust.context.socketFactory }
+
+        /** Builds the TLS stack a token-carrying client needs, for a thread that may wait on it. */
+        fun prepare() {
+            routeSockets
+        }
 
         /**
          * With a disk cache for artwork. The server's JSON carries nothing to revalidate it by, so
