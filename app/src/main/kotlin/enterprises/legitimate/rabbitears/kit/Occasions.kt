@@ -137,13 +137,14 @@ class OccasionsModel(
          * it or tagged with one of its keywords, less those excluded from it.
          */
         internal fun memberIds(occasion: String) =
-            "SELECT om.id FROM item om WHERE om.kind IN ('movie', 'show') " +
+            "SELECT om.id FROM (SELECT oa.item_id FROM occasion_item oa " +
+                "WHERE oa.occasion_id = $occasion " +
+                "UNION SELECT ik.item_id FROM shown_keyword ik JOIN occasion_keyword ok " +
+                "ON ok.keyword_id = ik.keyword_id WHERE ok.occasion_id = $occasion) m " +
+                "JOIN item om ON om.id = m.item_id WHERE +om.kind IN ('movie', 'show') " +
                 "AND EXISTS (SELECT 1 FROM occasion o WHERE o.id = $occasion) " +
                 "AND om.id NOT IN (SELECT ox.item_id FROM occasion_exclusion ox " +
-                "WHERE ox.occasion_id = $occasion) " +
-                "AND (om.id IN (SELECT oa.item_id FROM occasion_item oa WHERE oa.occasion_id = $occasion) " +
-                "OR om.id IN (SELECT ik.item_id FROM shown_keyword ik JOIN occasion_keyword ok " +
-                "ON ok.keyword_id = ik.keyword_id WHERE ok.occasion_id = $occasion))"
+                "WHERE ox.occasion_id = $occasion)"
 
         /** [members]' condition, binding ?3 the occasion, ?4 the profile, then limit and offset. */
         internal val MEMBERS =

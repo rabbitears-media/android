@@ -271,6 +271,7 @@ class VisibilityLookupsTest {
             for (plan in plans) {
                 val shown = plan.joinToString("\n")
                 assertFalse(shown, "SCAN item" in plan)
+                assertFalse(shown, plan.any { "item_kind_title" in it || it.startsWith("SCAN om") })
                 assertTrue(shown, "SEARCH item USING INDEX sqlite_autoindex_item_1 (id=?)" in plan)
             }
         }
