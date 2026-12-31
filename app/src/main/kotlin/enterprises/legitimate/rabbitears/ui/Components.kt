@@ -711,9 +711,11 @@ fun TitleTile(
     val nav = LocalNav.current
     val model = nav.catalog
     // Read apart, so a catalog change recomposes only the tiles whose own item or caption moved.
-    val shown by remember(item) { derivedStateOf { model.catalog.current(item) } }
+    val shown by remember(item, model) { derivedStateOf { model.catalog.current(item) } }
     val caption by
-        remember(item) { derivedStateOf { model.catalog.let { it.caption(it.current(item)) } } }
+        remember(item, model) {
+            derivedStateOf { model.catalog.let { it.caption(it.current(item)) } }
+        }
     val route = Route.Details(shown.id)
     PosterTile(
         shown,
