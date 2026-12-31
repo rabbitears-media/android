@@ -118,6 +118,8 @@ androidComponents {
 // println reaches the console under --quiet, so a run that executed nothing
 // cannot pass for a green one.
 tasks.withType<Test>().configureEach {
+    // The platform-trust test makes JDK TLS read its session internals reflectively.
+    jvmArgs("--add-opens=java.base/sun.security.ssl=ALL-UNNAMED")
     // ChangelogTest decodes the root file.
     inputs.file(changelogFile)
     // The end-to-end classes share one server, which only one may set up.
