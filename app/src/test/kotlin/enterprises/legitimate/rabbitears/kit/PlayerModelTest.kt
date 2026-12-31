@@ -873,6 +873,42 @@ class PlayerModelTest {
     }
 
     @Test
+    fun aPauseOfAMinuteOrMoreIsEndedBeforeAnythingPlaysAndItsRestartPlays() = runBlocking {
+        var now = 1_000_000L
+        val aged =
+            PlayerModel(server.api(), "1", "101", output, capabilities, scope, nowMs = { now })
+        server.on("POST /playback/sessions", 201, stream())
+        server.on("PUT /playback/sessions/7/position", 204)
+        aged.start(0)
+        output.positionMs = 42_000
+        output.pause()
+        aged.reportPosition()
+        now += 59_999
+        assertFalse(aged.longPause)
+        now += 1
+        assertTrue(aged.longPause)
+
+        var pausedWhenReported: Boolean? = null
+        server.before = {
+            if (it == "PUT /playback/sessions/7/position") pausedWhenReported = output.isPaused
+        }
+        assertFalse("a live session plays on", aged.resume())
+        assertEquals("the report came before play", true, pausedWhenReported)
+        assertTrue(output.isPaused)
+        assertTrue(server.called("PUT /playback/sessions/7/position").last().body.contains("false"))
+        assertFalse(aged.longPause)
+
+        output.pause()
+        aged.reportPosition()
+        now += 60_000
+        server.error("PUT /playback/sessions/7/position", 404, "not_found")
+        server.on("POST /playback/sessions", 201, stream(session = 8))
+        assertTrue("the ended session is replaced", aged.resume())
+        assertEquals("8", aged.stream?.sessionId)
+        assertFalse("the restart plays", output.isPaused)
+    }
+
+    @Test
     fun playOnALiveSessionStartsNothingAgain() = runBlocking {
         started()
         server.on("PUT /playback/sessions/7/position", 204)

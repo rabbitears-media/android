@@ -180,6 +180,7 @@ class PlayerModel(
     private val reportMs: Long = REPORT_MS,
     /** The server's address from outside its network, which a receiver reaches it at. */
     private val publicUrl: () -> String? = { null },
+    private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     var stream by mutableStateOf<PlaybackStream?>(null)
         private set
@@ -219,9 +220,9 @@ class PlayerModel(
     private var audioPlayed: String? = null
     private var sent: CapabilitySnapshot? = null
     private val reporter =
-        Reporter(scope, reportMs, { output.isPaused && pausedReported }) { tick() }
-    /** Whether the last report said paused, so a pause is reported once and not every tick. */
-    private var pausedReported = false
+        Reporter(scope, reportMs, { output.isPaused && pausedAt != null }) { tick() }
+    /** When the last report said paused, so a pause is reported once and not every tick. */
+    private var pausedAt: Long? = null
     private var stopped = false
     private var startWatch: Job? = null
     private var savedMs: Long? = null
@@ -520,11 +521,14 @@ class PlayerModel(
     suspend fun tick() {
         if (output.receiver != null) return
         if (output.isPaused) {
-            if (!pausedReported) reportPosition()
+            if (pausedAt == null) reportPosition()
             return
         }
         // Played on without [resume], as a Watch together does.
-        if (pausedReported) return resume()
+        if (pausedAt != null) {
+            resume()
+            return
+        }
         if (isLocal) return recordLocal(output.positionMs)
         val session = stream?.sessionId ?: return
         val telemetry = output.telemetry().copy(positionMs = output.positionMs)
@@ -538,11 +542,11 @@ class PlayerModel(
     }
 
     /** Whether the server answered that it no longer has the session. */
-    suspend fun reportPosition(): Boolean {
-        pausedReported = output.isPaused
+    suspend fun reportPosition(paused: Boolean = output.isPaused): Boolean {
+        pausedAt = if (paused) nowMs() else null
         if (isLocal) return false.also { recordLocal(output.positionMs) }
         val session = stream?.sessionId ?: return false
-        val report = PositionReport(output.positionMs, output.isPaused)
+        val report = PositionReport(output.positionMs, paused)
         val error = runCatching {
             api.call {
                 playback.reportPlaybackPosition(sessionId = session, positionReport = report)
@@ -553,12 +557,21 @@ class PlayerModel(
     }
 
     /**
-     * Play after a pause. The server ends a session that reports nothing for 30 minutes, as a
-     * paused one may; the session then starts again where it stopped.
+     * Whether the reported pause has lasted long enough that the server may have ended its session,
+     * which it does after 30 minutes without a report: [resume] then comes before anything plays.
      */
-    suspend fun resume() {
-        if (stopped || output.receiver != null || stream == null) return
-        if (reportPosition()) start(if (station != null) 0 else output.positionMs, audioTrackId)
+    val longPause: Boolean
+        get() = pausedAt?.let { nowMs() - it >= LONG_PAUSE_MS } == true
+
+    /**
+     * Ends the reported pause. The server ends a session that reports nothing for 30 minutes, as a
+     * paused one may; the session then starts again where it stopped, and plays. True when it did.
+     */
+    suspend fun resume(): Boolean {
+        if (stopped || output.receiver != null || stream == null) return false
+        if (!reportPosition(paused = false)) return false
+        start(if (station != null) 0 else output.positionMs, audioTrackId)
+        return true
     }
 
     /**
@@ -907,6 +920,7 @@ class PlayerModel(
     companion object {
         const val REPORT_MS = 10_000L
         const val START_WINDOW_MS = 30_000L
+        const val LONG_PAUSE_MS = 60_000L
         private val NO_CHAPTERS = Chapters(emptyList())
     }
 }

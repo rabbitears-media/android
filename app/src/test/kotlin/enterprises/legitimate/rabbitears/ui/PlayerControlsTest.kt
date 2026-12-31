@@ -139,11 +139,45 @@ class PlayerControlsTest {
     fun playWithoutAWatchTogetherChecksTheSessionAndPauseReportsIt() = runBlocking {
         val done = mutableListOf<String>()
         val commands =
-            PlayerCommands(output, { null }, this, { done += "resume" }) { done += "report" }
+            PlayerCommands(
+                output,
+                { null },
+                this,
+                {
+                    done += "resume"
+                    false
+                },
+            ) {
+                done += "report"
+            }
         commands.setPlaying(true)
         commands.setPlaying(false)
         coroutineContext[Job]!!.children.forEach { it.join() }
         assertEquals(listOf("resume", "report"), done)
+    }
+
+    @Test
+    fun playAfterALongPauseWaitsForTheSessionCheckAndLeavesARestartToPlay() = runBlocking {
+        for (restarted in listOf(false, true)) {
+            output.pause()
+            var checked = false
+            val commands =
+                PlayerCommands(
+                    output,
+                    { null },
+                    this,
+                    {
+                        checked = true
+                        restarted
+                    },
+                    { true },
+                ) {}
+            commands.setPlaying(true)
+            assertTrue("nothing plays before the check", output.isPaused)
+            coroutineContext[Job]!!.children.forEach { it.join() }
+            assertTrue(checked)
+            assertEquals(restarted, output.isPaused)
+        }
     }
 
     @Test

@@ -187,7 +187,8 @@ internal class PlayerCommands(
     private val output: VideoOutput,
     private val together: () -> WatchTogetherModel?,
     private val scope: CoroutineScope,
-    private val resume: suspend () -> Unit = {},
+    private val resume: suspend () -> Boolean = { false },
+    private val longPause: () -> Boolean = { false },
     private val reportPosition: suspend () -> Unit,
 ) {
     private val session: WatchTogetherModel?
@@ -199,8 +200,12 @@ internal class PlayerCommands(
             // Play or pause while held is a pause, which cancels the start.
             scope.launch { if (on && !t.holding) t.play() else t.pause() }
         else if (on) {
-            output.play()
-            scope.launch { resume() }
+            // A session the server may have ended is replaced first, and its restart plays.
+            if (longPause()) scope.launch { if (!resume()) output.play() }
+            else {
+                output.play()
+                scope.launch { resume() }
+            }
         } else {
             output.pause()
             scope.launch { reportPosition() }
@@ -498,7 +503,13 @@ private fun PlayerScreen(route: Route.Player) {
     val poke = chrome::poke
     val commands =
         remember(together) {
-            PlayerCommands(output, { together }, scope, { model.resume() }) {
+            PlayerCommands(
+                output,
+                { together },
+                scope,
+                { model.resume() },
+                { model.longPause },
+            ) {
                 model.reportPosition()
             }
         }
