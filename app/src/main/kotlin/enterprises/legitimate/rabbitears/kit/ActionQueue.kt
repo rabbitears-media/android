@@ -75,10 +75,14 @@ class ActionQueue(
     private var asked = 0
 
     /**
-     * Whether the last drain left changes unsent for want of the server: a scheduled flush then
-     * waits for one asked for, which a catch-up does when the connection returns.
+     * Whether the last drain left changes unsent because no answer came: a scheduled flush then
+     * waits for one asked for, which a catch-up does when the connection returns. A server that
+     * answers, even with a failure, is reachable and does not hold.
      */
     @Volatile private var held = false
+
+    /** Whether the drain running met a request that got no answer. */
+    private var unanswered = false
 
     /** Whether the drain running removed an action; only one drain runs at a time. */
     private var removed = false
@@ -207,6 +211,7 @@ class ActionQueue(
         var served = 0
         var outcome: Flush = Flush.Done
         removed = false
+        unanswered = false
         while (true) {
             while (outcome == Flush.Done) {
                 val target = synchronized(this) { asked }
@@ -229,7 +234,7 @@ class ActionQueue(
                 }
             if (!more) break
         }
-        held = outcome == Flush.Offline
+        held = outcome == Flush.Offline && unanswered
         if (removed) afterFlush()
         return outcome
     }
@@ -286,6 +291,7 @@ class ActionQueue(
             } catch (e: Exception) {
                 val refusal = ApiError.from(e)
                 if (refusal?.code == "unauthorized") return Flush.Refused(refusal)
+                unanswered = refusal == null
                 return Flush.Offline
             }
         }

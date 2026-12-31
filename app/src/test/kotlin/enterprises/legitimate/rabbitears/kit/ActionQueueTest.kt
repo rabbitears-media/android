@@ -6,7 +6,6 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -373,36 +372,56 @@ class ActionQueueTest : ActionQueueCase() {
     fun scheduledFlushesHoldAfterAnOfflineResultUntilOneIsAsked() = runBlocking {
         val replica = replica()
         val queue = queue(replica)
-        val sent = AtomicInteger()
-        replay = {
-            sent.incrementAndGet()
-            503 to """{"code":"internal","message":"down"}"""
-        }
+        offline = true
         watch(queue, uid(40))
         gate.trySend(Unit)
-        until { sent.get() == 1 }
+        until { attempts.get() == 1 }
         // The drain that met the failure has ended.
         delay(100)
 
         watch(queue, uid(41))
         gate.trySend(Unit)
         delay(100)
-        assertEquals("the next scheduled flush is not sent", 1, sent.get())
+        assertEquals("the next scheduled flush is not sent", 1, attempts.get())
 
         assertEquals(ActionQueue.Flush.Offline, queue.flush())
-        assertEquals("one asked for is", 2, sent.get())
+        assertEquals("one asked for is", 2, attempts.get())
         watch(queue, uid(42))
         gate.trySend(Unit)
         delay(100)
-        assertEquals("and an offline answer holds again", 2, sent.get())
+        assertEquals("and an offline answer holds again", 2, attempts.get())
 
-        replay = { answer(it) }
+        offline = false
         assertEquals(ActionQueue.Flush.Done, queue.flush())
         assertEquals(emptyList<String>(), queued(replica))
         watch(queue, uid(43))
         gate.trySend(Unit)
         until { queued(replica).isEmpty() }
         assertEquals("an answer ends the hold", 0, queued(replica).size)
+    }
+
+    @Test
+    fun scheduledFlushesGoOnAfterTheServerAnswersAFailure() = runBlocking {
+        val replica = replica()
+        val queue = queue(replica)
+        replay = { 503 to """{"code":"internal","message":"down"}""" }
+        watch(queue, uid(40))
+        gate.trySend(Unit)
+        until { attempts.get() == 1 }
+        delay(100)
+
+        // As when the server fails at the second action: it and those after it go unanswered.
+        replay = { answer(it, answered = 1) }
+        watch(queue, uid(41))
+        gate.trySend(Unit)
+        until { attempts.get() == 2 }
+        delay(100)
+        assertEquals("a stopped batch does not hold", 1, queued(replica).size)
+
+        replay = { answer(it) }
+        watch(queue, uid(42))
+        gate.trySend(Unit)
+        until { queued(replica).isEmpty() }
     }
 
     @Test

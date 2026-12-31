@@ -28,10 +28,14 @@ abstract class ActionQueueCase {
 
     /** A request sent while set fails before the server sees it, as offline. */
     @Volatile var offline = false
+
+    /** Requests the client made, answered or not. */
+    val attempts = AtomicInteger()
     val server =
         FakeServer(
             OkHttpClient.Builder()
                 .addInterceptor { chain ->
+                    attempts.incrementAndGet()
                     if (offline) throw IOException("offline")
                     chain.proceed(chain.request())
                 }
