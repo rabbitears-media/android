@@ -65,9 +65,9 @@ fun Grid(kind: ItemKind) {
     LaunchedEffect(nav.playlists) { if (!nav.playlists.loaded) nav.playlists.load() }
     LaunchedEffect(view) {
         when (view) {
-            GridView.Titles -> Unit
+            GridView.Titles,
+            GridView.Collections -> Unit
             GridView.Playlists -> nav.playlists.load()
-            GridView.Collections -> nav.collections.load()
             GridView.Stations -> nav.stations.load(type)
         }
     }
