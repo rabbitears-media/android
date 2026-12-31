@@ -23,10 +23,11 @@ import enterprises.legitimate.rabbitears.kit.AudioOutput
  * The music's ExoPlayer, one per process, which the media session in [PlaybackService] publishes to
  * the notification and the lock screen. It holds only the song playing; the queue is the music
  * player's. [onPlay] runs before each play so the service is up to keep it going in the background.
+ * The player is built when first asked for: a song loads, or the service takes it.
  */
 @OptIn(UnstableApi::class)
-class ExoAudioOutput(context: Context, private val onPlay: () -> Unit) : AudioOutput {
-    val player: ExoPlayer =
+class ExoAudioOutput(private val context: Context, private val onPlay: () -> Unit) : AudioOutput {
+    private val lazyPlayer = lazy {
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(serverMedia(context))
             .setAudioAttributes(
@@ -38,6 +39,10 @@ class ExoAudioOutput(context: Context, private val onPlay: () -> Unit) : AudioOu
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
+            .also { it.addListener(listener) }
+    }
+
+    val player: ExoPlayer by lazyPlayer
 
     override var onFailure: ((String) -> Unit)? = null
     override var onEnd: (() -> Unit)? = null
@@ -50,33 +55,30 @@ class ExoAudioOutput(context: Context, private val onPlay: () -> Unit) : AudioOu
 
     override var onPausedChanged: (() -> Unit)? = null
 
-    init {
-        player.addListener(
-            object : Player.Listener {
-                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                    isPaused = !playWhenReady
-                    onPausedChanged?.invoke()
-                }
+    private val listener =
+        object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                isPaused = !playWhenReady
+                onPausedChanged?.invoke()
+            }
 
-                override fun onPositionDiscontinuity(
-                    oldPosition: Player.PositionInfo,
-                    newPosition: Player.PositionInfo,
-                    reason: Int,
-                ) {
-                    beat++
-                }
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                beat++
+            }
 
-                override fun onPlayerError(error: PlaybackException) {
-                    onFailure?.invoke("${error.errorCodeName}: ${error.message}")
-                }
+            override fun onPlayerError(error: PlaybackException) {
+                onFailure?.invoke("${error.errorCodeName}: ${error.message}")
+            }
 
-                override fun onPlaybackStateChanged(state: Int) {
-                    beat++
-                    if (state == Player.STATE_ENDED) onEnd?.invoke()
-                }
-            },
-        )
-    }
+            override fun onPlaybackStateChanged(state: Int) {
+                beat++
+                if (state == Player.STATE_ENDED) onEnd?.invoke()
+            }
+        }
 
     override fun load(url: String, hls: Boolean, song: MusicSong, artUrl: String?) {
         val metadata =
@@ -106,22 +108,25 @@ class ExoAudioOutput(context: Context, private val onPlay: () -> Unit) : AudioOu
     }
 
     override fun pause() {
-        player.playWhenReady = false
+        built()?.playWhenReady = false
     }
 
-    override fun seek(ms: Long) = player.seekTo(maxOf(0, ms))
+    override fun seek(ms: Long) {
+        built()?.seekTo(maxOf(0, ms))
+    }
 
     override fun stop() {
+        val player = built() ?: return
         player.playWhenReady = false
         player.stop()
         player.clearMediaItems()
     }
 
     override val positionMs: Long
-        get() = player.currentPosition
+        get() = built()?.currentPosition ?: 0
 
-    val durationMs: Long
-        get() = player.duration.takeIf { it != C.TIME_UNSET } ?: 0
+    /** The player if it has been built; what has no song to act on does not build one. */
+    internal fun built(): ExoPlayer? = if (lazyPlayer.isInitialized()) lazyPlayer.value else null
 
     companion object {
         /** A song on the device's own files needs no Wi-Fi lock to play through. */
