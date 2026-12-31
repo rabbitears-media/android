@@ -230,10 +230,7 @@ class PlaybackService : MediaLibraryService() {
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
-        ): ListenableFuture<LibraryResult<MediaItem>> =
-            Futures.immediateFuture(
-                LibraryResult.ofItem(item(AutoLibrary.Node(AutoLibrary.ROOT, "Music")), params),
-            )
+        ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(root(params))
 
         override fun onGetChildren(
             session: MediaLibrarySession,
@@ -331,23 +328,6 @@ class PlaybackService : MediaLibraryService() {
         return stars()?.let { id in it }
     }
 
-    private fun item(node: AutoLibrary.Node): MediaItem =
-        MediaItem.Builder()
-            .setMediaId(node.id)
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(node.title)
-                    .setSubtitle(node.subtitle)
-                    .setIsBrowsable(!node.playable)
-                    .setIsPlayable(node.playable)
-                    .setMediaType(
-                        if (node.playable) MediaMetadata.MEDIA_TYPE_MUSIC
-                        else MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
-                    )
-                    .build(),
-            )
-            .build()
-
     /**
      * The notification controller's commands are what the notification, the lock screen and other
      * system controls offer, so tuning in or out of a station swaps them.
@@ -383,6 +363,32 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
+        /**
+         * The root of the browse tree. A resumption request (System UI after a reboot, which loads
+         * the root's children for a playable item to offer) is refused: the root holds only
+         * folders, so none could show.
+         */
+        fun root(params: LibraryParams?): LibraryResult<MediaItem> =
+            if (params?.isRecent == true) LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED)
+            else LibraryResult.ofItem(item(AutoLibrary.Node(AutoLibrary.ROOT, "Music")), params)
+
+        internal fun item(node: AutoLibrary.Node): MediaItem =
+            MediaItem.Builder()
+                .setMediaId(node.id)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(node.title)
+                        .setSubtitle(node.subtitle)
+                        .setIsBrowsable(!node.playable)
+                        .setIsPlayable(node.playable)
+                        .setMediaType(
+                            if (node.playable) MediaMetadata.MEDIA_TYPE_MUSIC
+                            else MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+                        )
+                        .build(),
+                )
+                .build()
+
         /** The most pixels a side of the notification's art is kept at, whatever the cover's. */
         const val ART_MAX_PX = 1024
 

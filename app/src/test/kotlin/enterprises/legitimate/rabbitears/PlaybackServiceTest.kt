@@ -2,7 +2,11 @@ package enterprises.legitimate.rabbitears
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.SessionError
 import androidx.test.core.app.ApplicationProvider
+import enterprises.legitimate.rabbitears.kit.AutoLibrary
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -18,7 +22,10 @@ class PlaybackServiceTest {
 
     private fun png(width: Int, height: Int): ByteArray =
         ByteArrayOutputStream()
-            .also { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
+            .also {
+                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    .compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
             .toByteArray()
 
     @Test
@@ -32,5 +39,19 @@ class PlaybackServiceTest {
     fun aSmallerCoverIsLeftAlone() {
         val art = PlaybackService.artLoader(context).decodeBitmap(png(300, 200)).get()
         assertEquals(300 to 200, art.width to art.height)
+    }
+
+    @Test
+    fun aBrowserGetsTheMusicRoot() {
+        val root = PlaybackService.root(LibraryParams.Builder().build())
+        assertEquals(LibraryResult.RESULT_SUCCESS, root.resultCode)
+        assertEquals(AutoLibrary.ROOT, root.value?.mediaId)
+    }
+
+    @Test
+    fun aResumptionRequestIsRefusedForWantOfAPlayableItem() {
+        val root = PlaybackService.root(LibraryParams.Builder().setRecent(true).build())
+        assertEquals(SessionError.ERROR_NOT_SUPPORTED, root.resultCode)
+        assertEquals(null, root.value)
     }
 }
