@@ -16,22 +16,20 @@ object ImageOrientation {
         if (orientation !in 2..8) return source
         val turned = orientation >= 5
         val out = IntArray(source.argb.size)
-        val outWidth = if (turned) h else w
         for (y in 0 until h) {
             for (x in 0 until w) {
-                val (nx, ny) =
+                out[
                     when (orientation) {
-                        2 -> w - 1 - x to y
-                        3 -> w - 1 - x to h - 1 - y
-                        4 -> x to h - 1 - y
-                        5 -> y to x
-                        6 -> h - 1 - y to x
-                        7 -> h - 1 - y to w - 1 - x
-                        else -> y to w - 1 - x
-                    }
-                out[ny * outWidth + nx] = source.argb[y * w + x]
+                        2 -> y * w + w - 1 - x
+                        3 -> (h - 1 - y) * w + w - 1 - x
+                        4 -> (h - 1 - y) * w + x
+                        5 -> x * h + y
+                        6 -> x * h + h - 1 - y
+                        7 -> (w - 1 - x) * h + h - 1 - y
+                        else -> (w - 1 - x) * h + y
+                    }] = source.argb[y * w + x]
             }
         }
-        return Pixels(outWidth, if (turned) w else h, out)
+        return Pixels(if (turned) h else w, if (turned) w else h, out)
     }
 }

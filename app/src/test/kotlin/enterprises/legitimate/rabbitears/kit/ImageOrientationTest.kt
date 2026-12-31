@@ -29,6 +29,17 @@ class ImageOrientationTest {
     }
 
     @Test
+    fun aSquareAndAWidePhotoTurnSoSwappedAxesFail() {
+        val wide = Pixels(4, 1, intArrayOf(1, 2, 3, 4))
+        val tall = ImageOrientation.upright(wide, 6)
+        assertEquals(listOf(1, 4), listOf(tall.width, tall.height))
+        assertEquals(listOf(1, 2, 3, 4), tall.argb.toList())
+        val back = ImageOrientation.upright(wide, 8)
+        assertEquals(listOf(1, 4), listOf(back.width, back.height))
+        assertEquals(listOf(4, 3, 2, 1), back.argb.toList())
+    }
+
+    @Test
     fun anUprightOrUndefinedOrientationLeavesThePhotoAlone() {
         listOf(0, 1, 9, -1).forEach { assertSame(photo, ImageOrientation.upright(photo, it)) }
     }
