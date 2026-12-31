@@ -193,7 +193,7 @@ class PlaylistEntriesTest {
             }
         }
         val entries = model.entries(uid(4))!!
-        assertTrue(model.move(entries[3], 1))
+        assertTrue(model.move(entries[3], after = entries[0].id))
         val body = synced.lastBody()!!
         assertEquals("a0V", body["rank"]?.jsonPrimitive?.content)
         assertNull(body["position"]?.jsonPrimitive?.contentOrNull)
@@ -204,7 +204,7 @@ class PlaylistEntriesTest {
         assertEquals(uid(1), moved.modifiedBy)
         assertEquals(listOf(40, 43, 41, 42).map(::uid), model.entries(uid(4))!!.map { it.id })
 
-        assertTrue(model.move(entries[0], 2))
+        assertTrue(model.move(entries[0], after = entries[2].id))
         assertEquals(
             "between equal ranks lands after both",
             "a2",
@@ -224,6 +224,55 @@ class PlaylistEntriesTest {
             synced.queued(),
         )
         assertNull(model.error)
+    }
+
+    private suspend fun stored() =
+        synced.replica.read { db ->
+            db.rows(
+                "SELECT id FROM playlist_entry WHERE playlist_id = ? ORDER BY rank, id",
+                idBytes(4),
+            ) {
+                Uid.text(it.getBlob(0))
+            }
+        }
+
+    @Test
+    fun aMoveLandsWhereTheShownListPutsItWhateverIsHiddenBetween() = runBlocking {
+        synced.replica.seed { db ->
+            for ((number, rank, rating) in
+                listOf(
+                    Triple(40, "a0", "PG"),
+                    Triple(41, "a1", "PG-13"),
+                    Triple(42, "a2", "PG"),
+                    Triple(43, "a3", "PG"),
+                )) {
+                db.item(20 + number, "movie", "Movie $number", rating = rating)
+                db.entry(number, playlist = 4, item = 20 + number, rank = rank)
+            }
+            db.execute("UPDATE playlist_share SET access = 'write'")
+        }
+        val kit = synced.playlists(2, adult = false)
+        val shown = kit.entries(uid(4))!!
+        assertEquals(
+            "the PG-13 entry is hidden",
+            listOf(40, 42, 43).map(::uid),
+            shown.map { it.id },
+        )
+
+        assertTrue(kit.move(shown[0], after = shown[1].id))
+        assertEquals(
+            "hidden entries keep their order and the move follows the shown entry above it",
+            listOf(41, 42, 40, 43).map(::uid),
+            stored(),
+        )
+        assertEquals(listOf(42, 40, 43).map(::uid), kit.entries(uid(4))!!.map { it.id })
+
+        assertTrue(kit.move(shown[2], after = null))
+        assertEquals(
+            "to the top is above every hidden entry",
+            listOf(43, 41, 42, 40).map(::uid),
+            stored(),
+        )
     }
 
     @Test

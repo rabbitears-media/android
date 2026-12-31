@@ -475,14 +475,17 @@ class PlaylistsModel(
         reload()
     }
 
-    /** Moves an entry to [position], counted from 0 at the top. */
-    suspend fun move(entry: PlaylistEntry, position: Int) = write {
+    /**
+     * Moves an entry to follow [after], the entry shown above its new place, or to the top when
+     * null; entries hidden from the profile keep their order around it.
+     */
+    suspend fun move(entry: PlaylistEntry, after: String?) = write {
         val rank = replica.read { db ->
-            PlaylistRows.rank(
+            PlaylistRows.rankAfter(
                 db,
                 ReplicaRows.id(entry.playlistId),
                 ReplicaRows.id(entry.id),
-                position,
+                after?.let(ReplicaRows::id),
             )
         }
         queue.rankEntry(profileId, entry, rank)

@@ -473,9 +473,11 @@ fun PlaylistScreen(id: String) {
         ) { entry, from ->
             moves += 1
             val mine = moves
-            val at = loaded.value.orEmpty().indexOfFirst { it.id == entry.id }
+            val shown = loaded.value.orEmpty()
+            val at = shown.indexOfFirst { it.id == entry.id }
             scope.launch {
-                if (at != from && !model.move(entry, at)) refused = model.error
+                if (at != from && !model.move(entry, shown.getOrNull(at - 1)?.id))
+                    refused = model.error
                 if (mine == moves) loaded.reload()
             }
         }

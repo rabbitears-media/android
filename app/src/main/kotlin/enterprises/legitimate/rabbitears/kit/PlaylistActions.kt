@@ -330,15 +330,43 @@ internal fun PlaylistRows.rank(
     playlist: ByteArray,
     except: ByteArray?,
     at: Int,
+): String = rankAt(storedRanks(db, playlist, except).map { it.second }, at)
+
+/**
+ * A rank for the place straight after the entry [after], or at the top when null, among the
+ * playlist's entries other than [except]: where a move lands when entries between [after] and the
+ * next shown one are hidden, which keep their order. An [after] no longer there is last.
+ */
+internal fun PlaylistRows.rankAfter(
+    db: SQLiteConnection,
+    playlist: ByteArray,
+    except: ByteArray?,
+    after: ByteArray?,
 ): String {
-    val ranks =
-        db.rows(
-            "SELECT rank FROM playlist_entry WHERE playlist_id = ? AND id IS NOT ? ORDER BY rank, id",
-            playlist,
-            except,
-        ) {
-            it.getText(0)
-        }
+    val stored = storedRanks(db, playlist, except)
+    val at =
+        if (after == null) 0
+        else
+            stored
+                .indexOfFirst { it.first.contentEquals(after) }
+                .let { if (it < 0) stored.size else it + 1 }
+    return rankAt(stored.map { it.second }, at)
+}
+
+private fun storedRanks(
+    db: SQLiteConnection,
+    playlist: ByteArray,
+    except: ByteArray?,
+): List<Pair<ByteArray, String>> =
+    db.rows(
+        "SELECT id, rank FROM playlist_entry WHERE playlist_id = ? AND id IS NOT ? ORDER BY rank, id",
+        playlist,
+        except,
+    ) {
+        it.getBlob(0) to it.getText(1)
+    }
+
+private fun rankAt(ranks: List<String>, at: Int): String {
     val index = at.coerceIn(0, ranks.size)
     val lower = if (index > 0) ranks[index - 1] else null
     return FractionalIndex.key(lower, ranks.drop(index).firstOrNull { it != lower })
