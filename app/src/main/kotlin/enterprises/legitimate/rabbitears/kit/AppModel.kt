@@ -10,10 +10,9 @@ import enterprises.legitimate.rabbitears.api.models.DeviceHouseholdInput
 import enterprises.legitimate.rabbitears.api.models.DeviceLinkCreated
 import enterprises.legitimate.rabbitears.api.models.DeviceLinkInput
 import enterprises.legitimate.rabbitears.api.models.DeviceLinkStatus
-import enterprises.legitimate.rabbitears.api.models.Event
-import enterprises.legitimate.rabbitears.api.models.EventKind
 import enterprises.legitimate.rabbitears.api.models.HouseholdChoice
 import enterprises.legitimate.rabbitears.api.models.JoinPreview
+import enterprises.legitimate.rabbitears.api.models.LibraryKind
 import enterprises.legitimate.rabbitears.api.models.Me
 import enterprises.legitimate.rabbitears.api.models.Platform
 import enterprises.legitimate.rabbitears.api.models.ProfilePreferences
@@ -36,6 +35,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -959,26 +959,36 @@ class AppModel(
         librarySections = LibrarySection.visible(store.server?.let(store::libraryKinds))
     }
 
-    /** A server that cannot answer keeps the sections as they were. */
+    /**
+     * Reads which kinds of library the replica holds; before its first snapshot the sections stay
+     * as they were.
+     */
     suspend fun loadLibrarySections() {
-        val api = api?.takeIf { !offline } ?: return
+        val replica = sync?.replica?.takeIf { !it.isEmpty } ?: return
         val kinds =
             runCatching {
-                pages { o ->
-                    api.call { libraries.listLibraries(limit = Paging.PAGE, offset = o ?: 0) }
-                        .let { it.items to it.nextOffset }
+                replica.read { db ->
+                    db.rows("SELECT DISTINCT kind FROM library") { s ->
+                        LibraryKind.entries.firstOrNull { it.value == s.getText(0) }
+                    }
                 }
             }
                 .getOrNull()
-                ?.map { it.kind }
+                ?.filterNotNull()
                 ?.toSet() ?: return
         store.server?.let { store.setLibraryKinds(it, kinds) }
         librarySections = LibrarySection.visible(kinds)
     }
 
-    /** A library change, or a batch that says to read everything, changes the sections. */
-    suspend fun librariesChanged(batch: List<Event>) {
-        if (batch.isEmpty() || batch.any { it.kind == EventKind.library }) loadLibrarySections()
+    /** Reads the sections again at each change to the replica's library table, until cancelled. */
+    suspend fun followLibrarySections() {
+        sync
+            ?.replica
+            ?.changes
+            ?.filter {
+                it.group == Replica.Group.Library && it.rows?.containsKey("library") != false
+            }
+            ?.collect { loadLibrarySections() }
     }
 
     /** What a pull to refresh runs: the sections and [reload], returning once both are applied. */

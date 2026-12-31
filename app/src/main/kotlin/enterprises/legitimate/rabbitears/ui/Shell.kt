@@ -364,15 +364,10 @@ private fun Browse(app: AppModel) {
     // The stars on pages and in menus read the replica, again on each change to its favorites.
     LaunchedEffect(nav, live.favorites) { nav.favorites.load() }
     // The first start is the one Browse shows on, which the effects below already cover; asking
-    // again on it would fetch everything twice. The libraries are asked on each return, as the
-    // server tells of a library's scan, not of its making or removal.
+    // again on it would fetch everything twice.
     var started by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
-        if (!started) started = true
-        else {
-            scope.launch { app.returnToPublic() }
-            scope.launch { app.loadLibrarySections() }
-        }
+        if (!started) started = true else scope.launch { app.returnToPublic() }
     }
     // Setting the active profile moves the counts of every group it filters, which is no change
     // to read for: only a move past what they were when this profile's screens began is.
@@ -386,10 +381,10 @@ private fun Browse(app: AppModel) {
     LaunchedEffect(nav, profile.hideKidsContent) {
         nav.catalog.hideKids(profile.hideKidsContent == true)
     }
-    // The tabs follow the libraries the server has, read again on sign-in, on a library change and
-    // on returning to the foreground.
+    // The tabs follow the libraries the replica holds, which the sync brings on a library's making
+    // or removal, also on returning to the foreground.
     LaunchedEffect(nav, app.offline) { app.loadLibrarySections() }
-    LaunchedEffect(nav) { live.events.collect { app.librariesChanged(it) } }
+    LaunchedEffect(nav) { app.followLibrarySections() }
     LaunchedEffect(nav, live.stations) { if (live.stations != moved[1]) nav.stations.load() }
     LaunchedEffect(nav, live.playlists) { if (live.playlists != moved[2]) nav.playlists.load() }
     // The Watch Together banner reads them again on each of its events and on a resync, which the
