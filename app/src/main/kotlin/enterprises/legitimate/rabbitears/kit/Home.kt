@@ -133,8 +133,9 @@ class HomeModel(
 
     /**
      * [home] in the replica's order of rows without those turned off, each entry whose item or
-     * video the replica no longer has dropped, a row left empty with it, and the replica's watch
-     * state where newer. Before the first snapshot, or with the replica unread, [home] as it is.
+     * video the replica does not show the profile dropped, a row left empty with it, and the
+     * replica's watch state where newer. Before the first snapshot, or with the replica unread,
+     * [home] as it is.
      */
     private suspend fun local(home: Home): List<HomeRow> {
         val ids =
@@ -147,8 +148,10 @@ class HomeModel(
                     val list = ReplicaRows.json(ids.distinct())
                     val held =
                         db.rows(
-                                "SELECT id FROM item WHERE ${ReplicaRows.inIds("id", "?")}",
+                                "SELECT id FROM item WHERE ${ReplicaRows.inIds("id", "?")} " +
+                                    "AND ${seenBy("item.id")}",
                                 list,
+                                ReplicaRows.id(profileId),
                             ) {
                                 Uid.text(it.getBlob(0))
                             }

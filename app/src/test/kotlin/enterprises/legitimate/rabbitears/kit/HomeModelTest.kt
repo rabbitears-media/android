@@ -207,6 +207,22 @@ class HomeModelTest {
     }
 
     @Test
+    fun anEntryTheProfileMayNoLongerOpenIsDroppedAndOneItMayStays() = runBlocking {
+        val replica = fixture.v1 { db ->
+            db.account(1, "Avery")
+            db.account(3, "Kit", kind = "kid", movies = "PG")
+            db.item(20, "movie", "Dune", rating = "R")
+            db.item(21, "movie", "Flow", rating = "PG")
+        }
+        keep(replica, home(row("recently_added", entry(20), entry(21))), profile = 3)
+        server.before = { throw IOException("connection refused") }
+        val kit = model(replica, profile = 3)
+        kit.load()
+
+        assertEquals(listOf(HomeRowKind.recently_added to listOf(uid(21))), shown(kit))
+    }
+
+    @Test
     fun aVideoTheReplicaHasNoWatchStateForKeepsTheServersAndAWatchStateOfNoneIsUnwatched() =
         runBlocking {
             val replica = household()
@@ -375,6 +391,12 @@ class HomeModelTest {
     @Test
     fun aKidNeverSeesAnAdultsKeptAnswer() = runBlocking {
         val replica = household()
+        replica.seed { db ->
+            db.execute(
+                "UPDATE item_metadata SET content_rating = 'PG' WHERE item_id = ?",
+                idBytes(22),
+            )
+        }
         keep(replica, home(row("recently_added", entry(20), entry(21))), profile = 1)
         server.before = { throw IOException("connection refused") }
         val kit = model(replica, profile = 3)
