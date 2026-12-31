@@ -58,7 +58,6 @@ import enterprises.legitimate.rabbitears.RabbitEarsApp
 import enterprises.legitimate.rabbitears.api.models.LibraryKind
 import enterprises.legitimate.rabbitears.api.models.PlaylistEntryKind
 import enterprises.legitimate.rabbitears.api.models.Station
-import enterprises.legitimate.rabbitears.api.models.StationOnAir
 import enterprises.legitimate.rabbitears.api.models.StationOrder
 import enterprises.legitimate.rabbitears.api.models.StationProgram
 import enterprises.legitimate.rabbitears.api.models.StationTimeRange
@@ -117,8 +116,8 @@ fun StationIdentity(
 }
 
 @Composable
-fun StationArt(station: Station, modifier: Modifier, onAir: StationOnAir = station.onAir) {
-    val program = onAir.now ?: onAir.next
+fun StationArt(station: Station, modifier: Modifier) {
+    val program = station.onAir.now ?: station.onAir.next
     if (program == null || station.imageUrl != null)
         StationIdentity(station.name, modifier, imageUrl = station.imageUrl)
     else Art(programArt(program), artColor(station.id), modifier, PlaceholderKind.Station)
@@ -303,12 +302,26 @@ fun StationScreen(id: String) {
     val nav = LocalNav.current
     val process = LocalContext.current.applicationContext as RabbitEarsApp
     val model = nav.stations
-    LaunchedEffect(id, nav.app.live.stations) { model.get(id) }
+    var read by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id, nav.app.live.stations) {
+        model.get(id)
+        read = true
+    }
     val station = model.stations.firstOrNull { it.id == id }
     val owned = station?.mine == true
+    // What is on, how long is left and where today is move with the clock.
+    val now by
+        produceState(Instant.now()) {
+            while (true) {
+                delay(CLOCK_TICK_MS)
+                value = Instant.now()
+            }
+        }
+    val today = now.atZone(nav.app.serverZone).toLocalDate()
+    // Rewritten whenever the stations change, which a reschedule or a program boundary does.
     val programs by
-        produceState<List<StationProgram>?>(null, id, station?.modifiedAt) {
-            value = model.schedule(id, LocalDate.now(nav.app.serverZone))
+        produceState<List<StationProgram>?>(null, id, nav.app.live.stations, today) {
+            value = model.schedule(id, today)
         }
     val wide = LocalWidth.current.wide
     // Use rules asks first, then edits new rules; Edit rules opens the saved ones.

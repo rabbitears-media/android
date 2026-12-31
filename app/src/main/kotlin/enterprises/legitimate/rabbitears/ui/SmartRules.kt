@@ -39,6 +39,7 @@ import enterprises.legitimate.rabbitears.api.models.SmartMatch
 import enterprises.legitimate.rabbitears.kit.SmartCatalog
 import enterprises.legitimate.rabbitears.kit.SmartDraft
 import enterprises.legitimate.rabbitears.kit.SmartType
+import enterprises.legitimate.rabbitears.kit.Stations
 import enterprises.legitimate.rabbitears.kit.StatusMark
 import enterprises.legitimate.rabbitears.kit.label
 import enterprises.legitimate.rabbitears.ui.theme.Palette
@@ -158,7 +159,9 @@ fun SmartRulesDialog(
                         LibraryKind.entries
                             .filter { it != LibraryKind.unknown_default_open_api }
                             .forEach {
-                                Chip(kindLabel(it), it == kind) { if (enabled) draft.choose(it) }
+                                Chip(Stations.kindLabel(it), it == kind) {
+                                    if (enabled) draft.choose(it)
+                                }
                             }
                     }
                 val many = draft.groups.size > 1
