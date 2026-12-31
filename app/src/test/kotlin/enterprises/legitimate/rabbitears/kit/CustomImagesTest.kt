@@ -71,7 +71,7 @@ class CustomImagesTest {
         server.on("PUT /stations/5/image")
         server.on("DELETE /stations/5/image", 204)
 
-        assertTrue(model.set(ImageSource.File(byteArrayOf(1, 2, 3)), playlist))
+        assertTrue(model.set(ImageSource.File { byteArrayOf(1, 2, 3) }, playlist))
         assertEquals(3, server.called("PUT /profiles/1/playlists/3/image").single().body.length)
 
         assertTrue(
@@ -93,6 +93,31 @@ class CustomImagesTest {
         assertTrue(model.remove(ImageTarget.Station("5")))
         assertEquals(1, server.called("DELETE /stations/5/image").size)
         assertNull(model.error)
+    }
+
+    @Test
+    fun anUnreadableFileIsRefusedLocallyWithoutARequest() = runBlocking {
+        assertFalse(model.set(ImageSource.File { null }, playlist))
+        assertEquals("That file is not an image.", model.error)
+        assertFalse(model.busy)
+        assertTrue(server.called("PUT /profiles/1/playlists/3/image").isEmpty())
+    }
+
+    @Test
+    fun theModelIsBusyWhileAFileIsRead() = runBlocking {
+        server.on("PUT /profiles/1/playlists/3/image")
+        var busyWhileReading = false
+        assertTrue(
+            model.set(
+                ImageSource.File {
+                    busyWhileReading = model.busy
+                    byteArrayOf(1)
+                },
+                playlist,
+            ),
+        )
+        assertTrue(busyWhileReading)
+        assertFalse(model.busy)
     }
 
     @Test

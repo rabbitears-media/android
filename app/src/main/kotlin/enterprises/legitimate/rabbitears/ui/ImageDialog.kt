@@ -110,11 +110,11 @@ fun ImageDialog(request: ImageRequest, onDone: (Boolean) -> Unit) {
     }
     val picker =
         rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
-            uri?.let { run { ImageSource.File(jpeg(context, it) ?: ByteArray(0)) } }
+            uri?.let { run { ImageSource.File { jpeg(context, it) } } }
         }
     val files =
         rememberLauncherForActivityResult(OpenDocument()) { uri ->
-            uri?.let { run { ImageSource.File(jpeg(context, it) ?: ByteArray(0)) } }
+            uri?.let { run { ImageSource.File { jpeg(context, it) } } }
         }
     AlertDialog(
         { onDone(false) },

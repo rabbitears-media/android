@@ -33,8 +33,8 @@ sealed interface ImageTarget {
 }
 
 sealed interface ImageSource {
-    /** An image from the device, already made a JPEG the server takes. */
-    class File(val bytes: ByteArray) : ImageSource
+    /** An image from the device: [read] makes it a JPEG the server takes, or null if unreadable. */
+    class File(val read: suspend () -> ByteArray?) : ImageSource
 
     data class Artwork(val itemId: String, val kind: ArtworkKind) : ImageSource
 
@@ -92,9 +92,23 @@ class CustomImageModel(private val api: Api) {
 
     /** True once the server keeps it. */
     suspend fun set(source: ImageSource, target: ImageTarget): Boolean {
+        busy = true
+        try {
+            return upload(source, target)
+        } finally {
+            busy = false
+        }
+    }
+
+    private suspend fun upload(source: ImageSource, target: ImageTarget): Boolean {
         val body: RequestBody =
             when (source) {
-                is ImageSource.File -> source.bytes.toRequestBody(OCTETS)
+                is ImageSource.File ->
+                    source.read()?.toRequestBody(OCTETS)
+                        ?: run {
+                            error = "That file is not an image."
+                            return false
+                        }
                 is ImageSource.Artwork ->
                     json(CustomImageInput(itemId = source.itemId, kind = source.kind))
                 is ImageSource.Link ->
