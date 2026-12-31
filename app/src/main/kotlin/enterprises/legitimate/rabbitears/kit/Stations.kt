@@ -216,12 +216,13 @@ class StationsModel(
     suspend fun create(name: String, kind: LibraryKind): Station? =
         save(null, StationForm(kind = kind).also { it.name = name }.input)
 
-    /** Reads one kind's stations, or every station without [kind]. */
-    suspend fun load(kind: LibraryKind? = null) {
+    /** Reads one kind's stations, or every station without [kind]; whether they could be read. */
+    suspend fun load(kind: LibraryKind? = null): Boolean {
         val read = read(kind = kind)
         if (read != null)
             stations = if (kind == null) read else stations.filter { it.kind != kind } + read
         if (read != null || error != null) loaded = true
+        return read != null
     }
 
     /** One station, read again, replacing its copy; null when unseen, and gone from [stations]. */

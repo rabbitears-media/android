@@ -133,6 +133,12 @@ class AutoLibraryTest {
     }
 
     @Test
+    fun stationsThatCannotBeReadAreAnErrorNotAnEmptyFolder() = runBlocking {
+        val library = library { it.execute("DROP TABLE station_day") }
+        assertTrue(runCatching { library.children(AutoLibrary.STATIONS) }.isFailure)
+    }
+
+    @Test
     fun playingAnAlbumOrPlaylistQueuesItsSongsAndAPlaylistSendsItsId() = runBlocking {
         val library = library()
         val player =

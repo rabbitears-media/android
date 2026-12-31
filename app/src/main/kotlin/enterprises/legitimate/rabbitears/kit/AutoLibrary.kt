@@ -82,7 +82,9 @@ class AutoLibrary(
                     }
                 }
             STATIONS -> {
-                stations.load(LibraryKind.music)
+                // Unread is an error in the car, as for the other folders, not an empty list.
+                if (!stations.load(LibraryKind.music))
+                    throw stations.error?.let(::AppError) ?: Replica.Failure.Empty
                 stations
                     .of(LibraryKind.music)
                     .filter { it.onAir.status == StationStatus.on_air }
