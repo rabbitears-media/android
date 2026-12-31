@@ -93,6 +93,29 @@ class CastOptionsProvider : OptionsProvider {
     override fun getAdditionalSessionProviders(context: Context): List<SessionProvider>? = null
 }
 
+/** Runs [onSilent] for a key not [heard] within [timeoutMs] of its [start], on the main thread. */
+internal class ReplyDeadline<T : Any>(
+    private val timeoutMs: Long,
+    private val onSilent: (T) -> Unit,
+) {
+    private val handler = Handler(Looper.getMainLooper())
+    private val pending = mutableMapOf<T, Runnable>()
+
+    fun start(key: T) {
+        heard(key)
+        val silent = Runnable {
+            pending.remove(key)
+            onSilent(key)
+        }
+        pending[key] = silent
+        handler.postDelayed(silent, timeoutMs)
+    }
+
+    fun heard(key: T) {
+        pending.remove(key)?.let(handler::removeCallbacks)
+    }
+}
+
 /** What the output that loaded a receiver's media is told of it. */
 interface CastListener {
     fun onStream(stream: PlaybackStream)
@@ -176,6 +199,17 @@ object Casting {
     /** The Cast session's player for every receiver, made once the SDK is up. */
     private var player: Player? = null
 
+    private var cast: CastContext? = null
+
+    /** A session whose receiver says nothing of what it plays is no Rabbit Ears receiver. */
+    private val silence by lazy {
+        ReplyDeadline<CastSession>(CAPABILITIES_TIMEOUT_MS) { session ->
+            val cast = cast ?: return@ReplyDeadline
+            if (cast.sessionManager.currentCastSession === session)
+                cast.sessionManager.endCurrentSession(true)
+        }
+    }
+
     /** The receiver, an https page, reaches the server only at an https [publicUrl]. */
     fun showsButton(tv: Boolean, publicUrl: String?) =
         !tv && configured && !unavailable && publicUrl?.startsWith("https://", true) == true
@@ -200,12 +234,14 @@ object Casting {
     fun reset(sdk: CastSdk, appId: String) {
         this.sdk = sdk
         this.appId = appId
+        cast = null
         ready = false
         unavailable = false
         starting = false
     }
 
     private fun started(app: Context, cast: CastContext) {
+        this.cast = cast
         player = RemoteCastPlayer.Builder(app).build()
         cast.sessionManager.addSessionManagerListener(sessions, CastSession::class.java)
         cast.sessionManager.currentCastSession?.takeIf { it.isConnected }?.let(::connect)
@@ -219,6 +255,7 @@ object Casting {
                 received(session, text)
             }
             session.sendMessage(Cast.NAMESPACE, Cast.GET_CAPABILITIES)
+            if (receiver?.session !== session) silence.start(session)
         }
             .onFailure { Log.w(TAG, "The receiver's channel failed", it) }
     }
@@ -226,18 +263,21 @@ object Casting {
     private fun received(session: CastSession, text: String) {
         val current = receiver?.takeIf { it.session === session }
         when (val message = Cast.parse(text)) {
-            is ReceiverMessage.Capabilities ->
+            is ReceiverMessage.Capabilities -> {
+                silence.heard(session)
                 if (current != null) current.snapshot = message.snapshot
                 else {
                     receiver?.close()
                     receiver = CastReceiver(session, message.snapshot, checkNotNull(player))
                 }
+            }
             null -> Unit
             else -> current?.received(message)
         }
     }
 
     private fun disconnect(session: CastSession) {
+        silence.heard(session)
         val current = receiver?.takeIf { it.session === session } ?: return
         current.close()
         receiver = null
@@ -267,6 +307,7 @@ object Casting {
         }
 
     private const val TAG = "Casting"
+    private const val CAPABILITIES_TIMEOUT_MS = 10_000L
 }
 
 /**
