@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.edit
+import androidx.work.Configuration
 import enterprises.legitimate.rabbitears.api.models.Me
 import enterprises.legitimate.rabbitears.kit.Api
 import enterprises.legitimate.rabbitears.kit.AppModel
@@ -38,9 +39,13 @@ import kotlinx.coroutines.launch
 
 /**
  * Holds the session for the life of the process, so activities and services share one, and the
- * music, which plays on after the activity is gone.
+ * music, which plays on after the activity is gone. WorkManager starts on first use, not with the
+ * process.
  */
-class RabbitEarsApp : Application() {
+class RabbitEarsApp : Application(), Configuration.Provider {
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder().build()
+
     lateinit var app: AppModel
         private set
 
