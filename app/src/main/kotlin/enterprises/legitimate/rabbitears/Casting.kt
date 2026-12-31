@@ -330,6 +330,7 @@ class CastReceiver(
 
     /** Loads [request]; [listener] is told of the receiver's own changes to it. */
     fun load(request: CastLoad, play: Boolean, listener: CastListener) {
+        val client = client ?: return listener.onEnded("error")
         owners.take(listener)
         loadedId = request.contentId
         textShown = false
@@ -363,7 +364,6 @@ class CastReceiver(
         lastMs = request.positionMs ?: 0
         // Unknown until the receiver reports the new media's, not the last media's.
         durationMs = 0
-        val client = client ?: return listener.onEnded("error")
         client.load(data).setResultCallback {
             if (!it.status.isSuccess && owners.release(listener)) listener.onEnded("error")
         }
