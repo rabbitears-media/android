@@ -247,6 +247,24 @@ class AutoLibraryTest {
     }
 
     @Test
+    fun theAlbumsAreReadAgainWhenTheProfilesAccountChanges() = runBlocking {
+        val library = library { db ->
+            db.execute("UPDATE item SET audience = 'kids' WHERE id = ?", idBytes(40))
+        }
+        assertEquals(
+            listOf("In Rainbows", "Punisher"),
+            library.children(AutoLibrary.ALBUMS).map { it.title },
+        )
+
+        write(
+            "UPDATE account SET hide_kids_content = 1 WHERE id = ?",
+            changed("account", 1),
+            idBytes(1),
+        )
+        assertEquals(emptyList<String>(), library.children(AutoLibrary.ALBUMS).map { it.title })
+    }
+
+    @Test
     fun aClosedLibraryStopsFollowingTheReplica() = runBlocking {
         val library = library()
         library.children(AutoLibrary.ALBUMS)

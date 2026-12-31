@@ -20,17 +20,17 @@ class AutoLibrary(
     private val stations: StationsModel,
     scope: CoroutineScope,
 ) {
-    /** Moves with each commit to the library or the playlists, which end what [kept] holds. */
+    /**
+     * Moves with each commit to the library, the playlists or the household, whose account rows say
+     * what the profile may open; each ends what [kept] holds.
+     */
     private val moves = AtomicInteger()
 
     private val kept = ConcurrentHashMap<String, Pair<Int, List<Node>>>()
 
     private val watching =
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            replica.changes.collect {
-                if (it.group == Replica.Group.Library || it.group == Replica.Group.Playlists)
-                    moves.incrementAndGet()
-            }
+            replica.changes.collect { if (it.group in WATCHED) moves.incrementAndGet() }
         }
 
     /** Stops following the replica, once this library is replaced. */
@@ -170,6 +170,9 @@ class AutoLibrary(
         private const val PLAYLIST = "playlist"
         private const val STATION = "station"
         private const val RECENT_LIMIT = 20
+
+        private val WATCHED =
+            setOf(Replica.Group.Library, Replica.Group.Playlists, Replica.Group.Household)
 
         private val FOLDERS =
             listOf(
