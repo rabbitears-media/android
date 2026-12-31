@@ -28,6 +28,9 @@ class DeepLinkTest {
                 "rabbit-ears://item/$id?server=http://evil.example.com&token=x" to
                     DeepLink(id, play = false),
                 "rabbit-ears://item/$id#top" to DeepLink(id, play = false),
+                "rabbit-ears://item/$id/" to DeepLink(id, play = false),
+                "rabbit-ears://play/$id/" to DeepLink(id, play = true),
+                "rabbit-ears://play/$id/?profile=$other" to DeepLink(id, true, other),
             )
         cases.forEach { (url, link) -> assertEquals(url, link, DeepLink.parse(url)) }
     }
@@ -44,7 +47,7 @@ class DeepLinkTest {
                 "rabbit-ears://item/",
                 "rabbit-ears://item/not-an-id",
                 "rabbit-ears://item/${id}0",
-                "rabbit-ears://item/$id/",
+                "rabbit-ears://item/$id//",
                 "rabbit-ears://item/$id/extra",
                 "rabbit-ears://item//$id",
                 "rabbit-ears://item/%30192f3a4-5b6c-7d8e-9f01-23456789abcd",

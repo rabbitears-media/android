@@ -65,7 +65,7 @@ data class DeepLink(val itemId: String, val play: Boolean, val profileId: String
                     "play" -> true
                     else -> return null
                 }
-            val itemId = id(uri.rawPath?.removePrefix("/")) ?: return null
+            val itemId = id(uri.rawPath?.removePrefix("/")?.removeSuffix("/")) ?: return null
             val profiles =
                 uri.rawQuery?.split('&')?.filter { it.substringBefore('=') == "profile" }.orEmpty()
             if (profiles.size > 1) return null
