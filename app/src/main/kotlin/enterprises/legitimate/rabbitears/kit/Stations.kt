@@ -175,6 +175,7 @@ class StationsModel(
 
     /** The one pending wake at a program's start or end, and when it is due. */
     private var wakeAt: Instant? = null
+    private var wakeJob: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     fun of(kind: LibraryKind) = stations.filter { it.kind == kind }
@@ -274,11 +275,12 @@ class StationsModel(
         synchronized(this) {
             if (wakeAt?.let { next < it } == false) return
             wakeAt = next
-        }
-        scope.launch {
-            sleep(next)
-            synchronized(this@StationsModel) { if (wakeAt == next) wakeAt = null }
-            replica.elapsed(Replica.Group.Stations)
+            wakeJob?.cancel()
+            wakeJob = scope.launch {
+                sleep(next)
+                synchronized(this@StationsModel) { if (wakeAt == next) wakeAt = null }
+                replica.elapsed(Replica.Group.Stations)
+            }
         }
     }
 

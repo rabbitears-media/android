@@ -22,6 +22,7 @@ import java.time.ZoneOffset
 import java.util.Collections
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -916,6 +917,44 @@ class StationsModelWriteTest {
         until { asked.size == 2 }
         assertEquals("the next load wakes again", 2, asked.size)
         following.cancel()
+    }
+
+    @Test
+    fun anEarlierBoundaryReplacesTheWakeWaitingForALaterOne() = runBlocking {
+        val replica = fixture.v1 { db ->
+            db.account(1, "Avery")
+            db.item(20, "movie", "The Lantern Keeper")
+            db.item(21, "movie", "Salt and Ember")
+            db.station(5, "The Big Screen")
+            db.program(20, 5, 20, starts = "2026-11-15T14:00:00Z", ends = "2026-11-15T16:00:00Z")
+            db.station(6, "Late Show")
+            db.program(21, 6, 21, starts = "2026-11-15T14:00:00Z", ends = "2026-11-15T15:58:00Z")
+        }
+        val asked = Collections.synchronizedList(mutableListOf<Instant>())
+        val cancelled = Collections.synchronizedList(mutableListOf<Instant>())
+        val model =
+            stationsModel(replica, now = "2026-11-15T15:55:00Z") { at ->
+                asked += at
+                try {
+                    awaitCancellation()
+                } finally {
+                    cancelled += at
+                }
+            }
+        model.get(uid(5))
+        until { asked.size == 1 }
+        model.get(uid(6))
+        until { asked.size == 2 }
+        until { cancelled.isNotEmpty() }
+        assertEquals(
+            listOf(Instant.parse("2026-11-15T16:00:00Z"), Instant.parse("2026-11-15T15:58:00Z")),
+            asked.toList(),
+        )
+        assertEquals(
+            "the later wake is dropped",
+            listOf(Instant.parse("2026-11-15T16:00:00Z")),
+            cancelled.toList(),
+        )
     }
 
     private suspend fun until(done: () -> Boolean) {
