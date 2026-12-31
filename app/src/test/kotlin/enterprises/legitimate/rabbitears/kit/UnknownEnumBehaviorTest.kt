@@ -29,7 +29,7 @@ class UnknownEnumBehaviorTest {
 
     @Test
     fun labelsShowNothingOrANeutralWord() {
-        assertEquals("Unknown", Format.verdict(Verdict.unknown_default_open_api))
+        assertEquals("", Format.verdict(Verdict.unknown_default_open_api))
         assertEquals("Unknown device", LinkTVModel.platform(Platform.unknown_default_open_api))
         assertEquals("", HomeRows.name(HomeRowSetting.Kind.unknown_default_open_api))
         assertEquals("Shared", PlaylistShareAccess.unknown_default_open_api.label)
