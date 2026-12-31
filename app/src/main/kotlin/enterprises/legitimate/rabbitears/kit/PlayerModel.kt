@@ -347,10 +347,9 @@ class PlayerModel(
     suspend fun start(startMs: Long, audioTrackId: String? = null, play: Boolean = true) {
         this.audioTrackId = audioTrackId
         error = null
-        val receiver = output.receiver
         // A receiver cannot read this device's copy, so it plays the server's.
         if (
-            receiver == null &&
+            output.receiver == null &&
                 station == null &&
                 local != null &&
                 (preferLocal || offline?.isUnreachable == true)
@@ -358,6 +357,8 @@ class PlayerModel(
             return playLocal(startMs)
         val facts = capabilities.facts()
         api.endpoint.confirmHome(api, facts.path)
+        // Read after the check, which a Cast session may end.
+        val receiver = output.receiver
         val snapshot = Cast.snapshot(receiver, facts, api.endpoint, quality)
         val platform = Cast.platform(receiver)
         sent = snapshot

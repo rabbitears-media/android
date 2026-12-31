@@ -1,6 +1,7 @@
 package enterprises.legitimate.rabbitears.kit
 
 import enterprises.legitimate.rabbitears.api.infrastructure.Serializer
+import enterprises.legitimate.rabbitears.api.models.CapabilitySnapshot
 import enterprises.legitimate.rabbitears.api.models.Item
 import enterprises.legitimate.rabbitears.api.models.ThroughputTelemetry
 import java.util.concurrent.CountDownLatch
@@ -321,6 +322,33 @@ class PlayerModelTest {
         assertTrue(named.contains(""""editionId":"32""""))
         // The generated client writes an unset optional as null, which the server reads as absent.
         assertTrue(plain.contains(""""editionId":null"""))
+    }
+
+    @Test
+    fun aCastSessionEndingDuringTheHomeCheckStartsTheTitleOnThisDevice() = runBlocking {
+        var cast: CapabilitySnapshot? =
+            Snapshot.snapshot(facts, server.api().endpoint, QualityChoice.Auto)
+        // The real receiver link reads its snapshot from the cast that is current.
+        val link =
+            object : Receiver {
+                override val snapshot
+                    get() = checkNotNull(cast)
+
+                override fun load(request: CastLoad, play: Boolean) = Unit
+
+                override fun showText(index: Int?) = Unit
+            }
+        val casting =
+            object : VideoOutput by output {
+                override val receiver: Receiver?
+                    get() = link.takeIf { cast != null }
+            }
+        server.before = { if (it == "POST /local-checks") cast = null }
+        server.on("POST /playback/sessions", 201, stream())
+        val cut = PlayerModel(server.api(), "1", "101", casting, capabilities, scope)
+        cut.start(0)
+        assertNull(cut.error)
+        assertEquals(1, output.loads.size)
     }
 
     @Test
