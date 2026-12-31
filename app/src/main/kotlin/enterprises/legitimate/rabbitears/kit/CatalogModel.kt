@@ -440,7 +440,7 @@ class CatalogModel(
                 "AND ${browsedBy("ws.item_id")} AND ${ReplicaRows.inIds("ws.item_id", "?")} " +
                 "AND $CATALOG_WATCH"
 
-        const val SEARCH_LIMIT = 30
+        const val SEARCH_LIMIT = 20
         const val SEARCH_PAUSE_MS = 300L
 
         /**
