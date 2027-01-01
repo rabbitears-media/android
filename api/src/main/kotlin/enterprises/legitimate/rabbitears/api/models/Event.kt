@@ -45,7 +45,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param collectionId
  * @param watchTogetherId
  * @param libraryId
- * @param requestId The request of a request event; `change` is its new status.
+ * @param requestId The request of a request event; `change` is its new status, `withdrawn` when a requester took back their ask, or `deleted`.
  */
 @Serializable
 
@@ -84,7 +84,7 @@ data class Event (
     @SerialName(value = "libraryId")
     val libraryId: kotlin.String? = null,
 
-    /* The request of a request event; `change` is its new status. */
+    /* The request of a request event; `change` is its new status, `withdrawn` when a requester took back their ask, or `deleted`. */
     @SerialName(value = "requestId")
     val requestId: kotlin.String? = null
 

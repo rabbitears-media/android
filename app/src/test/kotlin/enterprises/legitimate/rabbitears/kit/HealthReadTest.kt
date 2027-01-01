@@ -119,7 +119,7 @@ class HealthReadTest {
             answers(body)
             val health = base.health(server.http, 1_000)
             assertEquals(field, defaults[field], broken.getValue(field).second(health))
-            assertEquals(field, "0.63.0", health.version)
+            assertEquals(field, "0.64.0", health.version)
             if (field != "serverId") assertEquals(field, id, health.serverId)
             if (field != "serverName") assertEquals(field, "Test", health.serverName)
             if (field != "publicUrl")
@@ -170,7 +170,7 @@ class HealthReadTest {
             launch.restore()
             launch.restore()
             assertEquals(field, Phase.Browsing, launch.phase)
-            assertEquals(field, "0.63.0", launch.serverVersion)
+            assertEquals(field, "0.64.0", launch.serverVersion)
             assertEquals(
                 field,
                 if (field == "serverName") null else "Test",
@@ -200,7 +200,7 @@ class HealthReadTest {
         answers(recorded)
         server.on("GET /me", body = Json.me())
         app.restore()
-        assertEquals("0.63.0", app.serverVersion)
+        assertEquals("0.64.0", app.serverVersion)
         assertTrue(errors.recent.isEmpty())
     }
 
@@ -210,14 +210,14 @@ class HealthReadTest {
         server.on("GET /me", body = Json.me())
         server.on("POST /auth/sign-out", 204)
         app.restore()
-        assertEquals("0.63.0", app.serverVersion)
+        assertEquals("0.64.0", app.serverVersion)
         app.signOut()
         assertNull(app.serverVersion)
 
         store.server = "http://192.168.1.20:8477"
         store.token = "t1"
         app.restore()
-        assertEquals("0.63.0", app.serverVersion)
+        assertEquals("0.64.0", app.serverVersion)
         server.respond = { if (it.url.encodedPath.endsWith("/health")) 503 to "" else null }
         server.error("GET /me", 401, "unauthorized")
         app.restore()

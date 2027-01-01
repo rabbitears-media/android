@@ -25,17 +25,17 @@ class RetiredCreditTest {
 
     @After fun tearDown() = runBlocking { fixtures.forEach { it.remove() } }
 
+    /** The v1 schema holds shown_credit as a view, as the server at this release ships it. */
     private val shapes: Map<String, (SQLiteConnection) -> Unit> =
         mapOf(
-            "a table" to { it.execute("INSERT INTO shown_credit SELECT id FROM credit") },
-            "a view" to
+            "a table" to
                 {
-                    it.execute("DROP TABLE shown_credit")
-                    it.execute(
-                        "CREATE VIEW shown_credit AS SELECT id AS credit_id FROM credit_shown",
-                    )
+                    it.execute("DROP VIEW shown_credit")
+                    it.execute("CREATE TABLE shown_credit (credit_id BLOB, PRIMARY KEY (credit_id))")
+                    it.execute("INSERT INTO shown_credit SELECT id FROM credit")
                 },
-            "absent" to { it.execute("DROP TABLE shown_credit") },
+            "a view" to {},
+            "absent" to { it.execute("DROP VIEW shown_credit") },
         )
 
     /** Each shape's replica of Dune and Arrakis, as the next launch opens it. */

@@ -39,7 +39,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param profilePath
  * @param headshotUrl Server-relative URL of the person's headshot, served by getArtwork; it changes exactly when the image does. Absent when there is none.
  * @param character Cast only.
- * @param job Crew only: any TMDB job, such as Director, Writer, Producer or Editor, or Creator for a show's creator.
+ * @param job Crew only. What an admin set by hand (replaceItemCredits) may be any text. From TMDB it is: - on a movie, Director, Writer, Screenplay, Story, Teleplay,   Novel, Characters, Book, Author, Producer, Editor, Director of   Photography or Original Music Composer; - on a show, Creator; - on an episode, Director, Writer, Teleplay or Story.  A title matched by a server before 0.64.0 may hold any other TMDB job until its next metadata refresh. 
  * @param department
  */
 @Serializable
@@ -63,7 +63,7 @@ data class Credit (
     @SerialName(value = "character")
     val character: kotlin.String? = null,
 
-    /* Crew only: any TMDB job, such as Director, Writer, Producer or Editor, or Creator for a show's creator. */
+    /* Crew only. What an admin set by hand (replaceItemCredits) may be any text. From TMDB it is: - on a movie, Director, Writer, Screenplay, Story, Teleplay,   Novel, Characters, Book, Author, Producer, Editor, Director of   Photography or Original Music Composer; - on a show, Creator; - on an episode, Director, Writer, Teleplay or Story.  A title matched by a server before 0.64.0 may hold any other TMDB job until its next metadata refresh.  */
     @SerialName(value = "job")
     val job: kotlin.String? = null,
 

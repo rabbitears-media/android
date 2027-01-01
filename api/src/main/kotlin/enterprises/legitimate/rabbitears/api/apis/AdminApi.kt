@@ -1340,7 +1340,7 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     /**
      * POST /people
      * 
-     * 
+     * Credit them with replaceItemCredits: a person credited on nothing is deleted at night, a day or more after their last change.
      * @param personInput 
      * @return Person
      * @throws IllegalStateException If the request is not correctly configured
@@ -1372,7 +1372,7 @@ open class AdminApi(basePath: kotlin.String = defaultBasePath, client: Call.Fact
     /**
      * POST /people
      * 
-     * 
+     * Credit them with replaceItemCredits: a person credited on nothing is deleted at night, a day or more after their last change.
      * @param personInput 
      * @return ApiResponse<Person?>
      * @throws IllegalStateException If the request is not correctly configured

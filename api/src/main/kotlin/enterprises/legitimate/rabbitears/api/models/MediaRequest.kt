@@ -48,6 +48,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param mine The active profile is a requester.
  * @param createdAt
  * @param modifiedAt
+ * @param itemId The library's item for the title, when it has one matched to it. From 0.64.0.
  * @param tvdbId Absent when TMDB has none for the show.
  * @param releaseDate TMDB's, as `YYYY-MM-DD`.
  * @param posterUrl The server's artwork address of the poster.
@@ -90,6 +91,10 @@ data class MediaRequest (
 
     @Contextual @SerialName(value = "modifiedAt")
     val modifiedAt: java.time.OffsetDateTime,
+
+    /* The library's item for the title, when it has one matched to it. From 0.64.0. */
+    @SerialName(value = "itemId")
+    val itemId: kotlin.String? = null,
 
     /* Absent when TMDB has none for the show. */
     @SerialName(value = "tvdbId")

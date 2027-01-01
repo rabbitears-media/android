@@ -75,6 +75,7 @@ class ReplicaRowsTest {
                     "profile_item_open",
                     "profile_playlist",
                     "profile_station",
+                    "shown_credit",
                 ),
                 views,
             )

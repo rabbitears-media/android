@@ -139,6 +139,7 @@ open class RequestsApi(basePath: kotlin.String = defaultBasePath, client: Call.F
      * An admin deletes a request; any other requester withdraws their ask.
      * A requester&#39;s withdrawal deletes the request only when no requester is left and its status is &#x60;pending&#x60;. Anyone else who is not an admin gets 404.
      * @param requestId 
+     * @param withdraw true withdraws the active profile&#39;s own ask even for an admin, who gets 404 when it made none. Listed in Health.features as &#x60;request-withdraw&#x60;. (optional, default to false)
      * @return void
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
@@ -147,8 +148,8 @@ open class RequestsApi(basePath: kotlin.String = defaultBasePath, client: Call.F
      * @throws ServerException If the API returns a server error response
      */
     @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
-    fun deleteRequest(requestId: kotlin.String) : Unit {
-        val localVarResponse = deleteRequestWithHttpInfo(requestId = requestId)
+    fun deleteRequest(requestId: kotlin.String, withdraw: kotlin.Boolean? = false) : Unit {
+        val localVarResponse = deleteRequestWithHttpInfo(requestId = requestId, withdraw = withdraw)
 
         return when (localVarResponse.responseType) {
             ResponseType.Success -> Unit
@@ -170,13 +171,14 @@ open class RequestsApi(basePath: kotlin.String = defaultBasePath, client: Call.F
      * An admin deletes a request; any other requester withdraws their ask.
      * A requester&#39;s withdrawal deletes the request only when no requester is left and its status is &#x60;pending&#x60;. Anyone else who is not an admin gets 404.
      * @param requestId 
+     * @param withdraw true withdraws the active profile&#39;s own ask even for an admin, who gets 404 when it made none. Listed in Health.features as &#x60;request-withdraw&#x60;. (optional, default to false)
      * @return ApiResponse<Unit?>
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
      */
     @Throws(IllegalStateException::class, IOException::class)
-    fun deleteRequestWithHttpInfo(requestId: kotlin.String) : ApiResponse<Unit?> {
-        val localVariableConfig = deleteRequestRequestConfig(requestId = requestId)
+    fun deleteRequestWithHttpInfo(requestId: kotlin.String, withdraw: kotlin.Boolean?) : ApiResponse<Unit?> {
+        val localVariableConfig = deleteRequestRequestConfig(requestId = requestId, withdraw = withdraw)
 
         return request<Unit, Unit>(
             localVariableConfig
@@ -187,11 +189,17 @@ open class RequestsApi(basePath: kotlin.String = defaultBasePath, client: Call.F
      * To obtain the request config of the operation deleteRequest
      *
      * @param requestId 
+     * @param withdraw true withdraws the active profile&#39;s own ask even for an admin, who gets 404 when it made none. Listed in Health.features as &#x60;request-withdraw&#x60;. (optional, default to false)
      * @return RequestConfig
      */
-    fun deleteRequestRequestConfig(requestId: kotlin.String) : RequestConfig<Unit> {
+    fun deleteRequestRequestConfig(requestId: kotlin.String, withdraw: kotlin.Boolean?) : RequestConfig<Unit> {
         val localVariableBody = null
-        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableQuery: MultiValueMap = mutableMapOf<kotlin.String, kotlin.collections.List<kotlin.String>>()
+            .apply {
+                if (withdraw != null) {
+                    put("withdraw", listOf(withdraw.toString()))
+                }
+            }
         val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
         localVariableHeaders["Accept"] = "application/json"
 
