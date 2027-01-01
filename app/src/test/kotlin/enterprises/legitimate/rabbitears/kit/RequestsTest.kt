@@ -107,6 +107,20 @@ class RequestsTest {
 
     private fun title(kind: TitleKind, id: Long) = RequestTitleModel(requests, kind, id)
 
+    /** Presses again with the first press' answer held back, so it is still out. */
+    private suspend fun pressTwice(press: suspend () -> Unit) = coroutineScope {
+        val pressed = CountDownLatch(1)
+        server.respond = {
+            pressed.await(5, TimeUnit.SECONDS)
+            null
+        }
+        launch { press() }
+        launch {
+            press()
+            pressed.countDown()
+        }
+    }
+
     // Words and rules
 
     @Test
@@ -447,10 +461,7 @@ class RequestsTest {
         server.on("POST /requests", 201, Tmdb.request("r1", "movie", 603, "The Matrix"))
         val model = title(TitleKind.movie, 603)
         model.load()
-        coroutineScope {
-            launch { model.request() }
-            launch { model.request() }
-        }
+        pressTwice { model.request() }
         assertEquals(1, server.called("POST /requests").size)
         assertFalse(model.sending)
     }
@@ -713,10 +724,7 @@ class RequestsTest {
         model.load()
         server.on("DELETE /requests/r1", 204)
         val row = model.items!!.single()
-        coroutineScope {
-            launch { model.withdraw(row) }
-            launch { model.withdraw(row) }
-        }
+        pressTwice { model.withdraw(row) }
         assertEquals(1, server.called("DELETE /requests/r1").size)
     }
 
