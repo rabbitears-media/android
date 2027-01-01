@@ -265,7 +265,14 @@ fun PinDialog(profile: Account, submit: suspend (String) -> Unit, dismiss: () ->
                         )
                     }
                 }
-                entry.error?.let { Text(it.message, color = Palette.accent) }
+                // Empty, it keeps the lines of the longest error, so none moves the keys.
+                Text(
+                    entry.error?.message.orEmpty(),
+                    color = Palette.accent,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                    minLines = 2,
+                )
                 val keys = listOf("123", "456", "789", " 0<")
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     keys.forEach { row ->
@@ -301,12 +308,6 @@ fun PinDialog(profile: Account, submit: suspend (String) -> Unit, dismiss: () ->
                         }
                     }
                 }
-                Text(
-                    "Forgot PIN? An adult in your household can reset it.",
-                    color = Palette.secondary,
-                    style = MaterialTheme.typography.bodySmall,
-                    textAlign = TextAlign.Center,
-                )
                 Row(
                     Modifier.fillMaxWidth().height(40.dp),
                     horizontalArrangement = Arrangement.End,

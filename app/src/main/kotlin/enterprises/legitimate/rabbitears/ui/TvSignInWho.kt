@@ -309,9 +309,10 @@ private fun TvPinPad(profile: Account, submit: suspend (String) -> Unit, close: 
                     }
                 }
             }
+            // Empty, it keeps its line, so an error never moves the keys.
             Text(
-                entry.error?.message ?: "Forgot it? An adult in your household can reset it.",
-                color = if (entry.error == null) Palette.secondary else Palette.accent,
+                entry.error?.message.orEmpty(),
+                color = Palette.accent,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
