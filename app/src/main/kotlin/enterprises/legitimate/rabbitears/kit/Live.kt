@@ -7,13 +7,21 @@ import androidx.compose.runtime.setValue
 import enterprises.legitimate.rabbitears.api.apis.PlaybackApi
 import enterprises.legitimate.rabbitears.api.models.Event
 import enterprises.legitimate.rabbitears.api.models.EventKind
+import enterprises.legitimate.rabbitears.api.models.EventPage
 import enterprises.legitimate.rabbitears.api.models.PlaybackSession
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * What the server says has changed while this device is signed in and in view. An event names a
@@ -43,6 +51,13 @@ class LiveFeed(private val now: () -> Long = System::currentTimeMillis) {
 
     var library by mutableIntStateOf(0)
         private set
+
+    /** Changes to the requests of the profile, which a Requests screen reads again for. */
+    var requests by mutableIntStateOf(0)
+        private set
+
+    /** The Requests screens shown; the request kind is followed only while there are any. */
+    private val watching = MutableStateFlow(0)
 
     /** The tracks and chapters of the files. */
     var files by mutableIntStateOf(0)
@@ -86,6 +101,21 @@ class LiveFeed(private val now: () -> Long = System::currentTimeMillis) {
         echo.play(item)?.let { watches.tryEmit(it) }
     }
 
+    /**
+     * A Requests screen is shown until the function this returns is called; while any is, request
+     * events are followed, and [requests] moves on each.
+     */
+    fun watchRequests(): () -> Unit {
+        watching.update { it + 1 }
+        var released = false
+        return {
+            if (!released) {
+                released = true
+                watching.update { it - 1 }
+            }
+        }
+    }
+
     /** A line shown for a few seconds over whatever is up, as "Moved to Living Room". */
     var notice by mutableStateOf<String?>(null)
 
@@ -110,6 +140,7 @@ class LiveFeed(private val now: () -> Long = System::currentTimeMillis) {
         if (batch.isEmpty() || EventKind.watch_together in kinds) together++
         if (batch.isEmpty() || EventKind.household in kinds) household++
         if (batch.isEmpty() || EventKind.progress in kinds) progress++
+        if (batch.isEmpty() || EventKind.request in kinds) requests++
         batches.tryEmit(batch)
     }
 
@@ -152,7 +183,7 @@ class LiveFeed(private val now: () -> Long = System::currentTimeMillis) {
         var wait = Backoff.FIRST
         while (true) {
             try {
-                val page = api.call { events.listEvents(after = cursor, kinds = FOLLOWED) }
+                val page = poll(api) ?: continue
                 if (page.resync) tell(emptyList())
                 else if (page.events.isNotEmpty()) tell(page.events)
                 cursor = page.cursor
@@ -166,6 +197,28 @@ class LiveFeed(private val now: () -> Long = System::currentTimeMillis) {
                 sleep(wait)
                 wait = Backoff.next(wait)
             }
+        }
+    }
+
+    /**
+     * One long poll, asking for request events only while a Requests screen is shown. Null when
+     * the wish changed during it, which ends the poll unanswered so the next asks as now wished;
+     * the cursor has not moved, so no event is lost.
+     */
+    private suspend fun poll(api: Api): EventPage? = coroutineScope {
+        val asked = watching.value > 0
+        val kinds = if (asked) FOLLOWED + EventKind.request else FOLLOWED
+        val read = async { api.call { events.listEvents(after = cursor, kinds = kinds) } }
+        val changed = launch {
+            watching.first { (it > 0) != asked }
+            read.cancel()
+        }
+        try {
+            read.await()
+        } catch (e: CancellationException) {
+            if (isActive) null else throw e
+        } finally {
+            changed.cancel()
         }
     }
 

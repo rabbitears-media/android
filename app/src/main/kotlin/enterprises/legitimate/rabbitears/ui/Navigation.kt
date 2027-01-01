@@ -11,6 +11,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import enterprises.legitimate.rabbitears.kit.AppModel
 import enterprises.legitimate.rabbitears.kit.CatalogModel
 import enterprises.legitimate.rabbitears.kit.CollectionsModel
+import enterprises.legitimate.rabbitears.kit.DiscoverModel
 import enterprises.legitimate.rabbitears.kit.DownloadedFilter
 import enterprises.legitimate.rabbitears.kit.Downloads
 import enterprises.legitimate.rabbitears.kit.FavoritesModel
@@ -20,10 +21,13 @@ import enterprises.legitimate.rabbitears.kit.HomeModel
 import enterprises.legitimate.rabbitears.kit.HomeRowsModel
 import enterprises.legitimate.rabbitears.kit.MusicModel
 import enterprises.legitimate.rabbitears.kit.MusicPlayer
+import enterprises.legitimate.rabbitears.kit.MyRequestsModel
 import enterprises.legitimate.rabbitears.kit.OccasionsModel
 import enterprises.legitimate.rabbitears.kit.PlaylistRun
 import enterprises.legitimate.rabbitears.kit.PlaylistsModel
 import enterprises.legitimate.rabbitears.kit.ProgressModel
+import enterprises.legitimate.rabbitears.kit.Requests
+import enterprises.legitimate.rabbitears.kit.RequestsServer
 import enterprises.legitimate.rabbitears.kit.StationsModel
 import enterprises.legitimate.rabbitears.kit.WatchTogetherInvites
 import enterprises.legitimate.rabbitears.kit.WatchTogetherModel
@@ -93,6 +97,17 @@ sealed interface Route {
 
     data object Friends : Route
 
+    /** Requests' Browse. */
+    data object RequestsBrowse : Route
+
+    data object MyRequests : Route
+
+    /** A TMDB title's page in Requests. */
+    data class RequestTitle(
+        val kind: enterprises.legitimate.rabbitears.api.models.TitleKind,
+        val tmdbId: Long,
+    ) : Route
+
     /** This phone's Link a TV. */
     data object LinkTV : Route
 
@@ -117,6 +132,10 @@ sealed interface Route {
 /** The video player, Now playing and the station player, which show over the tabs. */
 val Route.isPlayer: Boolean
     get() = this is Route.Player || this is Route.NowPlaying || this is Route.Tune
+
+/** The screens of Requests, which leave together when Requests turns off. */
+val Route.isRequests: Boolean
+    get() = this is Route.RequestsBrowse || this is Route.MyRequests || this is Route.RequestTitle
 
 /** The screen shown under a player, or in its place: the top one not a player; null for a tab. */
 fun List<Route>.beneathPlayer(): Route? = lastOrNull { !it.isPlayer }
@@ -248,6 +267,40 @@ class Navigator(
             adult = !app.isKid,
         )
     }
+    private val requestsServer by lazy {
+        RequestsServer(catalog.api, { app.offline }, app::reload, catalog::holds)
+    }
+
+    /** Requests' Browse, kept while its title pages are over it. */
+    val discover by lazy { DiscoverModel(requestsServer) }
+    val myRequests by lazy { MyRequestsModel(requestsServer) }
+
+    /** A Requests title page's model. */
+    fun requestTitle(route: Route.RequestTitle) =
+        enterprises.legitimate.rabbitears.kit.RequestTitleModel(
+            requestsServer,
+            route.kind,
+            route.tmdbId,
+        )
+
+    /**
+     * Opens a title of Requests: the library's page when the replica holds the item the server
+     * matched to it, else its request page, which says Available for one the replica lacks.
+     */
+    suspend fun openTitle(
+        itemId: String?,
+        kind: enterprises.legitimate.rabbitears.api.models.TitleKind,
+        tmdbId: Long,
+    ) = open(
+        if (Requests.opensLibrary(itemId, catalog::holds)) Route.Details(itemId!!)
+        else Route.RequestTitle(kind, tmdbId),
+    )
+
+    /** Takes every Requests screen off every tab, as when Requests turns off. */
+    fun leaveRequests() {
+        stacks.values.forEach { it.removeAll(Route::isRequests) }
+    }
+
     private val togethers = mutableMapOf<String, WatchTogetherModel>()
 
     /** Watch Together on a title, kept from details into the player. */

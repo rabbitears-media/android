@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import enterprises.legitimate.rabbitears.BuildConfig
 import enterprises.legitimate.rabbitears.api.apis.AuthApi
 import enterprises.legitimate.rabbitears.api.apis.CollectionsApi
+import enterprises.legitimate.rabbitears.api.apis.DiscoverApi
 import enterprises.legitimate.rabbitears.api.apis.DownloadsApi
 import enterprises.legitimate.rabbitears.api.apis.EventsApi
 import enterprises.legitimate.rabbitears.api.apis.ItemsApi
@@ -15,6 +16,7 @@ import enterprises.legitimate.rabbitears.api.apis.MusicApi
 import enterprises.legitimate.rabbitears.api.apis.PlaybackApi
 import enterprises.legitimate.rabbitears.api.apis.PlaylistsApi
 import enterprises.legitimate.rabbitears.api.apis.ProfilesApi
+import enterprises.legitimate.rabbitears.api.apis.RequestsApi
 import enterprises.legitimate.rabbitears.api.apis.StationsApi
 import enterprises.legitimate.rabbitears.api.apis.SyncApi
 import enterprises.legitimate.rabbitears.api.apis.SystemApi
@@ -132,6 +134,7 @@ class Api(
 
     val auth by lazy { AuthApi(endpoint.api, http) }
     val collections by lazy { CollectionsApi(endpoint.api, http) }
+    val discover by lazy { DiscoverApi(endpoint.api, http) }
     val downloads by lazy { DownloadsApi(endpoint.api, http) }
     val events by lazy { EventsApi(endpoint.api, http) }
     val items by lazy { ItemsApi(endpoint.api, http) }
@@ -141,6 +144,7 @@ class Api(
     val playback by lazy { PlaybackApi(endpoint.api, http) }
     val playlists by lazy { PlaylistsApi(endpoint.api, http) }
     val profiles by lazy { ProfilesApi(endpoint.api, http) }
+    val requests by lazy { RequestsApi(endpoint.api, http) }
     val stations by lazy { StationsApi(endpoint.api, http) }
     val sync by lazy { SyncApi(endpoint.api, http) }
     val system by lazy { SystemApi(endpoint.api, http) }

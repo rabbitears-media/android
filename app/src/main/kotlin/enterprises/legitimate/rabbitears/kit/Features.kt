@@ -13,7 +13,10 @@ object Features {
     /**
      * Each feature this build gates, by its name in Health's features, to the release adding it.
      */
-    val known: Map<String, String> = emptyMap()
+    val known: Map<String, String> = mapOf(REQUEST_WITHDRAW to "0.64.0")
+
+    /** DELETE /requests/{id}?withdraw=true takes back the active profile's own ask. */
+    const val REQUEST_WITHDRAW = "request-withdraw"
 
     /** The names of [gates] that [health] lists; an absent or unreadable list is none. */
     fun listed(health: JsonElement, gates: Map<String, String> = known): Set<String> {

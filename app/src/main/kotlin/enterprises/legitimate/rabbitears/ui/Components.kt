@@ -112,6 +112,7 @@ import enterprises.legitimate.rabbitears.api.models.Item
 import enterprises.legitimate.rabbitears.kit.Catalog
 import enterprises.legitimate.rabbitears.kit.PlaceholderKind
 import enterprises.legitimate.rabbitears.kit.ProfileColors
+import enterprises.legitimate.rabbitears.kit.Requests
 import enterprises.legitimate.rabbitears.kit.Selection
 import enterprises.legitimate.rabbitears.kit.placeholderKind
 import enterprises.legitimate.rabbitears.ui.theme.Palette
@@ -828,7 +829,7 @@ private fun SearchEntry(route: Route = Route.Search) {
 
 /**
  * The profile's avatar, and its name when [named], opening the profile menu: switch profile, an
- * adult's preferences, and sign out.
+ * adult's preferences, Requests where the server offers them, and sign out.
  */
 @Composable
 fun ProfileButton(named: Boolean = false) {
@@ -863,6 +864,15 @@ fun ProfileButton(named: Boolean = false) {
                 open = false
                 nav.open(Route.Preferences())
             }
+            if (nav.app.requestsShown)
+                MenuAction(
+                    "Requests",
+                    enabled = !nav.app.offline,
+                    note = Requests.NEEDS_SERVER.takeIf { nav.app.offline },
+                ) {
+                    open = false
+                    nav.open(Route.RequestsBrowse)
+                }
             MenuAction("Sign out") {
                 open = false
                 scope.launch { nav.app.signOut() }

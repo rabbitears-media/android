@@ -379,6 +379,8 @@ private fun Browse(app: AppModel) {
     LaunchedEffect(nav, live.household) {
         if (live.household != moved[0] && !app.offline) app.reload()
     }
+    // Requests turning off, on the server or for this profile, takes its screens away.
+    LaunchedEffect(nav, app.requestsShown) { if (!app.requestsShown) nav.leaveRequests() }
     LaunchedEffect(nav, profile.hideKidsContent) {
         nav.catalog.hideKids(profile.hideKidsContent == true)
     }
@@ -660,6 +662,9 @@ internal fun Destination(
             Route.Password -> ChangePassword()
             Route.Pin -> ChangePin()
             Route.Friends -> Friends()
+            Route.RequestsBrowse -> RequestsBrowse()
+            Route.MyRequests -> MyRequests()
+            is Route.RequestTitle -> key(route) { RequestTitleScreen(route) }
             Route.LinkTV -> LinkTV()
             Route.WhatsNew -> WhatsNew()
             Route.Credits -> CreditsPage()

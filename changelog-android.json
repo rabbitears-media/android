@@ -1,5 +1,13 @@
 [
   {
+    "date": "2027-01-01",
+    "changes": [
+      "The profile menu offers Requests: browse, search and ask for movies and shows.",
+      "My requests lists what you asked for, each with Withdraw, and stays current.",
+      "TV: Requests works by remote from the profile menu."
+    ]
+  },
+  {
     "date": "2026-12-31",
     "changes": [
       "Until your server answers a launch, titles not on this device show gray.",

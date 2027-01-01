@@ -342,6 +342,13 @@ class AppModel(
     /** Whether the server has [feature], one of [Features.known]. */
     fun has(feature: String): Boolean = Features.has(features, feature)
 
+    /**
+     * Whether Requests shows: the server has them on for the active profile, and takes a
+     * withdrawal, which its screens offer.
+     */
+    val requestsShown: Boolean
+        get() = me?.requests == true && has(Features.REQUEST_WITHDRAW)
+
     /** The server's address from outside its network, as it last reported it. */
     val serverPublicUrl: String?
         get() = store.serverPublicUrl

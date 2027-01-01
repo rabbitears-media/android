@@ -402,6 +402,27 @@ class CatalogModel(
         show(found)
     }
 
+    /**
+     * Whether the replica holds [id] for the profile to open, which a title the server matched to
+     * a library item may not yet: its sync is still on the way.
+     */
+    suspend fun holds(id: String): Boolean =
+        catalog.item(id) != null ||
+            suspendRunCatching {
+                    val bytes = Uid.bytes(id) ?: return false
+                    replica.read { db ->
+                        db.rows(
+                                "SELECT 1 FROM profile_item_open WHERE account_id = ? AND item_id = ?",
+                                ReplicaRows.id(profileId),
+                                bytes,
+                            ) {
+                                true
+                            }
+                            .isNotEmpty()
+                    }
+                }
+                .getOrDefault(false)
+
     /** Marks a movie or show for [audience], whatever its rating. */
     suspend fun setAudience(item: Item, audience: Audience) = mark(item.id, audience)
 

@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import enterprises.legitimate.rabbitears.api.models.Audience
 import enterprises.legitimate.rabbitears.api.models.DownloadTarget
 import enterprises.legitimate.rabbitears.api.models.DownloadTitle
+import enterprises.legitimate.rabbitears.api.models.TitleKind
 import enterprises.legitimate.rabbitears.kit.ActionQueue
 import enterprises.legitimate.rabbitears.kit.AppModel
 import enterprises.legitimate.rabbitears.kit.CatalogModel
@@ -315,5 +316,33 @@ class NavigatorTest {
         friends.load()
         assertEquals(asked, server.calls.size)
         assertEquals(0, friends.badge)
+    }
+
+    @Test
+    fun requestsScreensLeaveEveryTabTogetherAndNothingElseDoes() {
+        val nav = Navigator(app, catalog("1"))
+        nav.open(Route.Details("2"))
+        nav.open(Route.RequestsBrowse)
+        nav.open(Route.RequestTitle(TitleKind.show, 7))
+        nav.open(Route.MyRequests)
+        nav.select(Tab.Movies)
+        nav.open(Route.RequestTitle(TitleKind.movie, 603))
+        nav.open(Route.Search)
+        nav.leaveRequests()
+        assertEquals(listOf<Route>(Route.Search), nav.stack.toList())
+        nav.select(Tab.Home)
+        assertEquals(listOf<Route>(Route.Details("2")), nav.stack.toList())
+    }
+
+    @Test
+    fun aTitleOpensItsRequestPageWhenTheReplicaLacksTheItem() = runBlocking {
+        val nav = Navigator(app, catalog("1"))
+        nav.openTitle("40", TitleKind.movie, 603)
+        nav.openTitle(null, TitleKind.show, 7)
+        assertEquals(
+            listOf(Route.RequestTitle(TitleKind.movie, 603), Route.RequestTitle(TitleKind.show, 7)),
+            nav.stack.toList(),
+        )
+        assertTrue(nav.stack.all { it.isRequests })
     }
 }

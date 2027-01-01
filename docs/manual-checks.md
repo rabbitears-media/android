@@ -22,6 +22,10 @@ plus anything a device must show.
   `screenshots/tablet/06-stations.png`.
 - The Watch Together banner names each person in it once, on a second device
   of the household while someone else's Watch Together is open.
+- Requests, from the profile menu on a phone and a tablet: a request made or withdrawn
+  on a second device, or its status changed by an admin, shows on the open
+  Requests screen without a spinner or a jump, and a title the library has but
+  this device has yet to sync opens a request page that says Available.
 - An item or play link opens the title, or an album, while another title's
   details are open: open `rabbit-ears://item/<album id>` from `adb shell am
   start` on a details screen.
@@ -51,6 +55,9 @@ plus anything a device must show.
   Center selects, Play/Pause toggles playback, Rewind and Fast-forward and
   the arrows seek, and Back leaves each screen, stops nothing it should not,
   and never traps focus.
+- On a real TV, Requests from the profile menu: the remote alone browses, searches,
+  ticks seasons and movies, requests and withdraws, and Back leaves each
+  screen and never traps focus.
 - On a real TV, sign-in by link code: the code screen shows the code and a QR
   code, approving it from a phone signs the TV in, and "Sign in with a
   password instead" works with the remote or a phone's keyboard.

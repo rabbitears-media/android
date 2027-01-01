@@ -823,4 +823,15 @@ class CatalogModelTest {
         assertNull("past Kit's ceiling", model(replica, 3).media(uid(20)))
         assertTrue("no server call", server.calls.isEmpty())
     }
+
+    @Test
+    fun theReplicaHoldsATitleOnlyForTheProfilesThatMayOpenIt() = runBlocking {
+        val replica = household()
+        // Avery opens anything; Kit, on PG and TV-Y, opens Bluey and not Dune.
+        assertTrue(model(replica, 1).holds(uid(20)))
+        assertTrue(model(replica, 3).holds(uid(30)))
+        assertFalse(model(replica, 3).holds(uid(20)))
+        assertFalse("not synced to the replica yet", model(replica, 1).holds(uid(99)))
+        assertFalse("not an id", model(replica, 1).holds("not-an-id"))
+    }
 }

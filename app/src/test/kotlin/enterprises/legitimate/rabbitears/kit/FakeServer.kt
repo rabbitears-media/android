@@ -132,10 +132,11 @@ object Json {
         active: Long = 1,
         vararg profiles: String = arrayOf(account("1", "Helga")),
         skipSegments: Boolean = false,
+        requests: Boolean = false,
     ) =
         """{"device":{"id":"9","name":"Pixel","platform":"android","accountId":"1","householdId":"1",""" +
             """"createdAt":"$T","modifiedAt":"$T"},"account":${account("1", "Helga")},"activeProfileId":$active,""" +
-            """"profiles":[${profiles.joinToString(",")}],"requests":false,"gravatar":false,""" +
+            """"profiles":[${profiles.joinToString(",")}],"requests":$requests,"gravatar":false,""" +
             """"skipSegments":$skipSegments,""" +
             """"household":{"id":"1","name":"Helga","adultId":"1","createdAt":"$T","modifiedAt":"$T"}}"""
 
