@@ -171,6 +171,13 @@ class Navigator(
     /** Whether [itemId] plays now: from the server, or from this device while the server is out. */
     fun canPlay(itemId: String) = !app.offline || playable()?.contains(itemId) == true
 
+    /**
+     * Whether [itemId] shows gray: it does not play from this device, and the server is out of
+     * reach or has yet to answer since the launch.
+     */
+    fun dims(itemId: String) =
+        (app.offline || !app.confirmed) && playable()?.contains(itemId) != true
+
     var tab by tab
         private set
 

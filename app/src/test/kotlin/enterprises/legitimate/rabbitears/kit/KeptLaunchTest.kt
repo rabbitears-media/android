@@ -152,6 +152,146 @@ class KeptLaunchTest {
     }
 
     @Test
+    fun aLaunchIsUnconfirmedButNotOfflineUntilTheServerAnswers() = runBlocking {
+        val gate = CountDownLatch(1)
+        try {
+            val next = relaunch(gate = gate)
+            val launch = launch(Dispatchers.Default) { next.restore() }
+            soon { next.phase == Phase.Browsing }
+            assertEquals(Phase.Browsing, next.phase)
+            assertFalse(next.confirmed)
+            assertFalse("not yet known out of reach", next.offline)
+            gate.countDown()
+            launch.join()
+            assertTrue(next.confirmed)
+            assertFalse(next.offline)
+        } finally {
+            gate.countDown()
+        }
+    }
+
+    @Test
+    fun aServersErrorConfirmsItAndNoAnswerDoesNot() = runBlocking {
+        val next = relaunch()
+        server.before = { throw IOException("connection refused") }
+        next.restore()
+        assertFalse(next.confirmed)
+        server.before = {}
+        server.error("GET /me", 500, "internal")
+        next.reconnect()
+        assertTrue(next.confirmed)
+    }
+
+    /** With no replica or download to open on, the launch waits for the server's own Me. */
+    @Test
+    fun aLaunchWithNothingKeptIsConfirmedAsItOpens() = runBlocking {
+        store.server = base
+        store.token = "t1"
+        server.on("GET /me", body = me)
+        server.on("POST /me/lock", 204)
+        val next = AppModel(store, "Pixel 9", server.http)
+        next.restore()
+        assertEquals(Phase.Browsing, next.phase)
+        assertTrue(next.confirmed)
+    }
+
+    @Test
+    fun aSignOutEndsTheConfirmationAndASignInToAnotherServerMakesItsOwn() = runBlocking {
+        val next = relaunch()
+        server.on("POST /auth/sign-out", 204)
+        server.on("POST /auth/sign-in", 201, """{"token":"t2","me":$me}""")
+        next.restore()
+        assertTrue(next.confirmed)
+        next.signOut()
+        assertFalse(next.confirmed)
+        next.signIn("192.168.1.30", "a@example.com", "pw")
+        assertEquals(Phase.ChoosingProfile, next.phase)
+        assertTrue(next.confirmed)
+    }
+
+    /** The launch after one that reached the server and caught up, the server now out of reach. */
+    private suspend fun outOfReachAfterASync(): Pair<Long, AppModel> {
+        val app = relaunch()
+        server.on("GET /sync/changes", body = SyncFixture.diff(9))
+        app.restore()
+        val engine = app.sync!!.engine
+        engine.catchUp()
+        val synced = engine.lastSyncMs!!
+        server.before = { throw IOException("connection refused") }
+        val next = AppModel(store, "Pixel 9", server.http, replicaDirectory = fixture.directory)
+        next.restore()
+        assertTrue(next.offline)
+        return synced to next
+    }
+
+    @Test
+    fun aLaunchOutOfReachKnowsTheServersVersionAndTheLastSync() = runBlocking {
+        val (synced, next) = outOfReachAfterASync()
+        assertEquals("1.0.0", next.serverVersion)
+        assertEquals(synced, next.sync!!.engine.lastSyncMs)
+    }
+
+    @Test
+    fun aSignOutForgetsTheServersVersionAndTheLastSync() = runBlocking {
+        val (_, app) = outOfReachAfterASync()
+        app.signOut()
+        server.before = { route -> if (route == "GET /sync/changes") throw IOException("refused") }
+        server.on("POST /auth/sign-in", 201, """{"token":"t2","me":$me}""")
+        server.respond = {
+            if (
+                server.called("POST /auth/sign-in").isNotEmpty() &&
+                    it.url.encodedPath.endsWith("/health")
+            )
+                503 to ""
+            else null
+        }
+        val next = AppModel(store, "Pixel 9", server.http, replicaDirectory = fixture.directory)
+        next.signIn("192.168.1.20", "a@example.com", "pw")
+        assertNull(next.serverVersion)
+        assertNull(next.sync!!.engine.lastSyncMs)
+    }
+
+    @Test
+    fun aSignInElsewhereShowsNeitherTheLastServersVersionNorItsSync() = runBlocking {
+        val (_, app) = outOfReachAfterASync()
+        server.before = { route -> if (route == "GET /sync/changes") throw IOException("refused") }
+        server.on("POST /auth/sign-in", 201, """{"token":"t2","me":$me}""")
+        server.respond = {
+            if (
+                server.called("POST /auth/sign-in").isNotEmpty() &&
+                    it.url.encodedPath.endsWith("/health")
+            )
+                503 to ""
+            else null
+        }
+        app.signIn("192.168.1.30", "a@example.com", "pw")
+        assertNull(app.serverVersion)
+        assertNull(app.sync!!.engine.lastSyncMs)
+    }
+
+    @Test
+    fun clearingCachedDataForgetsTheLastSyncWithItsReplica() = runBlocking {
+        val app = relaunch()
+        server.on("GET /sync/changes", body = SyncFixture.diff(9))
+        app.restore()
+        app.sync!!.engine.catchUp()
+        server.before = { route -> if (route == "GET /sync/changes") throw IOException("refused") }
+        app.clear(Clearing.Cache)
+        assertNull(app.sync!!.engine.lastSyncMs)
+        assertEquals("1.0.0", app.serverVersion)
+    }
+
+    /** A replica an earlier version synced holds no time, which is not the same as never. */
+    @Test
+    fun aReplicaKeptWithoutItsLastSyncKnowsNone() = runBlocking {
+        val next = relaunch()
+        server.before = { throw IOException("connection refused") }
+        next.restore()
+        assertFalse(next.sync!!.replica.isEmpty)
+        assertNull(next.sync!!.engine.lastSyncMs)
+    }
+
+    @Test
     fun theServersMeReplacesTheKeptOneInPlace() = runBlocking {
         val next = relaunch()
         server.on("GET /me", body = me.replace("\"Avery\"", "\"Ava\""))

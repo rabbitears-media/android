@@ -2,6 +2,8 @@ package enterprises.legitimate.rabbitears.ui
 
 import androidx.compose.runtime.mutableStateOf
 import enterprises.legitimate.rabbitears.api.models.Audience
+import enterprises.legitimate.rabbitears.api.models.DownloadTarget
+import enterprises.legitimate.rabbitears.api.models.DownloadTitle
 import enterprises.legitimate.rabbitears.kit.ActionQueue
 import enterprises.legitimate.rabbitears.kit.AppModel
 import enterprises.legitimate.rabbitears.kit.CatalogModel
@@ -12,6 +14,10 @@ import enterprises.legitimate.rabbitears.kit.Json
 import enterprises.legitimate.rabbitears.kit.MemoryCredentialStore
 import enterprises.legitimate.rabbitears.kit.OfflineLibrary
 import enterprises.legitimate.rabbitears.kit.Replica
+import enterprises.legitimate.rabbitears.kit.ReplicaFixture
+import enterprises.legitimate.rabbitears.kit.TitleState
+import enterprises.legitimate.rabbitears.kit.item
+import enterprises.legitimate.rabbitears.kit.uid
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -145,6 +151,64 @@ class NavigatorTest {
         assertNotNull(together)
         assertSame(together, nav.together("101"))
         assertEquals("101", together?.itemId)
+    }
+
+    /** Until the server has answered since the launch, which takes nothing away but color. */
+    @Test
+    fun whatIsNotOnTheDeviceDimsUntilTheServerAnswers() = runBlocking {
+        val replica =
+            ReplicaFixture().v1 { db ->
+                db.item(1, "movie", "A")
+                db.item(2, "movie", "B")
+            }
+        val store = DownloadStore(Files.createTempDirectory("downloads").toFile())
+        store.put(
+            uid(1),
+            DownloadTarget(itemId = uid(1)),
+            "A",
+            listOf(
+                DownloadTitle(
+                    uid(1),
+                    DownloadTitle.Kind.movie,
+                    "1",
+                    available = true,
+                    watched = false,
+                    positionMs = 0,
+                    sizeBytes = 100,
+                ),
+            ),
+        )
+        store.media("1.mkv").apply { parentFile!!.mkdirs() }.writeText("movie")
+        store.setTitle(uid(1)) { it.copy(file = "1.mkv", state = TitleState.OnDevice) }
+        fun navigator(tv: Boolean) =
+            Navigator(
+                app,
+                CatalogModel(
+                    server.api(),
+                    replica,
+                    ActionQueue(replica, server.api()),
+                    uid(1),
+                    OfflineLibrary(store, replica, uid(1)) { app.offline },
+                ),
+                tv = tv,
+            )
+        val phone = navigator(tv = false)
+        val tv = navigator(tv = true)
+        phone.readPlayable()
+
+        assertFalse(app.confirmed)
+        assertTrue(phone.dims(uid(2)))
+        assertFalse("on the device", phone.dims(uid(1)))
+        assertTrue("still plays", phone.canPlay(uid(2)))
+        assertFalse(phone.downloadedFilter.on)
+        assertTrue("keeps nothing to play", tv.dims(uid(2)))
+
+        server.on("POST /auth/sign-in", 201, """{"token":"t1","me":${Json.me()}}""")
+        server.on("POST /me/lock", 204)
+        app.signIn("192.168.1.20", "a@example.com", "pw")
+        assertTrue(app.confirmed)
+        assertFalse(phone.dims(uid(2)))
+        assertFalse(tv.dims(uid(2)))
     }
 
     @Test

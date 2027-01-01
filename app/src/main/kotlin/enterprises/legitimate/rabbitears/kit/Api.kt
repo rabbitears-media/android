@@ -1,5 +1,8 @@
 package enterprises.legitimate.rabbitears.kit
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import enterprises.legitimate.rabbitears.BuildConfig
 import enterprises.legitimate.rabbitears.api.apis.AuthApi
 import enterprises.legitimate.rabbitears.api.apis.CollectionsApi
@@ -62,6 +65,13 @@ class Api(
     private val onUnreachable: () -> Unit = {},
 ) {
     /**
+     * Whether the server has answered a [call], an error included; an answer from the disk cache
+     * says nothing of it, nor does one [ServerRoute] finds is not the server's.
+     */
+    var answered by mutableStateOf(false)
+        private set
+
+    /**
      * Carries the device token, for requests outside the generated client such as artwork. With a
      * token, every request to [endpoint] goes where [ServerRoute.current] says, trusted as it says.
      */
@@ -74,8 +84,11 @@ class Api(
                     .add(
                         1,
                         Interceptor { chain ->
-                            InFlight.current.get()?.add(chain.call())
-                            chain.proceed(chain.request())
+                            val flight = InFlight.current.get()
+                            flight?.add(chain.call())
+                            chain.proceed(chain.request()).also {
+                                if (flight != null && it.cacheResponse == null) answered = true
+                            }
                         },
                     )
                 interceptors()

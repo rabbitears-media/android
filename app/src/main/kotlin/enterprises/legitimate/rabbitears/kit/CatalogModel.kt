@@ -271,8 +271,7 @@ class CatalogModel(
             val items =
                 ReplicaRows.items(
                     db,
-                    "EXISTS (SELECT 1 FROM $SHOWN_CREDIT c WHERE c.item_id = i.id AND c.person_id = ?) " +
-                        "AND ${browsedBy("i.id")} ORDER BY ${ReplicaSearch.TITLE_ORDER}",
+                    "$CREDITING AND ${browsedBy("i.id")} ORDER BY ${ReplicaSearch.TITLE_ORDER}",
                     listOf(ReplicaRows.id(id), me),
                     profileId,
                 )
@@ -439,6 +438,10 @@ class CatalogModel(
 
         const val SEARCH_LIMIT = 20
         const val SEARCH_PAUSE_MS = 300L
+
+        /** Whether item `i` credits the person it binds. */
+        internal const val CREDITING =
+            "EXISTS (SELECT 1 FROM $SHOWN_CREDIT c WHERE c.item_id = i.id AND c.person_id = ?)"
 
         /**
          * Whether the profile bound at `a.account_id` meets person `p`, over `person p JOIN

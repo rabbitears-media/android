@@ -28,13 +28,13 @@ suspend fun <T> Replica.seed(body: (SQLiteConnection) -> T): T = write {
 }
 
 /**
- * Fills the shown tables from item_metadata, item_genre, credit, item_keyword and server_info as
- * the server does when it syncs them, through the deprecated views that still say how; a replica
- * without them as tables, as server 0.58.0's, is left as it is.
+ * Fills the shown tables from item_metadata, item_genre, item_keyword and server_info as the server
+ * does when it syncs them, through the deprecated views that still say how; a replica without them
+ * as tables, as server 0.58.0's, is left as it is.
  */
 fun SQLiteConnection.reshow() {
-    val tables = listOf("shown_metadata", "shown_genre", "shown_credit", "shown_keyword")
-    val views = listOf("item_shown", "item_genre_shown", "credit_shown", "item_keyword_shown")
+    val tables = listOf("shown_metadata", "shown_genre", "shown_keyword")
+    val views = listOf("item_shown", "item_genre_shown", "item_keyword_shown")
     fun held(type: String, names: List<String>) =
         rows(
                 "SELECT 1 FROM sqlite_schema WHERE type = ? AND name IN " +
@@ -50,7 +50,6 @@ fun SQLiteConnection.reshow() {
             "poster_from, backdrop_from FROM item_shown",
     )
     execute("INSERT INTO shown_genre SELECT item_id, genre_id FROM item_genre_shown")
-    execute("INSERT INTO shown_credit SELECT id FROM credit_shown")
     execute("INSERT INTO shown_keyword SELECT item_id, keyword_id FROM item_keyword_shown")
 }
 

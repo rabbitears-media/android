@@ -193,15 +193,15 @@ class Replica(val directory: File) {
         }
 
     /**
-     * Closes and deletes a replica that lacks a table or view of [shipped], or a column of one,
-     * keeping the queue, so the store is empty until a snapshot; a view that no longer prepares
-     * counts as lacking. True when it did. For between [open] and the first read.
+     * Closes and deletes a replica that lacks a table or view of [shipped] but the [RETIRED], or a
+     * column of one, keeping the queue, so the store is empty until a snapshot; a view that no
+     * longer prepares counts as lacking. True when it did. For between [open] and the first read.
      */
     suspend fun dropOutdated(): Boolean {
         if (isEmpty) return false
         val holds = suspendRunCatching {
             read(views = false) { db ->
-                shipped.all { (name, columns) ->
+                (shipped - RETIRED).all { (name, columns) ->
                     val held =
                         db.rows("SELECT name FROM pragma_table_info(?, 'main')", name) {
                             it.getText(0)
@@ -566,7 +566,6 @@ class Replica(val directory: File) {
                         "item_metadata",
                         "shown_metadata",
                         "shown_genre",
-                        "shown_credit",
                         "shown_keyword",
                         "item_genre",
                         "genre",
@@ -648,6 +647,12 @@ class Replica(val directory: File) {
                     val words = line.trim().split(" ")
                     words.first() to words.drop(1).toSet()
                 }
+
+        /**
+         * What a server may ship as a table, as a view or not at all, by its version, and the kit
+         * never reads; a change page's rows for it are passed over.
+         */
+        val RETIRED = setOf("shown_credit")
 
         /**
          * Foreign keys are off on every connection, so an action's touched keys are deleted with it

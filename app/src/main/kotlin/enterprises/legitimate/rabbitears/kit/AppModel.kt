@@ -156,6 +156,13 @@ class AppModel(
     var offline by mutableStateOf(false)
         private set
 
+    /**
+     * Whether the server has answered this session since the launch. Until it has, and while not
+     * [offline], only how titles look tells: everything that asks the server stays on.
+     */
+    val confirmed: Boolean
+        get() = api?.answered == true
+
     var me: Me?
         get() = meShown
         private set(value) {
@@ -308,15 +315,25 @@ class AppModel(
         return check.copy(allowed = true).also { checked = it }
     }
 
-    private fun nameServer(name: String?, zone: String? = null, public: String? = null) {
+    private fun nameServer(
+        name: String?,
+        zone: String? = null,
+        public: String? = null,
+        version: String? = null,
+    ) {
         serverName = name?.takeIf { it.isNotBlank() }
         store.serverName = serverName
+        serverVersion = version
+        store.serverVersion = version
         store.serverZone = zone
         store.serverPublicUrl = public
     }
 
-    /** The server's version, as its last health answer in this launch said; none before one. */
-    var serverVersion by mutableStateOf<String?>(null)
+    /**
+     * The server's version as its last health answer of this sign-in said, stored so it shows out
+     * of reach. Only for display: what the server can do is [has]'s to say.
+     */
+    var serverVersion by mutableStateOf(store.serverVersion)
         private set
 
     /** The [Features] the server's last health answer in this launch listed; none before one. */
@@ -342,8 +359,7 @@ class AppModel(
     private suspend fun refreshName(api: Api) {
         suspendRunCatching { api.call { lenient.readHealth() } }
             .onSuccess { (it, listed) ->
-                nameServer(it.serverName, it.timeZone, it.publicUrl?.toString())
-                serverVersion = it.version
+                nameServer(it.serverName, it.timeZone, it.publicUrl?.toString(), it.version)
                 features = listed
             }
     }
@@ -532,6 +548,7 @@ class AppModel(
     /** What this device heard from the server and cached for it, none of which carries over. */
     private suspend fun forgetServer() {
         serverVersion = null
+        store.serverVersion = null
         features = emptySet()
         // Off the main thread, and never a point where a cancelled sign-out stops halfway.
         withContext(NonCancellable) {

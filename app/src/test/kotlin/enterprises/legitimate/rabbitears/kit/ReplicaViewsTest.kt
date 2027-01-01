@@ -89,8 +89,6 @@ class ReplicaViewsTest {
                     "SELECT $columns FROM shown_metadata" to "SELECT $columns FROM item_shown",
                     "SELECT item_id, genre_id FROM shown_genre" to
                         "SELECT item_id, genre_id FROM item_genre_shown",
-                    "SELECT c.* FROM credit c JOIN shown_credit s ON s.credit_id = c.id" to
-                        "SELECT * FROM credit_shown",
                     "SELECT item_id, keyword_id FROM shown_keyword" to
                         "SELECT item_id, keyword_id FROM item_keyword_shown",
                 )) {
@@ -99,6 +97,8 @@ class ReplicaViewsTest {
                 assertEquals(table, sorted(view), shown)
             }
         }
+
+    @Test fun creditShown() = matches("credit_shown", SHOWN_CREDIT)
 
     @Test fun itemFile() = matches("item_file", ReplicaRows.ITEM_FILE)
 

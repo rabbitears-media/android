@@ -20,6 +20,8 @@ interface CredentialStore {
     var serverPin: String?
     /** What [server] last called itself. */
     var serverName: String?
+    /** The version [server] last said it runs, for display while it is out of reach. */
+    var serverVersion: String?
     /** The IANA zone [server] last said it keeps local time in. */
     var serverZone: String?
     /** The address [server] last said it is reached at from outside its network. */

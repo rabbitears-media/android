@@ -42,6 +42,8 @@ class SyncEngine(
     private val api: Api,
     private val flush: suspend () -> Unit,
     private val signOut: suspend () -> Unit,
+    /** The time [LAST_SYNC] keeps. */
+    keptSyncMs: Long? = null,
 ) {
     /** A page that names what the replica lacks, or keys of another shape. */
     class Failure(message: String) : Exception(message)
@@ -71,9 +73,12 @@ class SyncEngine(
             return VersionMismatch.precedes(max, ActionQueue.REPLAY_VERSION)
         }
 
-    /** When the last pass caught up, as epoch milliseconds; none before one has. */
+    /**
+     * When a pass last caught up, an earlier launch's included, as epoch milliseconds; null when
+     * none is known, as on a replica synced before the time was kept.
+     */
     @Volatile
-    var lastSyncMs: Long? = null
+    var lastSyncMs: Long? = keptSyncMs
         private set
 
     /** Whether a pass is running now. */
@@ -182,10 +187,7 @@ class SyncEngine(
     private suspend fun run() {
         while (!unsupported) {
             flush()
-            if (pull()) {
-                lastSyncMs = System.currentTimeMillis()
-                return
-            }
+            if (pull()) return
         }
     }
 
@@ -215,8 +217,12 @@ class SyncEngine(
                 continue
             }
             val version = page.version ?: throw Failure("a diff without a version")
-            if (!replica.write { apply(page, version, it) }) return false
-            if (page.cursor == null) return true
+            val now = System.currentTimeMillis()
+            if (!replica.write { apply(page, version, it, now) }) return false
+            if (page.cursor == null) {
+                lastSyncMs = now
+                return true
+            }
         }
     }
 
@@ -290,12 +296,13 @@ class SyncEngine(
 
     /**
      * Applies a diff page whole with the sync state it leads to, or nothing: false, writing
-     * nothing, while changes wait in the queue.
+     * nothing, while changes wait in the queue. The last page keeps [now] under [LAST_SYNC].
      */
     private fun apply(
         page: SyncChanges,
         version: Long,
         db: SQLiteConnection,
+        now: Long,
     ): Replica.Written<Boolean> {
         if (changesQueued(db)) return Replica.Written(false, Replica.Changed.NONE)
         val changed = mutableMapOf<String, MutableList<Any?>>()
@@ -315,6 +322,7 @@ class SyncEngine(
                 keys.getOrPut(table) { mutableSetOf() } += Replica.key(key)
             }
             for (table in page.tables.orEmpty()) {
+                if (table.name in Replica.RETIRED) continue
                 val stored = ReplicaPeople.stored(table.name)
                 val (columns, key) = shape(stored, db)
                 if (
@@ -349,6 +357,7 @@ class SyncEngine(
                     }
             }
             for (tombstones in page.tombstones.orEmpty()) {
+                if (tombstones.table in Replica.RETIRED) continue
                 val stored = ReplicaPeople.stored(tombstones.table)
                 val (columns, key) = shape(stored, db)
                 val declared = key.map { columns.getValue(it) }
@@ -369,10 +378,19 @@ class SyncEngine(
         }
         ReplicaSearch.update(db, changed)
         db.execute("UPDATE sync_state SET version = ?, cursor = ?", version, page.cursor)
+        if (page.cursor == null)
+            db.execute(
+                "INSERT INTO queue.meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                LAST_SYNC,
+                now.toString().toByteArray(),
+            )
         return Replica.Written(true, Replica.Changed.Rows(keys))
     }
 
     companion object {
+        /** What [Replica.kept] holds [lastSyncMs] under, from sign-in to sign-out. */
+        const val LAST_SYNC = "last sync"
+
         private fun supports(ranges: SyncRanges, schema: Long): Boolean =
             ranges.schemaMin <= schema &&
                 schema <= ranges.schemaMax &&

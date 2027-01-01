@@ -227,6 +227,10 @@ private constructor(
                         if (currentCoroutineContext().isActive)
                             withContext(NonCancellable) { signOut() }
                     },
+                    keptSyncMs =
+                        withContext(Dispatchers.IO) { replica.kept(SyncEngine.LAST_SYNC) }
+                            ?.decodeToString()
+                            ?.toLongOrNull(),
                 )
             woken = engine
             return SyncSession(replica, queue, engine, live, outdated, told)

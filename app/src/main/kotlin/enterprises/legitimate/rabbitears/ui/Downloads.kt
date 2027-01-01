@@ -188,14 +188,11 @@ private fun notificationAsker(): () -> Unit {
     }
 }
 
-/**
- * While the server is out of reach, dims what this device can't play to a third of its opacity and
- * drains its color.
- */
+/** Dims what [Navigator.dims] names to a third of its opacity and drains its color. */
 @Composable
 fun Modifier.dimmedOffline(id: String): Modifier {
     val nav = LocalNav.current
-    if (nav.canPlay(id)) return this
+    if (!nav.dims(id)) return this
     return graphicsLayer {
         alpha = 0.33f
         colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })

@@ -8,6 +8,7 @@ class MemoryCredentialStore : CredentialStore {
     override var serverId: String? = null
     override var serverPin: String? = null
     override var serverName: String? = null
+    override var serverVersion: String? = null
     override var serverZone: String? = null
     override var serverPublicUrl: String? = null
     override var token: String? = null
@@ -46,6 +47,7 @@ class MemoryCredentialStore : CredentialStore {
         serverId = null
         serverPin = null
         serverName = null
+        serverVersion = null
         serverZone = null
         serverPublicUrl = null
         token = null

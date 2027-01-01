@@ -25,6 +25,7 @@ import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -395,6 +396,7 @@ class SyncEngineTest {
             engine.catchUp()
 
             assertTrue(answer, engine.unsupported)
+            assertNull("nothing was synced", engine.lastSyncMs)
             assertEquals("asked once, then not again", before + 1, queries.size)
             assertEquals(answer, listOf("1"), rows("SELECT id FROM item ORDER BY id"))
             assertEquals(listOf("5 nil"), state())
@@ -810,7 +812,7 @@ class SyncEngineTest {
         engine(flush = { queues += fixture.kept() }).reset()
 
         assertEquals("the queue outlives the reset", listOf(listOf("a")), queues)
-        assertEquals(listOf("a"), fixture.kept())
+        assertEquals(listOf("a", SyncEngine.LAST_SYNC), fixture.kept())
         assertEquals(listOf("schema=1", "schema=1&afterVersion=12"), queries)
         assertEquals(listOf("Zed"), rows("SELECT parsed_title FROM item"))
         assertEquals(listOf("12 nil"), state())

@@ -43,6 +43,10 @@ class KeystoreCredentialStore(context: Context) : CredentialStore {
         get() = prefs.getString("serverName", null)
         set(value) = prefs.edit { putString("serverName", value) }
 
+    override var serverVersion: String?
+        get() = prefs.getString("serverVersion", null)
+        set(value) = prefs.edit { putString("serverVersion", value) }
+
     override var serverZone: String?
         get() = prefs.getString("serverZone", null)
         set(value) = prefs.edit { putString("serverZone", value) }

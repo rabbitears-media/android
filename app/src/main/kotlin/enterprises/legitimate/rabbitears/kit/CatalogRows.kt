@@ -21,9 +21,8 @@ internal const val SEEN_BY = "IN (SELECT item_id FROM profile_item_open WHERE ac
 internal fun seenBy(column: String) =
     "EXISTS (SELECT 1 FROM profile_item_open sv WHERE sv.account_id = ? AND sv.item_id = $column)"
 
-/** The credits the server's metadata settings show, as `credit` rows. */
-internal const val SHOWN_CREDIT =
-    "(SELECT cr.* FROM credit cr JOIN shown_credit sc ON sc.credit_id = cr.id)"
+/** The credits the server's metadata settings show, all or none, as `credit` rows. */
+internal const val SHOWN_CREDIT = "(SELECT cr.* FROM credit cr WHERE ${ReplicaRows.USES_REMOTE})"
 
 /** A profile browses an item the way the server's BrowseAudienceFor decides. */
 internal const val BROWSED_BY = "IN (SELECT item_id FROM profile_item WHERE account_id = ?)"

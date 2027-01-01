@@ -22,7 +22,6 @@ internal object ReplicaShown {
                         "backdrop_path, external_id, poster_from, backdrop_from FROM item_shown"),
             "shown_genre" to
                 ("item_genre_shown" to "SELECT item_id, genre_id FROM item_genre_shown"),
-            "shown_credit" to ("credit_shown" to "SELECT id AS credit_id FROM credit_shown"),
             "shown_keyword" to
                 ("item_keyword_shown" to "SELECT item_id, keyword_id FROM item_keyword_shown"),
         )
