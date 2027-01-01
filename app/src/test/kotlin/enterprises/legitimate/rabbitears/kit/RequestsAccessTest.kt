@@ -12,9 +12,11 @@ class RequestsAccessTest {
     private val server = FakeServer()
 
     /** A session leaves its route where the next test would find it. */
-    @After fun tearDown() {
+    @After
+    fun tearDown() {
         ServerRoute.current = null
     }
+
     private val store =
         MemoryCredentialStore().apply {
             server = "http://192.168.1.20:8477"

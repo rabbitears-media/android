@@ -403,8 +403,8 @@ class CatalogModel(
     }
 
     /**
-     * Whether the replica holds [id] for the profile to open, which a title the server matched to
-     * a library item may not yet: its sync is still on the way.
+     * Whether the replica holds [id] for the profile to open, which a title the server matched to a
+     * library item may not yet: its sync is still on the way.
      */
     suspend fun holds(id: String): Boolean =
         catalog.item(id) != null ||

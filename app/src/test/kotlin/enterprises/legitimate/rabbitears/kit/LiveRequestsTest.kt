@@ -87,8 +87,7 @@ class LiveRequestsTest {
         server.before = {
             polls++
             if (polls == 1) held.await(5, TimeUnit.SECONDS)
-            val (status, body) =
-                if (polls == 1) page("c1", """{"kind":"playlist"}""") else end
+            val (status, body) = if (polls == 1) page("c1", """{"kind":"playlist"}""") else end
             server.on("GET /events", status, body)
         }
         val following = CoroutineScope(Dispatchers.Default).launch { feed.follow(api) {} }

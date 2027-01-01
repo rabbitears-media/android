@@ -31,7 +31,9 @@ class RetiredCreditTest {
             "a table" to
                 {
                     it.execute("DROP VIEW shown_credit")
-                    it.execute("CREATE TABLE shown_credit (credit_id BLOB, PRIMARY KEY (credit_id))")
+                    it.execute(
+                        "CREATE TABLE shown_credit (credit_id BLOB, PRIMARY KEY (credit_id))",
+                    )
                     it.execute("INSERT INTO shown_credit SELECT id FROM credit")
                 },
             "a view" to {},

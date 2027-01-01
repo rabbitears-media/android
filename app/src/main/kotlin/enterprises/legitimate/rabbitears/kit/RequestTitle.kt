@@ -58,11 +58,10 @@ class RequestTitleModel(
     suspend fun load() {
         if (server.offline()) return
         try {
-            val read =
-                server.ask {
-                    if (kind == TitleKind.movie) discover.getDiscoverMovie(tmdbId)
-                    else discover.getDiscoverShow(tmdbId)
-                }
+            val read = server.ask {
+                if (kind == TitleKind.movie) discover.getDiscoverMovie(tmdbId)
+                else discover.getDiscoverShow(tmdbId)
+            }
             val status = read.request?.status
             // The request's own page holds the reason; a reader who may not see it goes without.
             reason =
@@ -125,7 +124,8 @@ class RequestTitleModel(
         get() = openSeasons.filter { it.number in pickedSeasons }
 
     fun toggleSeason(number: Int) {
-        pickedSeasons = if (number in pickedSeasons) pickedSeasons - number else pickedSeasons + number
+        pickedSeasons =
+            if (number in pickedSeasons) pickedSeasons - number else pickedSeasons + number
     }
 
     fun selectSeasons(all: Boolean) {
@@ -187,18 +187,15 @@ class RequestTitleModel(
         sendingParts = true
         var failed: Exception? = null
         try {
-            for (id in ids)
-                try {
-                    record(
-                        server.ask {
-                            requests.createRequest(MediaRequestInput(TitleKind.movie, id))
-                        },
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    failed = failed ?: e
-                }
+            for (id in ids) try {
+                record(
+                    server.ask { requests.createRequest(MediaRequestInput(TitleKind.movie, id)) },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed = failed ?: e
+            }
             partsError = failed?.let(Requests::sendWords)
             if (failed == null) pickedParts = emptySet() else conflict(failed)
         } finally {
@@ -219,13 +216,18 @@ class RequestTitleModel(
             old.copy(
                 request = if (self) held else old.request,
                 seasons =
-                    if (self) old.seasons.map { s -> s.copy(requested = r.seasons.any { it.number == s.number }) }
+                    if (self)
+                        old.seasons.map { s ->
+                            s.copy(requested = r.seasons.any { it.number == s.number })
+                        }
                     else old.seasons,
                 collection =
                     old.collection?.let { c ->
                         c.copy(
                             parts =
-                                c.parts.map { if (it.tmdbId == r.tmdbId) it.copy(request = held) else it },
+                                c.parts.map {
+                                    if (it.tmdbId == r.tmdbId) it.copy(request = held) else it
+                                },
                         )
                     },
             )

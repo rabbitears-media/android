@@ -201,9 +201,9 @@ class LiveFeed(private val now: () -> Long = System::currentTimeMillis) {
     }
 
     /**
-     * One long poll, asking for request events only while a Requests screen is shown. Null when
-     * the wish changed during it, which ends the poll unanswered so the next asks as now wished;
-     * the cursor has not moved, so no event is lost.
+     * One long poll, asking for request events only while a Requests screen is shown. Null when the
+     * wish changed during it, which ends the poll unanswered so the next asks as now wished; the
+     * cursor has not moved, so no event is lost.
      */
     private suspend fun poll(api: Api): EventPage? = coroutineScope {
         val asked = watching.value > 0

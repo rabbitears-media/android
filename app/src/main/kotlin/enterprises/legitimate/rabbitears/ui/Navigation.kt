@@ -291,10 +291,11 @@ class Navigator(
         itemId: String?,
         kind: enterprises.legitimate.rabbitears.api.models.TitleKind,
         tmdbId: Long,
-    ) = open(
-        if (Requests.opensLibrary(itemId, catalog::holds)) Route.Details(itemId!!)
-        else Route.RequestTitle(kind, tmdbId),
-    )
+    ) =
+        open(
+            if (Requests.opensLibrary(itemId, catalog::holds)) Route.Details(itemId!!)
+            else Route.RequestTitle(kind, tmdbId),
+        )
 
     /** Takes every Requests screen off every tab, as when Requests turns off. */
     fun leaveRequests() {

@@ -68,10 +68,12 @@ object Requests {
 
     /** `1 of 3 seasons available`; null for a request with no seasons. */
     fun seasonsLine(request: MediaRequest): String? =
-        request.seasons.takeIf { it.isNotEmpty() }?.let { seasons ->
-            "${seasons.count { it.available }} of ${Format.plural(seasons.size, "season")} " +
-                "available"
-        }
+        request.seasons
+            .takeIf { it.isNotEmpty() }
+            ?.let { seasons ->
+                "${seasons.count { it.available }} of ${Format.plural(seasons.size, "season")} " +
+                    "available"
+            }
 
     /** Whether the library's own page opens for [itemId]: the replica holds it. */
     suspend fun opensLibrary(itemId: String?, held: suspend (String) -> Boolean) =
@@ -201,7 +203,11 @@ class DiscoverModel(
     /** The titles found, Movies then TV, each only when it has any. */
     fun groups(): List<Pair<String, List<DiscoverTitle>>> =
         listOf("Movies" to TitleKind.movie, "TV" to TitleKind.show).mapNotNull { (label, kind) ->
-            found.orEmpty().filter { it.kind == kind }.takeIf { it.isNotEmpty() }?.let { label to it }
+            found
+                .orEmpty()
+                .filter { it.kind == kind }
+                .takeIf { it.isNotEmpty() }
+                ?.let { label to it }
         }
 }
 

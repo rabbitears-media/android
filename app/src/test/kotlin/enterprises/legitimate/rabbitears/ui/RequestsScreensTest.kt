@@ -6,13 +6,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -22,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.requestFocus
 import enterprises.legitimate.rabbitears.api.models.DownloadTarget
 import enterprises.legitimate.rabbitears.api.models.DownloadTitle
@@ -62,9 +61,11 @@ class RequestsScreensTest {
     private val server = FakeServer()
 
     /** A session leaves its route where the next test would find it. */
-    @After fun tearDown() {
+    @After
+    fun tearDown() {
         ServerRoute.current = null
     }
+
     private val address = "http://192.168.1.20:8477"
     private val store =
         MemoryCredentialStore().apply {
@@ -120,8 +121,8 @@ class RequestsScreensTest {
 
     /**
      * Waits for [until], moving the test clock on, which the search pause runs by, and idling the
-     * main looper, which the answers of the server's threads come back on; else fails with what
-     * the screen showed.
+     * main looper, which the answers of the server's threads come back on; else fails with what the
+     * screen showed.
      */
     private fun waitFor(what: String, until: () -> Boolean) {
         val end = System.nanoTime() + 30_000_000_000L
@@ -258,7 +259,13 @@ class RequestsScreensTest {
         assertTrue("what was read stays", has("Dune"))
     }
 
-    private fun details(kind: String, id: Int, name: String, seasons: String = "[]", extra: String = "") =
+    private fun details(
+        kind: String,
+        id: Int,
+        name: String,
+        seasons: String = "[]",
+        extra: String = "",
+    ) =
         """{"kind":"$kind","tmdbId":$id,"title":"$name","genres":["Drama"],"seasons":$seasons,""" +
             """"overview":"About it.","releaseDate":"2021-10-22","runtimeMinutes":155$extra}"""
 
@@ -280,7 +287,10 @@ class RequestsScreensTest {
 
     @Test
     fun aTitleTheLibraryHasButTheReplicaLacksOpensAPageThatSaysAvailable() {
-        server.on("GET /discover/movies/1", body = details("movie", 1, "Dune", extra = ""","itemId":"${uid(40)}""""))
+        server.on(
+            "GET /discover/movies/1",
+            body = details("movie", 1, "Dune", extra = ""","itemId":"${uid(40)}""""),
+        )
         val nav = navigator()
         show(nav, tv = false) { RequestTitleScreen(Route.RequestTitle(TitleKind.movie, 1)) }
         await("Dune (2021)")

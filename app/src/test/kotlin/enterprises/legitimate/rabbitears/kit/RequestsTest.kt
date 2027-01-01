@@ -46,7 +46,8 @@ private object Tmdb {
             """{"id":"$id","titles":[${titles.joinToString(",")}]}"""
         }}]}"""
 
-    fun page(vararg titles: String) = """{"titles":[${titles.joinToString(",")}],"page":1,"pages":1}"""
+    fun page(vararg titles: String) =
+        """{"titles":[${titles.joinToString(",")}],"page":1,"pages":1}"""
 
     fun season(
         number: Int,
@@ -201,7 +202,10 @@ class RequestsTest {
         model.load()
         assertNull(model.rows)
         assertEquals("TMDB is down", model.rowsError)
-        server.on("GET /discover", body = Tmdb.rows("trending" to listOf(Tmdb.title("movie", 1, "Dune"))))
+        server.on(
+            "GET /discover",
+            body = Tmdb.rows("trending" to listOf(Tmdb.title("movie", 1, "Dune"))),
+        )
         model.load()
         assertEquals(1, model.rows?.size)
         assertNull(model.rowsError)
@@ -295,7 +299,10 @@ class RequestsTest {
             first.cancel()
             model.typed("dune")
         }
-        assertEquals(listOf("q=dune&page=1"), server.called("GET /discover/search").map { it.query })
+        assertEquals(
+            listOf("q=dune&page=1"),
+            server.called("GET /discover/search").map { it.query },
+        )
     }
 
     @Test
@@ -345,7 +352,10 @@ class RequestsTest {
                 .jsonObject
         assertEquals("movie", body["kind"]?.jsonPrimitive?.content)
         assertEquals(603L, body["tmdbId"]?.jsonPrimitive?.long)
-        assertTrue("a movie asks for no seasons", body["seasons"] == null || body["seasons"] is JsonNull)
+        assertTrue(
+            "a movie asks for no seasons",
+            body["seasons"] == null || body["seasons"] is JsonNull,
+        )
         assertEquals(MediaRequestStatus.pending, model.held)
         assertFalse(model.asksAtLead)
         assertEquals(1, server.called("GET /discover/movies/603").size)
@@ -413,14 +423,22 @@ class RequestsTest {
         server.error("POST /requests", 409, "available", "Already there")
         model.request()
         assertEquals("This title is already in the library.", model.sendError)
-        assertEquals("a 409 reads the page again", 2, server.called("GET /discover/movies/603").size)
+        assertEquals(
+            "a 409 reads the page again",
+            2,
+            server.called("GET /discover/movies/603").size,
+        )
         server.error("POST /requests", 409, "request_declined", "No")
         model.request()
         assertEquals("This title’s request was declined.", model.sendError)
         server.error("POST /requests", 503, "upstream_unavailable", "TMDB is down")
         model.request()
         assertEquals("TMDB is down", model.sendError)
-        assertEquals("only a conflict reads again", 3, server.called("GET /discover/movies/603").size)
+        assertEquals(
+            "only a conflict reads again",
+            3,
+            server.called("GET /discover/movies/603").size,
+        )
     }
 
     @Test
@@ -465,7 +483,14 @@ class RequestsTest {
         server.on(
             "POST /requests",
             200,
-            Tmdb.request("r1", "show", 7, "Andor", "approved", seasons = listOf(2 to false, 4 to false)),
+            Tmdb.request(
+                "r1",
+                "show",
+                7,
+                "Andor",
+                "approved",
+                seasons = listOf(2 to false, 4 to false),
+            ),
         )
         model.request()
         assertEquals(
@@ -501,7 +526,13 @@ class RequestsTest {
         server.on(
             "GET /discover/shows/7",
             body =
-                Tmdb.details("show", 7, "Andor", listOf(Tmdb.season(1)), request = Tmdb.held("declined")),
+                Tmdb.details(
+                    "show",
+                    7,
+                    "Andor",
+                    listOf(Tmdb.season(1)),
+                    request = Tmdb.held("declined"),
+                ),
         )
         server.on("GET /requests/r1", body = Tmdb.request("r1", "show", 7, "Andor", "declined"))
         val model = title(TitleKind.show, 7)
@@ -518,7 +549,13 @@ class RequestsTest {
                     Tmdb.title("movie", 605, "Revolutions", "2003-11-05"),
                     Tmdb.title("movie", 606, "Resurrections", "2021-12-22"),
                     Tmdb.title("movie", 607, "Animatrix", "2003-06-03", itemId = "in-library"),
-                    Tmdb.title("movie", 608, "Released", "2004-01-01", request = Tmdb.held("pending", "r9")),
+                    Tmdb.title(
+                        "movie",
+                        608,
+                        "Released",
+                        "2004-01-01",
+                        request = Tmdb.held("pending", "r9"),
+                    ),
                 )
                 .joinToString(",") +
             "]}"
@@ -548,7 +585,8 @@ class RequestsTest {
                     when {
                         "\"tmdbId\":604" in body ->
                             503 to """{"code":"upstream_unavailable","message":"TMDB is down"}"""
-                        "\"tmdbId\":605" in body -> 500 to """{"code":"internal","message":"Boom"}"""
+                        "\"tmdbId\":605" in body ->
+                            500 to """{"code":"internal","message":"Boom"}"""
                         else ->
                             201 to
                                 Tmdb.request(
@@ -574,8 +612,16 @@ class RequestsTest {
                 listOf(604L, 605L),
                 model.openParts.map { it.tmdbId },
             )
-            assertEquals("the refused stay picked", listOf(604L, 605L), model.freshParts.map { it.tmdbId })
-            assertEquals("only a conflict reads again", 1, server.called("GET /discover/movies/603").size)
+            assertEquals(
+                "the refused stay picked",
+                listOf(604L, 605L),
+                model.freshParts.map { it.tmdbId },
+            )
+            assertEquals(
+                "only a conflict reads again",
+                1,
+                server.called("GET /discover/movies/603").size,
+            )
             assertEquals(
                 "this movie's own row is the page's",
                 MediaRequestStatus.pending,
@@ -605,7 +651,14 @@ class RequestsTest {
             "GET /requests",
             body =
                 Tmdb.list(
-                    Tmdb.request("r2", "show", 7, "Andor", "processing", seasons = listOf(1 to true, 2 to false)),
+                    Tmdb.request(
+                        "r2",
+                        "show",
+                        7,
+                        "Andor",
+                        "processing",
+                        seasons = listOf(1 to true, 2 to false),
+                    ),
                     Tmdb.request("r1", "movie", 603, "The Matrix", "declined", reason = "Too old"),
                 ),
         )

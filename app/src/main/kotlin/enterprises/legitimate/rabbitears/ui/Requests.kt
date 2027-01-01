@@ -180,7 +180,11 @@ fun RequestsBrowse() {
             rows != null ->
                 rows.forEach { row ->
                     item(key = "row-${row.id}") {
-                        Strip(Requests.rowTitle(row.id), row.titles, key = { it.tmdbId to it.kind }) {
+                        Strip(
+                            Requests.rowTitle(row.id),
+                            row.titles,
+                            key = { it.tmdbId to it.kind },
+                        ) {
                             TitleCard(it, poster)
                         }
                     }
@@ -227,14 +231,15 @@ private fun SearchBox(model: DiscoverModel, offline: Boolean) {
 }
 
 /** On a television, Select on a field that is not yet typed in starts it. */
-private fun Modifier.startsTyping(typing: Boolean, start: () -> Unit): Modifier = onPreviewKeyEvent {
-    val begin =
-        !typing &&
-            it.type == KeyEventType.KeyDown &&
-            it.key in setOf(Key.DirectionCenter, Key.Enter)
-    if (begin) start()
-    begin
-}
+private fun Modifier.startsTyping(typing: Boolean, start: () -> Unit): Modifier =
+    onPreviewKeyEvent {
+        val begin =
+            !typing &&
+                it.type == KeyEventType.KeyDown &&
+                it.key in setOf(Key.DirectionCenter, Key.Enter)
+        if (begin) start()
+        begin
+    }
 
 /** A status over a poster: a dot and its label on the dark ground. */
 @Composable
@@ -278,11 +283,9 @@ private fun TitleCard(title: DiscoverTitle, width: Dp) {
     val tv = LocalTv.current
     val state = Requests.stateOf(title)
     Column(
-        Modifier.width(width)
-            .tvLift(tv)
-            .clickable(null, tvIndication(tv), role = Role.Button) {
-                scope.launch { nav.openTitle(title.itemId, title.kind, title.tmdbId) }
-            },
+        Modifier.width(width).tvLift(tv).clickable(null, tvIndication(tv), role = Role.Button) {
+            scope.launch { nav.openTitle(title.itemId, title.kind, title.tmdbId) }
+        },
     ) {
         Art(
             title.posterUrl,
@@ -316,7 +319,8 @@ fun MyRequests() {
                     RequestRow(request, !offline) { scope.launch { model.withdraw(request) } }
                 }
         }
-        if (offline && model.items != null) item { Text(Requests.NEEDS_SERVER, color = Palette.dim) }
+        if (offline && model.items != null)
+            item { Text(Requests.NEEDS_SERVER, color = Palette.dim) }
     }
 }
 
@@ -332,14 +336,12 @@ private fun RequestRow(request: MediaRequest, canWithdraw: Boolean, withdraw: ()
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(
-            Modifier.weight(1f)
-                .tvLift(tv)
-                .clickable(null, tvIndication(tv), role = Role.Button) {
-                    // An available request whose title is in the library opens the library's page.
-                    val library =
-                        request.itemId.takeIf { request.status == MediaRequestStatus.available }
-                    scope.launch { nav.openTitle(library, request.kind, request.tmdbId) }
-                },
+            Modifier.weight(1f).tvLift(tv).clickable(null, tvIndication(tv), role = Role.Button) {
+                // An available request whose title is in the library opens the library's page.
+                val library =
+                    request.itemId.takeIf { request.status == MediaRequestStatus.available }
+                scope.launch { nav.openTitle(library, request.kind, request.tmdbId) }
+            },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -366,14 +368,16 @@ private fun RequestRow(request: MediaRequest, canWithdraw: Boolean, withdraw: ()
                 Requests.seasonsLine(request)?.let {
                     Text(it, color = Palette.dim, fontSize = 13.sp)
                 }
-                request.reason?.takeIf { it.isNotEmpty() }?.let {
-                    Text(
-                        buildReason(it),
-                        color = Palette.secondary,
-                        fontSize = 13.sp,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                request.reason
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let {
+                        Text(
+                            buildReason(it),
+                            color = Palette.secondary,
+                            fontSize = 13.sp,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
             }
         }
         Pill(
@@ -481,14 +485,22 @@ private fun TitleHeader(model: RequestTitleModel, offline: Boolean) {
 /** The reason of a declined or failed request, then the overview. */
 @Composable
 private fun Reason(reason: String?, overview: String?) {
-    Column(Modifier.widthIn(max = Layout.READING_MAX), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        Modifier.widthIn(max = Layout.READING_MAX),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         if (!reason.isNullOrEmpty())
             Column(
                 Modifier.fillMaxWidth()
                     .background(Palette.raised, MaterialTheme.shapes.small)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                Text("Reason", color = Palette.dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Reason",
+                    color = Palette.dim,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 Text(reason, color = Palette.secondary)
             }
         if (!overview.isNullOrEmpty()) Text(overview, color = Palette.secondary)
@@ -609,7 +621,8 @@ private fun CheckRow(
                     Text(title, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Medium)
                     if (thisMovie) Tag("This movie")
                 }
-                if (!line.isNullOrEmpty()) Text(line, color = rowDetail(Palette.dim), fontSize = 13.sp)
+                if (!line.isNullOrEmpty())
+                    Text(line, color = rowDetail(Palette.dim), fontSize = 13.sp)
             }
             state?.let { StatTag(it) }
         }
