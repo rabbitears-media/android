@@ -1,5 +1,13 @@
 [
   {
+    "date": "2026-12-31",
+    "changes": [
+      "Until your server answers a launch, titles not on this device show gray.",
+      "Troubleshooting shows the server’s version and the last sync while offline.",
+      "Entering a PIN drops the reset hint, and an error no longer moves the keys."
+    ]
+  },
+  {
     "date": "2026-12-28",
     "changes": [
       "If this app and your server can’t work together, it says which one to update."
